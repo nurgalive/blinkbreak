@@ -31,9 +31,15 @@ template <typename T>
 class ComponentWeakHandle;
 }  // namespace slint
 
+namespace blinkbreak_main_window_ui
+{
 class MainWindow;
+}  // namespace blinkbreak_main_window_ui
+
 namespace blinkbreak
 {
+
+using blinkbreak_main_window_ui::MainWindow;
 
 namespace platform
 {

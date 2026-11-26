@@ -44,6 +44,7 @@ if(NOT TARGET blinkbreak_ui)
             ui/app_controller.hpp
             ui/overlay_manager.cpp
             ui/overlay_manager.hpp
+            ui/slint_generated_odr_guard.cpp
             ui/tray_manager.cpp
             ui/tray_manager.hpp
     )
@@ -67,10 +68,18 @@ if(NOT TARGET blinkbreak_ui)
         PRIVATE
             /wd4624
     )
+    # Each generated header needs its own C++ namespace: Slint emits helper
+    # classes (e.g. SharedGlobals) with identical names but different layouts
+    # per .slint file, and sharing the global namespace is an ODR violation
+    # that crashes the break overlay. ui/slint_generated_odr_guard.cpp turns a
+    # missing namespace into a compile error.
     slint_target_sources(blinkbreak_ui
         ${PROJECT_SOURCE_DIR}/ui/main_window.slint
+        NAMESPACE blinkbreak_main_window_ui
+    )
+    slint_target_sources(blinkbreak_ui
         ${PROJECT_SOURCE_DIR}/ui/overlay.slint
-        ${PROJECT_SOURCE_DIR}/ui/components/timer_display.slint
+        NAMESPACE blinkbreak_overlay_ui
     )
 endif()
 

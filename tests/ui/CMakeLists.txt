@@ -38,8 +38,15 @@ endif()
 
 slint_target_sources(blinkbreak_ui_tests
     ${PROJECT_SOURCE_DIR}/ui/main_window.slint
+    NAMESPACE ui_test_main_window
+)
+slint_target_sources(blinkbreak_ui_tests
     ${PROJECT_SOURCE_DIR}/ui/overlay.slint
+    NAMESPACE ui_test_overlay
+)
+slint_target_sources(blinkbreak_ui_tests
     ${PROJECT_SOURCE_DIR}/ui/components/timer_display.slint
+    NAMESPACE ui_test_timer_display
 )
 
 gtest_discover_tests(blinkbreak_ui_tests

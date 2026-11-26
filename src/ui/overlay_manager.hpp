@@ -20,10 +20,15 @@ template <typename T>
 class ComponentHandle;
 }
 
+namespace blinkbreak_overlay_ui
+{
 class BreakOverlay;
+}  // namespace blinkbreak_overlay_ui
 
 namespace blinkbreak
 {
+
+using blinkbreak_overlay_ui::BreakOverlay;
 
 /// @brief Manages break overlay windows across multiple monitors.
 ///

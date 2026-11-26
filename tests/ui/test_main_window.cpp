@@ -10,6 +10,7 @@ namespace blinkbreak::ui_test
 {
 namespace
 {
+using ui_test_main_window::MainWindow;
 
 /// @test Verifies the computed Start/Pause label reflects the running state.
 /// @details Ensures the `start-button-label` binding flips between "Start" and

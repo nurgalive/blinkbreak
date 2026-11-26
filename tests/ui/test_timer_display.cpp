@@ -10,6 +10,7 @@ namespace blinkbreak::ui_test
 {
 namespace
 {
+using ui_test_timer_display::TimerDisplayWindow;
 
 /// @test Verifies default TimerDisplay property values.
 /// @details Confirms the component initializes with expected time strings,

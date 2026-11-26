@@ -10,6 +10,7 @@ namespace blinkbreak::ui_test
 {
 namespace
 {
+using ui_test_overlay::BreakOverlay;
 
 /// @test Verifies overlay properties round-trip.
 /// @details Sets message, time, break type, and action toggles; expects getters to match.

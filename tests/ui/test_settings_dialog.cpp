@@ -10,6 +10,7 @@ namespace blinkbreak::ui_test
 {
 namespace
 {
+using ui_test_main_window::MainWindow;
 
 TEST(SettingsViewUiTest, DefaultValuesAreAvailable)
 {

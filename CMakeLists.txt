@@ -20,8 +20,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(BLINKBREAK_BUILD_TESTS "Build unit tests" ON)
 option(BLINKBREAK_BUILD_DOCS "Build documentation" OFF)
 
-
-
 # Include FetchContent for dependencies
 include(FetchContent)
 
@@ -99,23 +97,13 @@ if(NOT TARGET WinToast::WinToast)
     endif()
 endif()
 
+# Fetch Slint
 FetchContent_Declare(
     slint
     GIT_REPOSITORY https://github.com/slint-ui/slint.git
     GIT_TAG v1.19.0
     SOURCE_SUBDIR api/cpp
 )
-
-# Fetch Slint
-# set(SLINT_FEATURE_INTERPRETER OFF CACHE BOOL "" FORCE)
-# set(SLINT_LIVE_PREVIEW ON CACHE BOOL "" FORCE)
-# set(ENV{RUSTFLAGS} "$ENV{RUSTFLAGS} -Awarnings")
-# FetchContent_Declare(
-#     slint
-#     GIT_REPOSITORY https://github.com/slint-ui/slint.git
-#     GIT_TAG v1.19.0
-#     SOURCE_SUBDIR api/cpp
-# )
 FetchContent_MakeAvailable(slint)
 
 # Add subdirectories

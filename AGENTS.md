@@ -3276,6 +3276,11 @@ cmake --build --preset=release
   - `src/platform/windows/tray_icon_win.cpp` during `CreateWindowExW` / `Shell_NotifyIconW`
 - Earlier app-owned WinToast and eager DND startup noise no longer appears in the latest live-session `results.txt`; remaining issues are narrowed to Slint startup and tray integration.
 - Added a diagnostic no-op tray backend in `src/platform/null_tray_icon.cpp` and an env toggle in `src/ui/tray_manager.cpp` via `BLINKBREAK_DISABLE_TRAY=1`.
+  - Follow-up (2026-11-26): the Stage 12 commit contained only `null_tray_icon.cpp`, outside any CMake target, so the toggle did not exist in committed code. It is now wired up:
+    - `blinkbreak_platform` compiles the file.
+    - `platform_interface.hpp` declares `CreateNullTrayIcon()`.
+    - `TrayManager` uses the null backend when `BLINKBREAK_DISABLE_TRAY` is non-empty and not `0`, the same rule as `BLINKBREAK_DISABLE_DND`.
+  - Tests: `tests/unit/test_tray_icon.cpp` (6 `NullTrayIconTest` cases). With `BLINKBREAK_DISABLE_TRAY=1` the app logs `Tray icon disabled via BLINKBREAK_DISABLE_TRAY` and adds no Windows tray icon; without it the log shows `Tray icon shown`.
 - Added `BLINKBREAK_DISABLE_DND=1` handling in `src/ui/app_controller.cpp` so Dr. Memory runs can isolate UI startup from the WinRT Focus/DND probe.
 - Tray isolation run: `tmp/drmemory-results-live/20260401-141606`
   - with tray disabled, all tray-related findings disappear from `results.txt`

@@ -9,6 +9,7 @@ add_executable(blinkbreak_tests
     unit/test_idle_detector.cpp
     unit/test_notification.cpp
     unit/test_dnd_detector.cpp
+    unit/test_tray_icon.cpp
 )
 
 target_link_libraries(blinkbreak_tests

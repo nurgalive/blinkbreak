@@ -3,6 +3,7 @@
 
 #include "tray_manager.hpp"
 
+#include <cstdlib>
 #include <format>
 
 #include <spdlog/spdlog.h>
@@ -10,9 +11,31 @@
 namespace blinkbreak
 {
 
+namespace
+{
+
+/// BLINKBREAK_DISABLE_TRAY=1 swaps the Windows tray icon for a no-op backend,
+/// for example to keep the tray integration out of Dr. Memory runs. Empty and
+/// "0" leave the tray enabled, like BLINKBREAK_DISABLE_DND.
+bool TrayDisabledByEnvironment()
+{
+  const char* value = std::getenv("BLINKBREAK_DISABLE_TRAY");
+  return value != nullptr && value[0] != '\0' && value[0] != '0';
+}
+
+}  // namespace
+
 TrayManager::TrayManager(Callbacks callbacks) : callbacks_(std::move(callbacks)), is_running_(false)
 {
-  tray_icon_ = platform::CreateTrayIcon();
+  if (TrayDisabledByEnvironment())
+  {
+    tray_icon_ = platform::CreateNullTrayIcon();
+    spdlog::info("Tray icon disabled via BLINKBREAK_DISABLE_TRAY");
+  }
+  else
+  {
+    tray_icon_ = platform::CreateTrayIcon();
+  }
   tray_icon_->SetIcon(0);
 
   tray_icon_->SetOnDoubleClick(

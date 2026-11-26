@@ -5,6 +5,7 @@ add_library(blinkbreak_platform STATIC)
 target_sources(blinkbreak_platform
     PRIVATE
         platform_interface.hpp
+        null_tray_icon.cpp
 )
 
 # Add Windows-specific sources if on Windows

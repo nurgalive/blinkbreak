@@ -1,6 +1,12 @@
+/// @file null_tray_icon.cpp
+/// @brief No-op tray icon backend, selected with BLINKBREAK_DISABLE_TRAY=1.
+
 #include "platform_interface.hpp"
 
 namespace blinkbreak::platform
+{
+
+namespace
 {
 
 class NullTrayIcon : public ITrayIcon
@@ -22,6 +28,8 @@ private:
   std::function<void()> on_click_;
   std::function<void()> on_double_click_;
 };
+
+}  // namespace
 
 std::unique_ptr<ITrayIcon> CreateNullTrayIcon()
 {

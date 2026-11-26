@@ -68,6 +68,13 @@ public:
 /// @return Unique pointer to the tray icon implementation.
 std::unique_ptr<ITrayIcon> CreateTrayIcon();
 
+/// @brief Creates a tray icon that does nothing and never touches the OS.
+///
+/// TrayManager uses it when `BLINKBREAK_DISABLE_TRAY` is set, for example to
+/// keep the tray integration out of Dr. Memory runs. Show() always succeeds.
+/// @return Unique pointer to the no-op tray icon.
+std::unique_ptr<ITrayIcon> CreateNullTrayIcon();
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Monitor Management
 // ─────────────────────────────────────────────────────────────────────────────

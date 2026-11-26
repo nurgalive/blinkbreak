@@ -31,6 +31,9 @@ if(BLINKBREAK_BUILD_TESTS)
         GIT_TAG v1.18.0
     )
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    # GoogleTest is always a static library. Test targets must not define
+    # GTEST_LINKED_AS_SHARED_LIBRARY: it declares the gtest API dllimport, and
+    # the linker then reports LNK4217/LNK4286 for every gtest symbol.
     set(BUILD_SHARED_LIBS_SAVED ${BUILD_SHARED_LIBS})
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)

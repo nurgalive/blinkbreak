@@ -3504,6 +3504,14 @@ Raise the root `cmake_minimum_required` from 3.25 to 3.31, the version `CMakePre
   After touching only `src/ui/app_controller.cpp`, it took 15.2 s and 15.9 s with the scan, 14.3 s and 13.3 s without it.
 - The debug build's test executables log `LNK4217` / `LNK4286` because the tests define `GTEST_LINKED_AS_SHARED_LIBRARY=1` while GoogleTest is a static library.
   This setup predates the change (commit `3e42f1a`); the Ninja build shows no warnings only because CMake prints linker output there just on failure.
+  - Follow-up (2026-11-26): fixed. The define is removed from `blinkbreak_tests`, `blinkbreak_integration_tests`, `blinkbreak_performance_tests` and `blinkbreak_ui_tests`, and the root `CMakeLists.txt` notes next to the GoogleTest setup why it must stay out.
+    Validation: for each preset, every source in `src/`, `tests/`, `include/` and `ui/` and the spdlog, GoogleTest and WinToast sources were touched, and Slint's cargo target directory (`build/<preset>/.../cargo/.._<hash>`) was deleted, so the C++ code, the Slint crates and their crates.io dependencies all recompiled.
+    - `cmake --build --preset=debug`: 484 linker warnings (152 `LNK4217`, 332 `LNK4286`) before the fix, 0 after (369 s).
+    - `cmake --build --preset=release` (385 s) and `cmake --build --preset ninja-debug` (399 s): 0 warnings.
+    - The configure steps of all three presets print no warnings.
+    - The Ninja log shows only some compile commands. While cargo runs in Ninja's console pool, Ninja keeps just the latest status line, though it still prints compiler output.
+      The object file timestamps confirm that every object was rebuilt.
+    - `ctest --preset=debug`: 302/302 passed.
 - Release and debug `blinkbreak.exe` (isolated `APPDATA`, `interval=8s`, `duration=4s`, notifications off): short-break cycles completed with overlays on all 4 monitors, including the portrait one, with no warnings or errors in the log.
   Posting the tray menu's Quit command (`WM_COMMAND` 40006 to the main window) exited both builds with code 0.
   A `WM_QUIT` posted to the UI thread does not end the app; it keeps running until the app's own Quit.

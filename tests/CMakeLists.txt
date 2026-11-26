@@ -26,11 +26,6 @@ target_include_directories(blinkbreak_tests
         ${PROJECT_SOURCE_DIR}/src
 )
 
-target_compile_definitions(blinkbreak_tests
-    PRIVATE
-        GTEST_LINKED_AS_SHARED_LIBRARY=1
-)
-
 blinkbreak_copy_runtime_dlls(blinkbreak_tests)
 
 # Register tests with CTest
@@ -62,11 +57,6 @@ target_include_directories(blinkbreak_integration_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/integration
 )
 
-target_compile_definitions(blinkbreak_integration_tests
-    PRIVATE
-        GTEST_LINKED_AS_SHARED_LIBRARY=1
-)
-
 blinkbreak_copy_runtime_dlls(blinkbreak_integration_tests)
 
 # Register integration tests with CTest
@@ -95,11 +85,6 @@ target_include_directories(blinkbreak_performance_tests
     PRIVATE
         ${PROJECT_SOURCE_DIR}/src
         ${PROJECT_SOURCE_DIR}/include
-)
-
-target_compile_definitions(blinkbreak_performance_tests
-    PRIVATE
-        GTEST_LINKED_AS_SHARED_LIBRARY=1
 )
 
 # Link Windows-specific libraries for memory profiling

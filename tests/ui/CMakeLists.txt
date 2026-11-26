@@ -22,7 +22,6 @@ target_include_directories(blinkbreak_ui_tests
 target_compile_definitions(blinkbreak_ui_tests
     PRIVATE
         _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
-        GTEST_LINKED_AS_SHARED_LIBRARY=1
 )
 target_compile_options(blinkbreak_ui_tests
     PRIVATE

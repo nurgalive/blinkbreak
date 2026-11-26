@@ -227,6 +227,7 @@
       - [Validation Commands](#validation-commands-3)
       - [Validation Results](#validation-results-1)
     - [Deliverables](#deliverables-11)
+  - [Stage 12B: Slint 1.19.0 Upgrade — Overlay Crash Fix](#stage-12b-slint-1190-upgrade--overlay-crash-fix)
   - [Appendix A: Testing Commands Reference](#appendix-a-testing-commands-reference)
   - [Appendix B: Code Quality Commands](#appendix-b-code-quality-commands)
   - [Appendix C: Debugging Tips](#appendix-c-debugging-tips)
@@ -3313,6 +3314,40 @@ cmake --build --preset=release
 - [x] Updated `tests/CMakeLists.txt` with new targets
 - [x] All tests pass (225+ total)
 - [ ] Production-ready binary
+
+---
+
+## Stage 12B: Slint 1.19.0 Upgrade — Overlay Crash Fix
+
+### Goal (12B)
+
+Upgrade Slint from 1.15.1 to 1.19.0 (expected to fix the transparent-window-after-hide/show bug upstream) and fix the break overlay crash that the upgrade exposed.
+
+### Root Cause (12B)
+
+- Release build crashed with `0xc0000005` inside `blinkbreak.exe` right after the overlay windows were positioned (debug build survived by luck).
+- Slint 1.19 generates a helper class `SharedGlobals` (plus per-file palette globals such as `FluentPalette_2` / `FluentPalette_3`) in **every** generated header. `main_window.slint`, `overlay.slint` and `timer_display.slint` were compiled into `blinkbreak_ui` without a C++ namespace, so three different `SharedGlobals` classes with the same name existed in the global namespace.
+- This is an ODR violation: the linker merged their inline members (constructor, `init_globals()`), so the overlay could construct/initialize the main window's globals layout and then read it with its own layout → access violation.
+
+### Implementation Steps (12B)
+
+- `src/CMakeLists.txt`: one `slint_target_sources()` call per `.slint` file with distinct `NAMESPACE` values (`blinkbreak_main_window_ui`, `blinkbreak_overlay_ui`). Removed `ui/components/timer_display.slint` from the app target (not imported by the app; only the UI tests use it).
+- `src/ui/app_controller.hpp` / `src/ui/overlay_manager.hpp`: forward declarations moved into the generated namespaces, re-exported into `blinkbreak` via `using`.
+- `src/ui/slint_generated_odr_guard.cpp`: includes every generated header of `blinkbreak_ui` in one translation unit, so a future missing `NAMESPACE` fails the build with `C2011 'SharedGlobals': 'class' type redefinition` instead of crashing at runtime (verified: the guard fails on the pre-fix configuration).
+- UI tests already use per-file namespaces (`ui_test_main_window`, `ui_test_overlay`, `ui_test_timer_display`).
+- `src/ui/overlay_manager.cpp`: removed the Win32 post-show workaround (`SetWindowPos` to the monitor rect, `InvalidateRect`/`UpdateWindow`, and the +1 px resize "nudge" restored after 50 ms). Overlays now rely only on Slint's `set_position` / `set_size` / `set_fullscreen` and `always-on-top`; the file no longer includes `<windows.h>`.
+
+### Validation (12B)
+
+- `cmake --build --preset=release` and `cmake --build --preset=debug`: succeeded.
+- `ctest --preset=debug --output-on-failure`: 293/293 passed.
+- Release repro (isolated `APPDATA`, `interval=8s`, `duration=4s`): crashed before the fix on the first overlay; after the fix 3 consecutive cycles completed on all 4 monitors (including portrait at 144 DPI and mixed 192/240 DPI displays).
+- Screen-capture check with `opacity=1.0`: every monitor shows ~98% overlay background with rendered text/buttons on each of 3 cycles (release) and 2 cycles (debug) — no blank/transparent overlays.
+- User-like config (notifications + idle + DND enabled): toast warning → overlay on 4 monitors → toast auto-dismissed → break completed, no crash.
+- Resize-workaround removal, measured by sampling screen strips per monitor every ~60 ms from `Break started` (opaque overlay):
+  - Without workaround (16 cycles): all 4 overlays painted within 331–510 ms, zero flicker; Win32 geometry check shows every overlay window exactly covering its monitor and `WS_EX_TOPMOST`.
+  - With workaround (8 cycles, same harness): painted within 385–680 ms and one painted→unpainted flicker on the primary monitor caused by the resize nudge.
+  - Conclusion: Slint 1.19 renders and positions the overlays correctly on its own; the workaround only added latency and flicker.
 
 ---
 

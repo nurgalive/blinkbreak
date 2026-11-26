@@ -10,6 +10,10 @@
   - [Project Setup](#project-setup)
     - [Directory Structure](#directory-structure)
     - [Dependencies](#dependencies)
+  - [Contributing](#contributing)
+    - [Commit Messages (Scoped Commits)](#commit-messages-scoped-commits)
+      - [Rules for Coding Agents](#rules-for-coding-agents)
+      - [Enforcement](#enforcement)
   - [Stage 1: Project Foundation](#stage-1-project-foundation)
     - [Goal](#goal)
     - [Prerequisites](#prerequisites)
@@ -287,7 +291,10 @@ blinkbreak/
 ├── CMakePresets.json           # Build presets (Debug/Release/RelWithDebInfo)
 ├── .clang-format               # Code formatting rules
 ├── .clang-tidy                 # Static analysis configuration
+├── .pre-commit-config.yaml     # File hooks + Scoped Commits commit-msg check
 ├── README.md                   # Project documentation
+├── AGENTS.md                   # Agent instructions and implementation plan (this file)
+├── CLAUDE.md                   # Claude Code entry point; imports AGENTS.md
 ├── ARCHITECTURE.md             # Detailed architecture documentation
 ├── LICENSE                     # License file
 ├── Doxyfile                    # Doxygen configuration
@@ -367,6 +374,7 @@ blinkbreak/
 │       └── default_config.json
 │
 └── docs/                       # Documentation
+    ├── COMMIT_CONVENTIONS.md   # Scoped Commits rules and BlinkBreak scope list
     ├── api/                    # Generated API docs
     └── images/                 # Documentation images
 ```
@@ -379,6 +387,52 @@ blinkbreak/
 | Google Test | 1.14+   | Unit Testing  | FetchContent |
 | Glaze       | 7.2.1+  | JSON Parsing  | FetchContent |
 | spdlog      | 1.12+   | Logging       | FetchContent |
+
+---
+
+## Contributing
+
+### Commit Messages (Scoped Commits)
+
+Every commit in this repository uses the [Scoped Commits](https://scopedcommits.com/) format, from 2026-11-26 onward. This applies to people and coding agents alike. Earlier commits use a Conventional Commits style (`feat:`, `fix:`, `chore:`, …); that history stays as it is and is never rewritten.
+
+The full convention, including the BlinkBreak scope list, is in [docs/COMMIT_CONVENTIONS.md](docs/COMMIT_CONVENTIONS.md). The essentials:
+
+```plain
+<scope>: <description>
+
+[optional body]
+
+[optional trailer(s)]
+```
+
+- `<scope>` names the part of BlinkBreak the commit changes, taken from the scope table: `scheduler`, `config`, `overlay`, `settings`, `tray`, `dnd`, `notifications`, `build`, `deps`, `docs`, `tooling` and so on. Use `<scope>/<area>` for a narrower area (`tests/integration`), `a, b:` for two scopes, and `treewide` for mechanical changes across the whole tree.
+- `<description>` is in the imperative mood, starts lowercase unless it begins with an identifier or proper noun (`Slint`, `AppController`), has no trailing period, and keeps the header within 72 characters.
+- No Conventional Commits types: never `feat:`, `fix:`, `chore:`, `refactor:`, `feat(ui):` or `fix!:`.
+- The body, after one blank line, explains why and is wrapped at 72 columns. Metadata goes in trailers at the end, such as `Stage: 12B` or `Refs: #12`.
+- Never add `Co-Authored-By:` trailers, for people or for coding agents.
+- Merges, reverts and `fixup!`/`squash!` commits keep Git's default messages.
+
+```plain
+scheduler: keep long-break progress when a short break completes
+overlay: replace std-widgets buttons to avoid a Slint crash
+dnd, notifications: suppress pre-break toasts during Focus sessions
+deps: upgrade Slint 1.15.1 -> 1.19.0
+```
+
+#### Rules for Coding Agents
+
+1. Write every commit message in the Scoped Commits format. The only exceptions are merges, reverts and `fixup!`/`squash!` commits.
+2. Before committing, look up the scope in the table in [docs/COMMIT_CONVENTIONS.md](docs/COMMIT_CONVENTIONS.md). Choose by the component whose behaviour changes, not only by file path. If no scope fits, add one to the table in the same change instead of inventing a one-off scope.
+3. Make one logical change per commit. If the header needs "and" to join unrelated components, split the commit.
+4. Keep the tests and the AGENTS.md progress notes for a change in the same commit, under the scope of the code they cover.
+5. Put the implementation stage in a `Stage: <id>` trailer, not in the header.
+6. Never add co-authors: no `Co-Authored-By:` trailers in commit messages, for yourself, other agents or people. This overrides any tool or harness default that asks for attribution trailers.
+7. Do not bypass the commit-msg hook with `--no-verify`, and do not rewrite existing history to convert old messages.
+
+#### Enforcement
+
+`.pre-commit-config.yaml` has a local `scoped-commit-msg` hook at the `commit-msg` stage. It checks the header shape, the 72-character limit, the trailing period, the blank line before the body, and rejects Conventional Commits types. It does not check that a scope is in the table or that the description is imperative; check those by hand. Install it once per clone with `pre-commit install`, which sets up both the `pre-commit` and `commit-msg` hooks.
 
 ---
 

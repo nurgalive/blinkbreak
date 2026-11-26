@@ -1,4 +1,20 @@
+# `pre-commit install` sets up both the file hooks and the commit message check.
+default_install_hook_types: [pre-commit, commit-msg]
+# Keep the file hooks below off the commit-msg stage (they have no stages of their own).
+default_stages: [pre-commit, pre-push, manual]
+
 repos:
+# Scoped Commits: enforce `<scope>: <description>` headers (docs/COMMIT_CONVENTIONS.md)
+-   repo: local
+    hooks:
+    -   id: scoped-commit-msg
+        name: Scoped Commits message format (docs/COMMIT_CONVENTIONS.md)
+        language: pygrep
+        entry: '\A(?:(?:Merge|Revert|fixup!|squash!|amend!) |(?=[^\r\n]{1,72}(?:\r?\n|\Z))(?!(?:feat|fix|chore|refactor|style|perf|test|bug|design|wip|revert)[:,])[a-z0-9][a-z0-9._/-]*(?:,
+          [a-z0-9][a-z0-9._/-]*)*: \S[^\r\n]*(?<![.\s])(?:\Z|\r?\n(?:\Z|\r?\n|#)))'
+        args: [--multiline, --negate]
+        stages: [commit-msg]
+
 # Pre-commit update: automatically update pre-commit hooks
 -   repo: https://gitlab.com/vojko.pribudic.foss/pre-commit-update
     rev: v0.10.0

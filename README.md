@@ -99,9 +99,9 @@ A lightweight, cross-platform eye strain prevention application.
 - CMake 3.25 or later
 - Visual Studio 2022 (MSVC with C++23 support)
 - Rust 19.0 or later (optional, for Slint UI integration)
-- Slint 1.15 or later (optional, for UI development)
+- Slint 1.19 or later (optional, for UI development)
 - Clang-Format 15 or later (optional, for code formatting)
-- Gtest 1.17 or later (for unit testing)
+- Gtest 1.18 or later (for unit testing)
 - Spdlog 1.17 or later (for logging)
 - Glaze 7.2.1 or later (for JSON parsing)
 

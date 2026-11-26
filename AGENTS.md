@@ -232,6 +232,10 @@
     - [Root Cause (12B)](#root-cause-12b)
     - [Implementation Steps (12B)](#implementation-steps-12b)
     - [Validation (12B)](#validation-12b)
+  - [Stage 12C: Slint Live Preview \& Dependency Updates](#stage-12c-slint-live-preview--dependency-updates)
+    - [Goal (12C)](#goal-12c)
+    - [Implementation Steps (12C)](#implementation-steps-12c)
+    - [Validation (12C)](#validation-12c)
   - [Appendix A: Testing Commands Reference](#appendix-a-testing-commands-reference)
   - [Appendix B: Code Quality Commands](#appendix-b-code-quality-commands)
   - [Appendix C: Debugging Tips](#appendix-c-debugging-tips)
@@ -278,7 +282,7 @@ BlinkBreak is a Windows eye strain prevention application designed to help users
 | ------------- | -------------------------------------- |
 | Language      | C++23                                  |
 | Build System  | CMake 3.25+ with Visual Studio 17 2022 |
-| GUI Framework | Slint 1.15+                            |
+| GUI Framework | Slint 1.19+                            |
 | Testing       | Google Test / Google Mock              |
 | Configuration | JSON (glaze)                           |
 | Logging       | spdlog                                 |
@@ -388,8 +392,8 @@ blinkbreak/
 
 | Dependency  | Version | Purpose       | Integration  |
 | ----------- | ------- | ------------- | ------------ |
-| Slint       | 1.7+    | GUI Framework | FetchContent |
-| Google Test | 1.14+   | Unit Testing  | FetchContent |
+| Slint       | 1.19+   | GUI Framework | FetchContent |
+| Google Test | 1.18+   | Unit Testing  | FetchContent |
 | Glaze       | 7.2.1+  | JSON Parsing  | FetchContent |
 | spdlog      | 1.12+   | Logging       | FetchContent |
 
@@ -3361,6 +3365,43 @@ Follow-up cleanup:
   - Conclusion: Slint 1.19 renders and positions the overlays correctly on its own; the nudge only added latency and flicker.
 - Startup `request_redraw()` check (debug build, isolated `APPDATA`, main window captured with `PrintWindow` at 50 / 150 / 600 / 2000 ms after it became visible): without the extra call the window was fully painted from the first 50 ms sample in 3 of 3 runs, with the same content as a run that had the call. The call was redundant and was not committed.
 - After the follow-up cleanup: `cmake --build --preset=debug` succeeded and `ctest --preset=debug --output-on-failure` passed 293/293. The timing-based `perf_CpuBenchmark.StateMachineSingleTransitionPerformance` failed once in the run directly after the build, then passed 6 isolated re-runs and the next full run, so it is load-sensitive rather than broken.
+
+---
+
+## Stage 12C: Slint Live Preview & Dependency Updates
+
+### Goal (12C)
+
+Speed up UI iteration with Slint's live preview in debug builds, keep release builds free of the Slint interpreter, and apply the low-risk dependency updates.
+
+### Implementation Steps (12C)
+
+- `CMakeLists.txt`: Slint `v1.19.0` → `v1.19.1` and GoogleTest `v1.17.0` → `v1.18.0`.
+  Slint 1.19.1 fixes a winit panic and wrong window size when the display scale changes after `Window::set_size()` with a physical size (#15092), which the overlays use on mixed-DPI monitors.
+  It also fixes a software-renderer panic with rounded clips far out of view.
+- `CMakePresets.json`: `debug` and `ninja-debug` set `SLINT_FEATURE_INTERPRETER=ON` and `SLINT_FEATURE_LIVE_PREVIEW=ON`.
+  `release` and `relwithdebinfo` set `SLINT_FEATURE_INTERPRETER=OFF`, which also forces live preview off.
+- `src/CMakeLists.txt`: when `Slint::Slint` reports the `LIVE_PREVIEW` feature in `SLINT_ENABLED_FEATURES`, append `SLINT_LIVE_PREVIEW=1` to `SLINT_COMPILER_ENV_VARS`.
+  `slint_target_sources()` runs `slint-compiler` with these variables, so `blinkbreak_ui` gets live-reloading code from every build tool (CLI, VS, Zed tasks).
+  The variable is set only in the `src/` directory scope, so the UI tests in `tests/ui` keep testing the compiled UI that ships.
+- `README.md`: new "Slint Live Preview (Debug Builds)" section; prerequisites now list Slint 1.19 and GoogleTest 1.18.
+
+Not updated: Glaze `v7.2.1` → `v9.1.0` (two major versions, needs its own migration) and `sharp` `0.34.5` → `0.35.5` in `scripts/` (icon tooling only).
+spdlog `v1.17.0` and WinToast `v1.3.2` are current.
+
+Existing build directories keep their old GoogleTest, Glaze, spdlog and WinToast sources after a `GIT_TAG` bump.
+The root `CMakeLists.txt` sets `FETCHCONTENT_SOURCE_DIR_<NAME>` to `_deps/<name>-src` whenever that directory exists.
+Check out the new tag there (done for `build/debug/_deps/googletest-src`) or delete the directory.
+Slint has no such override and updates normally.
+
+### Validation (12C)
+
+- `cmake --preset=debug` and `cmake --preset=release`: Slint `v1.19.1` in both build directories; debug reports `SLINT_FEATURE_INTERPRETER=ON` and `SLINT_FEATURE_LIVE_PREVIEW=ON`, release `SLINT_FEATURE_INTERPRETER=OFF`.
+- Full Slint rebuild: debug 509 s, release 267 s.
+- `build/debug/src/main_window.h` includes `<private/slint_live_preview.h>`; `build/debug/tests/ui/main_window.h` does not.
+- `ctest --preset=debug --output-on-failure`: 293/293 passed (266 functional and UI tests, then the 27 perf tests on an idle machine).
+- Live preview: with the debug `blinkbreak.exe` running (isolated `APPDATA`), changing the `Timer` tab title in `ui/main_window.slint` showed up in the running window within 3 s without a rebuild; the file was restored afterwards.
+- Release: `slint_cpp.dll` shrank from 21.5 MB to 14.6 MB without the interpreter. `blinkbreak.exe --version` works, and the main window renders the same content as the debug build (`PrintWindow` capture).
 
 ---
 

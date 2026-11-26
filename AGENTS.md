@@ -3389,10 +3389,15 @@ Speed up UI iteration with Slint's live preview in debug builds, keep release bu
 Not updated: Glaze `v7.2.1` → `v9.1.0` (two major versions, needs its own migration) and `sharp` `0.34.5` → `0.35.5` in `scripts/` (icon tooling only).
 spdlog `v1.17.0` and WinToast `v1.3.2` are current.
 
-Existing build directories keep their old GoogleTest, Glaze, spdlog and WinToast sources after a `GIT_TAG` bump.
-The root `CMakeLists.txt` sets `FETCHCONTENT_SOURCE_DIR_<NAME>` to `_deps/<name>-src` whenever that directory exists.
-Check out the new tag there (done for `build/debug/_deps/googletest-src`) or delete the directory.
-Slint has no such override and updates normally.
+Dependency version bumps now always take effect:
+
+- The root `CMakeLists.txt` used to set `FETCHCONTENT_SOURCE_DIR_<NAME>` to `_deps/<name>-src` for GoogleTest, Glaze, spdlog and WinToast whenever that directory existed.
+  FetchContent then reused the old checkout, so a `GIT_TAG` bump was ignored in existing build directories.
+  Those overrides are removed; FetchContent checks out the declared tag on configure and doesn't download anything when the checkout already matches.
+- `build/release` also had `FETCHCONTENT_SOURCE_DIR_GLAZE`, `_SPDLOG` and `_WINTOAST` stored in its CMake cache, which pins a dependency even without the `set()` calls.
+  They were cleared once with `cmake --preset=release -U FETCHCONTENT_SOURCE_DIR_GLAZE -U FETCHCONTENT_SOURCE_DIR_SPDLOG -U FETCHCONTENT_SOURCE_DIR_WINTOAST`.
+  An older build directory with the same symptom needs the same `-U` options, or `--fresh`.
+  `grep FETCHCONTENT_SOURCE_DIR_ build/<preset>/CMakeCache.txt` shows them; every entry should be empty.
 
 ### Validation (12C)
 
@@ -3402,6 +3407,10 @@ Slint has no such override and updates normally.
 - `ctest --preset=debug --output-on-failure`: 293/293 passed (266 functional and UI tests, then the 27 perf tests on an idle machine).
 - Live preview: with the debug `blinkbreak.exe` running (isolated `APPDATA`), changing the `Timer` tab title in `ui/main_window.slint` showed up in the running window within 3 s without a rebuild; the file was restored afterwards.
 - Release: `slint_cpp.dll` shrank from 21.5 MB to 14.6 MB without the interpreter. `blinkbreak.exe --version` works, and the main window renders the same content as the debug build (`PrintWindow` capture).
+- Version bumps after removing the overrides: temporarily setting GoogleTest to `v1.17.0` and WinToast to `v1.3.1` and reconfiguring moved `build/debug/_deps/googletest-src` and `build/release/_deps/wintoast-src` to those tags.
+  Restoring `v1.18.0` and `v1.3.2` moved them back.
+  A configure with unchanged tags re-downloads nothing and takes about as long as before (16 s debug, 12 s release).
+  Afterwards both presets built and `ctest --preset=debug` passed 293/293.
 
 ---
 

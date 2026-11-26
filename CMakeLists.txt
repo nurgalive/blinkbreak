@@ -25,9 +25,6 @@ include(FetchContent)
 
 # Fetch Google Test
 if(BLINKBREAK_BUILD_TESTS)
-    if(EXISTS "${CMAKE_BINARY_DIR}/_deps/googletest-src/CMakeLists.txt")
-        set(FETCHCONTENT_SOURCE_DIR_GOOGLETEST "${CMAKE_BINARY_DIR}/_deps/googletest-src")
-    endif()
     FetchContent_Declare(
         googletest
         GIT_REPOSITORY https://github.com/google/googletest.git
@@ -48,10 +45,6 @@ if(BLINKBREAK_BUILD_TESTS)
 endif()
 
 # Fetch glaze
-if(EXISTS "${CMAKE_BINARY_DIR}/_deps/glaze-src/CMakeLists.txt")
-    set(FETCHCONTENT_SOURCE_DIR_GLAZE "${CMAKE_BINARY_DIR}/_deps/glaze-src")
-endif()
-
 FetchContent_Declare(
     glaze
     GIT_REPOSITORY https://github.com/stephenberry/glaze.git
@@ -60,9 +53,6 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(glaze)
 
 # Fetch spdlog
-if(EXISTS "${CMAKE_BINARY_DIR}/_deps/spdlog-src/CMakeLists.txt")
-    set(FETCHCONTENT_SOURCE_DIR_SPDLOG "${CMAKE_BINARY_DIR}/_deps/spdlog-src")
-endif()
 FetchContent_Declare(
     spdlog
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
@@ -72,9 +62,6 @@ FetchContent_MakeAvailable(spdlog)
 target_compile_definitions(spdlog PRIVATE _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING)
 
 # Fetch WinToast
-if(EXISTS "${CMAKE_BINARY_DIR}/_deps/wintoast-src/CMakeLists.txt")
-    set(FETCHCONTENT_SOURCE_DIR_WINTOAST "${CMAKE_BINARY_DIR}/_deps/wintoast-src")
-endif()
 FetchContent_Declare(
     wintoast
     GIT_REPOSITORY https://github.com/mohabouje/WinToast.git

@@ -146,6 +146,38 @@ TEST_F(ConfigManagerTest, ParseJsonReturnsErrorForInvalidJson)
   EXPECT_FALSE(result.error().message.empty());
 }
 
+/// @test ParseJson keeps valid non-ASCII UTF-8 messages intact.
+TEST_F(ConfigManagerTest, ParseJsonPreservesUtf8Messages)
+{
+  // "Größe ✓ 目" as UTF-8 bytes, so the test does not depend on the source
+  // file encoding. The literal is split so "\x9F" does not absorb the "e".
+  const std::string message =
+      "Gr\xC3\xB6\xC3\x9F"
+      "e \xE2\x9C\x93 \xE7\x9B\xAE";
+  auto config = ConfigManager::GetDefault();
+  config.short_break.messages = {message};
+
+  auto parsed = config_manager_->ParseJson(config_manager_->ToJson(config));
+
+  ASSERT_TRUE(parsed.has_value()) << parsed.error().message;
+  ASSERT_EQ(parsed->short_break.messages.size(), 1u);
+  EXPECT_EQ(parsed->short_break.messages[0], message);
+}
+
+/// @test ParseJson rejects strings that are not valid UTF-8.
+/// Glaze 8 and later validate UTF-8 on read; Glaze 7 kept the raw bytes.
+TEST_F(ConfigManagerTest, ParseJsonRejectsInvalidUtf8)
+{
+  // 0xE4 is "ä" in Windows-1252 but a lead byte without continuation in UTF-8.
+  const std::string json = "{\"short_break\":{\"messages\":[\"K\xE4se\"]}}";
+
+  auto result = config_manager_->ParseJson(json);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_NE(result.error().message.find("invalid_utf8"), std::string::npos)
+      << result.error().message;
+}
+
 /// @test ParseJson merges with defaults for missing fields.
 TEST_F(ConfigManagerTest, ParseJsonMergesWithDefaults)
 {
@@ -268,6 +300,18 @@ TEST_F(ConfigManagerTest, LoadReturnsErrorForNonExistentFile)
 
   EXPECT_FALSE(result.has_value());
   EXPECT_TRUE(result.error().message.find("not found") != std::string::npos);
+}
+
+/// @test Load rejects a file with invalid UTF-8, e.g. one saved as Windows-1252.
+TEST_F(ConfigManagerTest, LoadRejectsInvalidUtf8File)
+{
+  auto path = CreateTestFile("{\"short_break\":{\"messages\":[\"K\xE4se\"]}}");
+
+  auto result = config_manager_->Load(path);
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_NE(result.error().message.find("invalid_utf8"), std::string::npos)
+      << result.error().message;
 }
 
 /// @test Save writes configuration to file.

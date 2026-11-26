@@ -236,6 +236,10 @@
     - [Goal (12C)](#goal-12c)
     - [Implementation Steps (12C)](#implementation-steps-12c)
     - [Validation (12C)](#validation-12c)
+  - [Stage 12D: Glaze 9.1.0 Upgrade](#stage-12d-glaze-910-upgrade)
+    - [Goal (12D)](#goal-12d)
+    - [Implementation Steps (12D)](#implementation-steps-12d)
+    - [Validation (12D)](#validation-12d)
   - [Appendix A: Testing Commands Reference](#appendix-a-testing-commands-reference)
   - [Appendix B: Code Quality Commands](#appendix-b-code-quality-commands)
   - [Appendix C: Debugging Tips](#appendix-c-debugging-tips)
@@ -281,7 +285,7 @@ BlinkBreak is a Windows eye strain prevention application designed to help users
 | Component     | Technology                             |
 | ------------- | -------------------------------------- |
 | Language      | C++23                                  |
-| Build System  | CMake 3.25+ with Visual Studio 17 2022 |
+| Build System  | CMake 3.31+ with Visual Studio 17 2022 |
 | GUI Framework | Slint 1.19+                            |
 | Testing       | Google Test / Google Mock              |
 | Configuration | JSON (glaze)                           |
@@ -397,7 +401,7 @@ blinkbreak/
 | ----------- | ------- | ------------- | ------------ |
 | Slint       | 1.19+   | GUI Framework | FetchContent |
 | Google Test | 1.18+   | Unit Testing  | FetchContent |
-| Glaze       | 7.2.1+  | JSON Parsing  | FetchContent |
+| Glaze       | 9.1.0+  | JSON Parsing  | FetchContent |
 | spdlog      | 1.12+   | Logging       | FetchContent |
 
 ---
@@ -3394,7 +3398,7 @@ Speed up UI iteration with Slint's live preview in debug builds, keep release bu
   The variable is set only in the `src/` directory scope, so the UI tests in `tests/ui` keep testing the compiled UI that ships.
 - `README.md`: new "Slint Live Preview (Debug Builds)" section; prerequisites now list Slint 1.19 and GoogleTest 1.18.
 
-Not updated: Glaze `v7.2.1` → `v9.1.0` (two major versions, needs its own migration) and `sharp` `0.34.5` → `0.35.5` in `scripts/` (icon tooling only).
+Not updated: Glaze `v7.2.1` → `v9.1.0` (two major versions, needs its own migration; done in Stage 12D) and `sharp` `0.34.5` → `0.35.5` in `scripts/` (icon tooling only).
 spdlog `v1.17.0` and WinToast `v1.3.2` are current.
 
 Dependency version bumps now always take effect:
@@ -3419,6 +3423,40 @@ Dependency version bumps now always take effect:
   Restoring `v1.18.0` and `v1.3.2` moved them back.
   A configure with unchanged tags re-downloads nothing and takes about as long as before (16 s debug, 12 s release).
   Afterwards both presets built and `ctest --preset=debug` passed 293/293.
+
+---
+
+## Stage 12D: Glaze 9.1.0 Upgrade
+
+### Goal (12D)
+
+Upgrade Glaze from `v7.2.1` to `v9.1.0`, the latest release, without changing the `config.json` format or how BlinkBreak reads it.
+
+### Implementation Steps (12D)
+
+- `CMakeLists.txt`: Glaze `GIT_TAG` `v7.2.1` → `v9.1.0`.
+  No source changes were needed: the `glz::meta` mappings in `config_types.hpp`, the `std::chrono::seconds` fields, and the `read_json`, `write_json`, `read_file_json`, `write_file_json` and `format_error` calls in `config_manager.cpp` compile and behave as before.
+- Glaze 9.1.0 declares `cmake_minimum_required(VERSION 3.31)`.
+  `CMakePresets.json` now requires CMake 3.31, and `README.md` and the Technology Stack table say so.
+  The root `cmake_minimum_required` stays at 3.25, because raising it would also switch CMake policies for the whole project, for example CMP0168 for FetchContent.
+- The release notes for v7.3 to v9.1 list one break that affects BlinkBreak: since v8.0.0, reads validate UTF-8.
+  A `config.json` with invalid UTF-8 in any string, such as a message saved as Windows-1252 by a text editor, now fails to load with `invalid_utf8`.
+  The app then falls back to the default configuration, as for any other parse error; Glaze 7 loaded the raw bytes.
+  BlinkBreak writes UTF-8 itself, so only hand-edited files are affected.
+- The other v8 and v9 breaks cover features BlinkBreak does not use: BEVE, MessagePack and CBOR wire formats, variant tagging, REPE, streaming reads, `glz::invoke` and the HTTP/TLS code.
+- `tests/unit/test_config_manager.cpp`: three new tests.
+  `ParseJsonPreservesUtf8Messages` checks that non-ASCII messages still round-trip.
+  `ParseJsonRejectsInvalidUtf8` and `LoadRejectsInvalidUtf8File` pin the new rejection for parsing a string and loading a file.
+
+### Validation (12D)
+
+- Compatibility probe (scratch program, not committed): the same set of `AppConfig` writes and reads, compiled once against Glaze 7.2.1 and once against 9.1.0, produced identical output except for invalid UTF-8.
+  The set covers the written JSON, `overlay.opacity` float formatting, partial and empty objects, unknown keys, wrong types, truncated input, out-of-range and non-integer durations, and the roaming `config.json`, including the error codes and messages.
+- `cmake --preset=debug` and `cmake --build --preset=debug`: no CMake or compiler warnings. `ctest --preset=debug --output-on-failure`: 302/302 passed.
+- `cmake --preset=release` and `cmake --build --preset=release`: no CMake, compiler or linker warnings.
+- `cmake --preset ninja-debug` and `cmake --build --preset ninja-debug`: Glaze `v9.1.0` checked out, no compiler warnings. `ctest --test-dir build/ninja-debug --output-on-failure`: 302/302 passed.
+- Release `blinkbreak.exe` with a copy of the roaming config (isolated `APPDATA`): the config loaded, and the settings save at startup rewrote the file byte-identical to the original.
+- Release `blinkbreak.exe` with `interval=8s`, `duration=4s`: two short-break cycles completed with overlays on all 4 monitors, including the portrait one, and no warnings or errors in the log.
 
 ---
 

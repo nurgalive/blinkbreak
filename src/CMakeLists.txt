@@ -68,6 +68,15 @@ if(NOT TARGET blinkbreak_ui)
         PRIVATE
             /wd4624
     )
+    # Debug presets build Slint with live preview: SLINT_LIVE_PREVIEW=1 makes
+    # slint-compiler emit C++ that reloads the .slint files when they change on
+    # disk. slint_target_sources() passes SLINT_COMPILER_ENV_VARS to the
+    # compiler. The UI tests in tests/ keep testing the compiled code.
+    get_target_property(_blinkbreak_slint_features Slint::Slint SLINT_ENABLED_FEATURES)
+    if("LIVE_PREVIEW" IN_LIST _blinkbreak_slint_features)
+        list(APPEND SLINT_COMPILER_ENV_VARS SLINT_LIVE_PREVIEW=1)
+        message(STATUS "BlinkBreak: Slint live preview enabled for blinkbreak_ui")
+    endif()
     # Each generated header needs its own C++ namespace: Slint emits helper
     # classes (e.g. SharedGlobals) with identical names but different layouts
     # per .slint file, and sharing the global namespace is an ODR violation

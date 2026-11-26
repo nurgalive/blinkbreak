@@ -155,6 +155,21 @@ ctest --preset=debug -R "^ui_"
 ctest --preset=debug -V > test_output.txt
 ```
 
+#### Slint Live Preview (Debug Builds)
+
+The `debug` and `ninja-debug` presets build Slint with its interpreter and live preview (`SLINT_FEATURE_LIVE_PREVIEW`).
+In these builds, `blinkbreak.exe` loads the `ui/*.slint` files at run time and reloads a file when you save it.
+UI changes then show up in the running app without a rebuild, with the real timers and settings still connected.
+
+1. Build with `cmake --build --preset=debug` and start `build/debug/src/Debug/blinkbreak.exe`.
+2. Edit and save a file under `ui/`, for example `ui/main_window.slint`.
+3. The open windows update in place.
+
+C++ changes still need a rebuild, and so do new properties or callbacks that C++ code uses.
+The `release` and `relwithdebinfo` presets turn the interpreter off, so release binaries contain only the compiled UI.
+The UI tests always use the compiled UI.
+Switching these options rebuilds Slint in that build directory.
+
 #### Configure and Build Release
 
 ```bash

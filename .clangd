@@ -1,27 +1,13 @@
 # clangd configuration for BlinkBreak
 
 ---
+# Include paths come from compile_commands.json (absolute paths, see
+# scripts/update_compile_commands.py). Files without an entry of their own,
+# such as headers, borrow the command of the closest .cpp entry. Don't add
+# relative -I flags here: clangd resolves them against the entry's "directory"
+# (build/ninja-debug), not against the project root.
 CompileFlags:
   Add:
-    # Supplemental Slint include paths for any file that might open without a
-    # matching compile_commands entry
-    - "-Ibuild/ninja-debug/_deps/slint-src/api/cpp/include"
-    - "-Ibuild/ninja-debug/_deps/slint-build/generated_include"
-    - "-Ibuild/ninja-debug/src"
-    - "-Ibuild/ninja-debug/tests/ui"
-    - "-Ibuild/debug/src"
-    - "-Ibuild/debug/tests/ui"
-    - "-Ibuild/debug/_deps/slint-src/api/cpp/include"
-    - "-Ibuild/debug/_deps/slint-build/generated_include"
-    # GoogleTest / GoogleMock for test files
-    - "-Ibuild/ninja-debug/_deps/googletest-src/googletest/include"
-    - "-Ibuild/ninja-debug/_deps/googletest-src/googlemock/include"
-    # Third-party dependencies
-    - "-Ibuild/ninja-debug/_deps/glaze-src/include"
-    - "-Ibuild/ninja-debug/_deps/spdlog-src/include"
-    # project headers
-    - "-Iinclude"
-    - "-Isrc"
     # Suppress unknown argument warnings from clang-cl for MSVC-specific flags
     - "-Wno-unused-command-line-argument"
 
@@ -49,12 +35,15 @@ Completion:
   AllScopes: true
 
 ---
-# ── Header files (.hpp / .h) — force C++23 explicitly ───────────────────
+# ── Header files (.hpp / .h) — same language standard as the .cpp files ──
 # Headers are NOT in compile_commands.json; clangd falls back to C++14 for them
-# if it cannot inherit from a .cpp file.
+# if it cannot inherit from a .cpp file. Use /std:c++latest, which CMake passes
+# for C++23 with MSVC: clang-cl ignores /std:c++23 (only /std:c++23preview and
+# /std:c++latest exist), and since this flag comes last it would turn every
+# header back into C++14.
 If:
   PathMatch: ".*\\.(hpp|h)$"
 CompileFlags:
   Add:
     - "--driver-mode=cl"
-    - "/std:c++23"
+    - "/std:c++latest"

@@ -228,6 +228,10 @@
       - [Validation Results](#validation-results-1)
     - [Deliverables](#deliverables-11)
   - [Stage 12B: Slint 1.19.0 Upgrade — Overlay Crash Fix](#stage-12b-slint-1190-upgrade--overlay-crash-fix)
+    - [Goal (12B)](#goal-12b)
+    - [Root Cause (12B)](#root-cause-12b)
+    - [Implementation Steps (12B)](#implementation-steps-12b)
+    - [Validation (12B)](#validation-12b)
   - [Appendix A: Testing Commands Reference](#appendix-a-testing-commands-reference)
   - [Appendix B: Code Quality Commands](#appendix-b-code-quality-commands)
   - [Appendix C: Debugging Tips](#appendix-c-debugging-tips)
@@ -3331,11 +3335,18 @@ Upgrade Slint from 1.15.1 to 1.19.0 (expected to fix the transparent-window-afte
 
 ### Implementation Steps (12B)
 
+- `CMakeLists.txt`: Slint `GIT_TAG` `v1.15.1` → `v1.19.0`. The `SLINT_FEATURE_INTERPRETER=OFF` and `SLINT_LIVE_PREVIEW=ON` cache overrides and the `RUSTFLAGS -Awarnings` tweak were dropped, so Slint now builds with its default features. That includes the interpreter (`SLINT_FEATURE_INTERPRETER:BOOL=ON` in the cache), which BlinkBreak does not use.
 - `src/CMakeLists.txt`: one `slint_target_sources()` call per `.slint` file with distinct `NAMESPACE` values (`blinkbreak_main_window_ui`, `blinkbreak_overlay_ui`). Removed `ui/components/timer_display.slint` from the app target (not imported by the app; only the UI tests use it).
 - `src/ui/app_controller.hpp` / `src/ui/overlay_manager.hpp`: forward declarations moved into the generated namespaces, re-exported into `blinkbreak` via `using`.
 - `src/ui/slint_generated_odr_guard.cpp`: includes every generated header of `blinkbreak_ui` in one translation unit, so a future missing `NAMESPACE` fails the build with `C2011 'SharedGlobals': 'class' type redefinition` instead of crashing at runtime (verified: the guard fails on the pre-fix configuration).
-- UI tests already use per-file namespaces (`ui_test_main_window`, `ui_test_overlay`, `ui_test_timer_display`).
-- `src/ui/overlay_manager.cpp`: removed the Win32 post-show workaround (`SetWindowPos` to the monitor rect, `InvalidateRect`/`UpdateWindow`, and the +1 px resize "nudge" restored after 50 ms). Overlays now rely only on Slint's `set_position` / `set_size` / `set_fullscreen` and `always-on-top`; the file no longer includes `<windows.h>`.
+- `tests/ui/CMakeLists.txt` and `tests/ui/test_*.cpp`: the UI tests get the same split, one `slint_target_sources()` call per file with `NAMESPACE` `ui_test_main_window`, `ui_test_overlay` and `ui_test_timer_display`, and a `using` declaration for the generated component in each test file.
+- `src/ui/overlay_manager.cpp`: removed the +1 px resize "nudge" (`SetWindowPos` to width + 1, restored after 50 ms via `slint::Timer::single_shot`) and the per-overlay HWND / window-rect debug logging. Overlays now rely only on Slint's `set_position` / `set_size` / `set_fullscreen` and `always-on-top`; the file no longer includes `<windows.h>`.
+
+Follow-up cleanup:
+
+- `CMakeLists.txt`: removed the commented-out copy of the old Slint `FetchContent_Declare` block and settings.
+- `src/main.cpp`: rewrote the `SLINT_BACKEND` options comment, which clang-format had reflowed into a garbled line, and removed a stale commented-out duplicate of the active `_putenv_s` call.
+- `src/ui/app_controller.cpp`: an uncommitted `request_redraw()` right after the first `show()` in `AppController::Run()` was evaluated and dropped (see Validation). The redraw plus 50 ms retry in `ShowMainWindow()`, which restores the window after hide/show, stays.
 
 ### Validation (12B)
 
@@ -3344,10 +3355,12 @@ Upgrade Slint from 1.15.1 to 1.19.0 (expected to fix the transparent-window-afte
 - Release repro (isolated `APPDATA`, `interval=8s`, `duration=4s`): crashed before the fix on the first overlay; after the fix 3 consecutive cycles completed on all 4 monitors (including portrait at 144 DPI and mixed 192/240 DPI displays).
 - Screen-capture check with `opacity=1.0`: every monitor shows ~98% overlay background with rendered text/buttons on each of 3 cycles (release) and 2 cycles (debug) — no blank/transparent overlays.
 - User-like config (notifications + idle + DND enabled): toast warning → overlay on 4 monitors → toast auto-dismissed → break completed, no crash.
-- Resize-workaround removal, measured by sampling screen strips per monitor every ~60 ms from `Break started` (opaque overlay):
-  - Without workaround (16 cycles): all 4 overlays painted within 331–510 ms, zero flicker; Win32 geometry check shows every overlay window exactly covering its monitor and `WS_EX_TOPMOST`.
-  - With workaround (8 cycles, same harness): painted within 385–680 ms and one painted→unpainted flicker on the primary monitor caused by the resize nudge.
-  - Conclusion: Slint 1.19 renders and positions the overlays correctly on its own; the workaround only added latency and flicker.
+- Resize-nudge removal, measured by sampling screen strips per monitor every ~60 ms from `Break started` (opaque overlay):
+  - Without the nudge (16 cycles): all 4 overlays painted within 331–510 ms, zero flicker; Win32 geometry check shows every overlay window exactly covering its monitor and `WS_EX_TOPMOST`.
+  - With the nudge (8 cycles, same harness): painted within 385–680 ms and one painted→unpainted flicker on the primary monitor caused by the nudge.
+  - Conclusion: Slint 1.19 renders and positions the overlays correctly on its own; the nudge only added latency and flicker.
+- Startup `request_redraw()` check (debug build, isolated `APPDATA`, main window captured with `PrintWindow` at 50 / 150 / 600 / 2000 ms after it became visible): without the extra call the window was fully painted from the first 50 ms sample in 3 of 3 runs, with the same content as a run that had the call. The call was redundant and was not committed.
+- After the follow-up cleanup: `cmake --build --preset=debug` succeeded and `ctest --preset=debug --output-on-failure` passed 293/293. The timing-based `perf_CpuBenchmark.StateMachineSingleTransitionPerformance` failed once in the run directly after the build, then passed 6 isolated re-runs and the next full run, so it is load-sensitive rather than broken.
 
 ---
 

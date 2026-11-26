@@ -93,6 +93,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(slint)
 
+include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakRuntimeDlls.cmake)
+
 # Add subdirectories
 add_subdirectory(src)
 

@@ -31,6 +31,8 @@ target_compile_definitions(blinkbreak_tests
         GTEST_LINKED_AS_SHARED_LIBRARY=1
 )
 
+blinkbreak_copy_runtime_dlls(blinkbreak_tests)
+
 # Register tests with CTest
 gtest_discover_tests(blinkbreak_tests DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST)
 
@@ -64,6 +66,8 @@ target_compile_definitions(blinkbreak_integration_tests
     PRIVATE
         GTEST_LINKED_AS_SHARED_LIBRARY=1
 )
+
+blinkbreak_copy_runtime_dlls(blinkbreak_integration_tests)
 
 # Register integration tests with CTest
 gtest_discover_tests(blinkbreak_integration_tests
@@ -102,6 +106,8 @@ target_compile_definitions(blinkbreak_performance_tests
 if(WIN32)
     target_link_libraries(blinkbreak_performance_tests PRIVATE psapi)
 endif()
+
+blinkbreak_copy_runtime_dlls(blinkbreak_performance_tests)
 
 # Register performance tests with CTest
 gtest_discover_tests(blinkbreak_performance_tests

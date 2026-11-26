@@ -308,6 +308,9 @@ blinkbreak/
 ├── LICENSE                     # License file
 ├── Doxyfile                    # Doxygen configuration
 │
+├── cmake/                      # CMake helper modules
+│   └── BlinkBreakRuntimeDlls.cmake  # Copies runtime DLLs next to each executable
+│
 ├── src/                        # Source files
 │   ├── main.cpp                # Application entry point
 │   ├── core/                   # Core business logic
@@ -3433,6 +3436,9 @@ ctest --preset=debug
 
 # Run tests with verbose output
 ctest --preset=debug --output-on-failure -V
+
+# Run tests from the Ninja (clangd) build, which has no test preset
+ctest --test-dir build/ninja-debug --output-on-failure
 
 # Run specific test
 build/debug/tests/Debug/blinkbreak_tests.exe --gtest_filter="TimerTest.*"

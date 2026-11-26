@@ -141,10 +141,5 @@ if(NOT TARGET blinkbreak)
         PRIVATE
             _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
     )
-    if(WIN32)
-        add_custom_command(TARGET blinkbreak POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:blinkbreak> $<TARGET_FILE_DIR:blinkbreak>
-            COMMAND_EXPAND_LISTS
-        )
-    endif()
+    blinkbreak_copy_runtime_dlls(blinkbreak)
 endif()

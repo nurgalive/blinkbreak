@@ -29,12 +29,7 @@ target_compile_options(blinkbreak_ui_tests
         /wd4624
 )
 
-if(WIN32)
-    add_custom_command(TARGET blinkbreak_ui_tests POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:blinkbreak_ui_tests> $<TARGET_FILE_DIR:blinkbreak_ui_tests>
-        COMMAND_EXPAND_LISTS
-    )
-endif()
+blinkbreak_copy_runtime_dlls(blinkbreak_ui_tests)
 
 slint_target_sources(blinkbreak_ui_tests
     ${PROJECT_SOURCE_DIR}/ui/main_window.slint

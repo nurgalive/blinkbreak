@@ -240,6 +240,10 @@
     - [Goal (12D)](#goal-12d)
     - [Implementation Steps (12D)](#implementation-steps-12d)
     - [Validation (12D)](#validation-12d)
+  - [Stage 12E: CMake 3.31 Minimum](#stage-12e-cmake-331-minimum)
+    - [Goal (12E)](#goal-12e)
+    - [Implementation Steps (12E)](#implementation-steps-12e)
+    - [Validation (12E)](#validation-12e)
   - [Appendix A: Testing Commands Reference](#appendix-a-testing-commands-reference)
   - [Appendix B: Code Quality Commands](#appendix-b-code-quality-commands)
   - [Appendix C: Debugging Tips](#appendix-c-debugging-tips)
@@ -3438,7 +3442,7 @@ Upgrade Glaze from `v7.2.1` to `v9.1.0`, the latest release, without changing th
   No source changes were needed: the `glz::meta` mappings in `config_types.hpp`, the `std::chrono::seconds` fields, and the `read_json`, `write_json`, `read_file_json`, `write_file_json` and `format_error` calls in `config_manager.cpp` compile and behave as before.
 - Glaze 9.1.0 declares `cmake_minimum_required(VERSION 3.31)`.
   `CMakePresets.json` now requires CMake 3.31, and `README.md` and the Technology Stack table say so.
-  The root `cmake_minimum_required` stays at 3.25, because raising it would also switch CMake policies for the whole project, for example CMP0168 for FetchContent.
+  The root `cmake_minimum_required` stayed at 3.25 in this stage, because raising it also switches CMake policies for the whole project; Stage 12E raises it.
 - The release notes for v7.3 to v9.1 list one break that affects BlinkBreak: since v8.0.0, reads validate UTF-8.
   A `config.json` with invalid UTF-8 in any string, such as a message saved as Windows-1252 by a text editor, now fails to load with `invalid_utf8`.
   The app then falls back to the default configuration, as for any other parse error; Glaze 7 loaded the raw bytes.
@@ -3457,6 +3461,52 @@ Upgrade Glaze from `v7.2.1` to `v9.1.0`, the latest release, without changing th
 - `cmake --preset ninja-debug` and `cmake --build --preset ninja-debug`: Glaze `v9.1.0` checked out, no compiler warnings. `ctest --test-dir build/ninja-debug --output-on-failure`: 302/302 passed.
 - Release `blinkbreak.exe` with a copy of the roaming config (isolated `APPDATA`): the config loaded, and the settings save at startup rewrote the file byte-identical to the original.
 - Release `blinkbreak.exe` with `interval=8s`, `duration=4s`: two short-break cycles completed with overlays on all 4 monitors, including the portrait one, and no warnings or errors in the log.
+
+---
+
+## Stage 12E: CMake 3.31 Minimum
+
+### Goal (12E)
+
+Raise the root `cmake_minimum_required` from 3.25 to 3.31, the version `CMakePresets.json` and Glaze 9.1.0 already require, so BlinkBreak's own targets use the CMake 3.31 policy defaults.
+
+### Implementation Steps (12E)
+
+- `CMakeLists.txt`: `cmake_minimum_required(VERSION 3.25)` → `3.31`. No source changes were needed.
+- This sets policies CMP0143 to CMP0181 to NEW in the root directory and in `src/` and `tests/`.
+  The dependencies keep their own policy settings, because each calls `cmake_minimum_required` itself: Slint 3.21, GoogleTest 3.16, spdlog 3.10...3.21, WinToast 3.4...3.27, Glaze 3.31.
+- Policies that change the generated build, found by diffing the generated `.vcxproj`, `build.ninja` and `compile_commands.json` from before and after:
+  - CMP0168: `FetchContent_MakeAvailable` downloads dependencies directly during configure instead of through a sub-build.
+    Its stamp files are now in `CMakeFiles/fc-stamp/<name>`; the `_deps/<name>-subbuild` directories of Glaze, GoogleTest, Slint, spdlog and WinToast are no longer used.
+    Corrosion is fetched by Slint under Slint's policies and still uses its sub-build.
+    In an existing build directory, the first configure after the change clones every dependency again, and the next build recompiles Slint from the new checkout.
+  - Because the stamps are under `CMakeFiles/`, `cmake --fresh` now deletes them too: every `--fresh` configure clones all dependencies again, and the next build recompiles Slint.
+    With the sub-builds, the stamps were in `_deps/` and survived `--fresh`.
+    Use a plain `cmake --preset=<name>` to reconfigure; it picks up preset and `GIT_TAG` changes without cloning.
+  - CMP0155: sources of C++23 targets are scanned for C++20 module imports before they compile (`ScanSourceForModuleDependencies` in the `.vcxproj` files, dyndep rules in `build.ninja`).
+    BlinkBreak uses no modules, but the scan is kept on: with the Visual Studio generator a rebuild of all project sources is faster with it (see Validation).
+    `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF` turns it off.
+  - CMP0162: the `.vcxproj` files set `UseDebugLibraries` (true for Debug only).
+  - CMP0156 / CMP0179: the duplicate `gtest.lib` is dropped from the test link lines.
+  - CMP0147: the icon conversion custom command builds in parallel (`BuildInParallel`).
+- CMP0149 (latest Windows SDK instead of the host's version) changes nothing on this machine: 10.0.26100.0 is both.
+  `compile_commands.json` is unchanged (62 entries, same commands), so clangd is unaffected.
+
+### Validation (12E)
+
+- `cmake --preset=debug` printed no warnings before or after the change.
+  The first configure after it took 49 s, because it cloned all dependencies again. Later configures with unchanged tags take 4–7 s and run no git commands; at 3.25 they took 20 s.
+- Dependency bumps still take effect: setting WinToast to `v1.3.1` and reconfiguring `build/release` checked out `v1.3.1`; restoring `v1.3.2` checked it out again.
+- `cmake --preset=release --fresh` cloned Glaze, spdlog, WinToast and Slint again (56 s), and the next `cmake --build --preset=release` recompiled 16 Slint crates (182 s).
+- `cmake --build --preset=debug` (242 s, including the Slint rebuild), `--preset=release` (178 s) and `--preset ninja-debug` (123 s): no CMake or compiler warnings.
+- `ctest --preset=debug --output-on-failure` and `ctest --test-dir build/ninja-debug --output-on-failure`: 302/302 passed.
+- Module scan cost, Visual Studio generator, debug: after touching all 39 `.cpp` files in `src/` and `tests/`, the rebuild took 63 s and 55 s with the scan, 146 s and 149 s without it, alternating runs.
+  After touching only `src/ui/app_controller.cpp`, it took 15.2 s and 15.9 s with the scan, 14.3 s and 13.3 s without it.
+- The debug build's test executables log `LNK4217` / `LNK4286` because the tests define `GTEST_LINKED_AS_SHARED_LIBRARY=1` while GoogleTest is a static library.
+  This setup predates the change (commit `3e42f1a`); the Ninja build shows no warnings only because CMake prints linker output there just on failure.
+- Release and debug `blinkbreak.exe` (isolated `APPDATA`, `interval=8s`, `duration=4s`, notifications off): short-break cycles completed with overlays on all 4 monitors, including the portrait one, with no warnings or errors in the log.
+  Posting the tray menu's Quit command (`WM_COMMAND` 40006 to the main window) exited both builds with code 0.
+  A `WM_QUIT` posted to the UI thread does not end the app; it keeps running until the app's own Quit.
 
 ---
 

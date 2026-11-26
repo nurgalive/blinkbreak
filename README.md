@@ -96,7 +96,7 @@ A lightweight, cross-platform eye strain prevention application.
 
 ### Prerequisites
 
-- CMake 3.31 or later (required by Glaze 9)
+- CMake 3.31 or later
 - Visual Studio 2022 (MSVC with C++23 support)
 - Rust 19.0 or later (optional, for Slint UI integration)
 - Slint 1.19 or later (optional, for UI development)

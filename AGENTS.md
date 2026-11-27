@@ -110,6 +110,7 @@ The last full run passed 315 tests. Check formatting with the clang-format comma
 3. Record progress in [docs/STAGES.md](docs/STAGES.md), in the same commit as the change. Keep entries short and follow its "How to Add an Entry" section: no code listings, test lists or checklists in the docs.
 4. Keep this file to durable guidance. Add a pitfall below when you learn one the hard way; put history in `docs/STAGES.md`.
 5. Keep code clang-format clean and follow the Google C++ Style Guide naming already used in the code (`CamelCase` types and functions, `snake_case_` members).
+6. When you commit, you may commit directly to `main`; a feature branch is not required. Create one only when the user asks for it.
 
 ### Commit Messages
 

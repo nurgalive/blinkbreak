@@ -32,65 +32,9 @@ A lightweight, cross-platform eye strain prevention application.
 
 ## Progress
 
-- Stage 1 (Project Foundation): complete
-  - Build system with CMake and Visual Studio 2022
-  - Basic `Timer` class with full test coverage
-  - Code formatting with clang-format
-- Stage 2 (State Machine Implementation): complete
-  - Events and `StateMachine` implemented
-  - Unit tests added for transitions, callbacks, and workflows
-  - `main.cpp` demonstrates basic state transitions
-- Stage 3 (Configuration System): complete
-  - Configuration types, manager, and validation added
-  - Default config JSON added under `resources/config`
-  - Unit tests added for parsing, validation, and file IO
-  - `main.cpp` demonstrates config load/validate flow
-- Stage 4 (Message Provider and Break Scheduler): complete
-  - `MessageProvider` with sequential and random rotation
-  - `BreakScheduler` for coordinating short and long breaks
-  - Full unit test coverage (25+ new tests)
-  - 80 tests total passing
-- Stage 5 (Basic Slint UI): complete
-  - Slint UI framework integration
-  - Main window with timer display and controls
-  - `AppController` orchestrating UI and core logic
-  - Timer thread with periodic updates
-- Stage 6 (System Tray Integration): complete
-  - Platform abstraction layer for cross-platform support
-  - Windows tray icon implementation with Win32 API
-  - `TrayManager` with context menu (Show, Start/Pause, Skip, Settings, Quit)
-  - Tooltip status updates showing time until break
-  - Full integration with `AppController`
-  - Bug fix #1: Menu now updates correctly when resuming from paused state
-  - Bug fix #2: Window minimizes to tray on close instead of quitting app
-- Stage 6B (UI Tests for Slint): complete
-  - Headless UI tests for `MainWindow`, `SettingsDialog`, and `TimerDisplay`
-  - UI tests registered separately (CTest label: `ui`, prefixed with `ui_`)
-  - Documented UI test commands and component coverage
-- Stage 7 (Break Overlay Window): complete
-  - `BreakOverlay` Slint file with dimming, message, and countdown
-  - `OverlayManager` wiring for show/hide and actions
-  - UI + unit tests added for overlay and break countdown
-- Stage 7B (Stability & Asset Pipeline): complete
-  - Fixed Slint cross-thread UI update memory-graph panics using `ComponentWeakHandle`
-  - Re-wrote SVG icon pipeline using `sharp` and manual ICO packing for crisp taskbar visuals
-  - Added script documentation and optimized git tracking
-- Stage 8 (Multi-Monitor Support): complete
-  - Extended overlay system to optionally display on all connected monitors using physical Win32 geometry
-  - Added `MonitorManagerWin` for precise per-monitor DPI and position logic
-  - Added a configuration toggle to restrict the overlay to the primary monitor
-  - **Note**: Currently, GPU acceleration is not working with portrait monitors
-- Stage 9 (Idle Detection): complete
-  - `IIdleDetector` interface with lifecycle management and callbacks
-  - `IdleDetectorWin` implementation using `GetLastInputInfo` Win32 API
-  - Auto-pause timers when user is idle (configurable via settings)
-  - Auto-reset timers on idle (optional, configurable)
-  - Auto-resume when user becomes active
-  - Settings UI for idle detection (enable/disable, threshold, pause/reset options)
-  - Theme support added for follow-system, light, and dark modes in the main window and settings dialog
-  - Bug fix #3: Replaced overlay std-widget buttons with custom action buttons to stop a `slint_cpp.dll` crash during fullscreen multi-monitor overlays
-  - Validated 3 consecutive 10-second short-break overlay cycles with the roaming config, including the portrait monitor, with no crash
-  - 135 unit tests + 23 UI tests = 158 tests total
+Stages 1 to 12E are complete. [docs/STAGES.md](docs/STAGES.md) has the stage-by-stage history, the current test status and the open work.
+
+Known limitation: Slint's GPU renderers draw portrait monitors stretched or misrotated, so BlinkBreak uses the software renderer (`SLINT_BACKEND=winit-software`) by default.
 
 ## Building
 

@@ -1,0 +1,178 @@
+# BlinkBreak Implementation Stages
+
+A condensed record of how BlinkBreak was built, stage by stage. It keeps the decisions, root causes and validation results that still explain the code. Code listings, step-by-step checklists and per-test lists were dropped: the code and tests in the repository are the reference, and the full original plan is in Git history (`git show ac4c656:AGENTS.md`).
+
+The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS.md#body-and-trailers)) refers to the stage IDs below.
+
+## Table of Contents
+
+- [BlinkBreak Implementation Stages](#blinkbreak-implementation-stages)
+  - [Table of Contents](#table-of-contents)
+  - [How to Add an Entry](#how-to-add-an-entry)
+  - [Status](#status)
+  - [Open Work](#open-work)
+  - [Stages 1–4: Core Logic](#stages-14-core-logic)
+  - [Stage 5: Basic Slint UI](#stage-5-basic-slint-ui)
+  - [Stage 6: System Tray](#stage-6-system-tray)
+  - [Stage 6B: Slint UI Tests](#stage-6b-slint-ui-tests)
+  - [Stage 7: Break Overlay](#stage-7-break-overlay)
+  - [Stage 7B: Thread Safety and Icon Pipeline](#stage-7b-thread-safety-and-icon-pipeline)
+  - [Stage 8: Multi-Monitor Support](#stage-8-multi-monitor-support)
+  - [Stage 9: Idle Detection, Theme, Overlay Crash Fix](#stage-9-idle-detection-theme-overlay-crash-fix)
+  - [Stage 9C: Glaze JSON](#stage-9c-glaze-json)
+  - [Stage 9D: Separate Short and Long Reset on Idle](#stage-9d-separate-short-and-long-reset-on-idle)
+  - [Stage 10: Toast Notifications](#stage-10-toast-notifications)
+  - [Stage 11: Do Not Disturb Detection](#stage-11-do-not-disturb-detection)
+  - [Stage 12: Integration Tests, Performance Tests, Dr. Memory](#stage-12-integration-tests-performance-tests-dr-memory)
+  - [Stage 12B: Slint 1.19 Upgrade and Overlay Crash Fix](#stage-12b-slint-119-upgrade-and-overlay-crash-fix)
+  - [Stage 12C: Slint Live Preview and Dependency Updates](#stage-12c-slint-live-preview-and-dependency-updates)
+  - [Stage 12D: Glaze 9.1.0](#stage-12d-glaze-910)
+  - [Stage 12E: CMake 3.31 Minimum](#stage-12e-cmake-331-minimum)
+
+## How to Add an Entry
+
+Add a section for a new stage, or a dated "Follow-up" bullet under an existing one, in the same commit as the change. Keep it short:
+
+- **Goal:** one or two sentences.
+- **Changes:** the decisions and their reasons, naming files only where it helps. Not a file-by-file changelog.
+- **Validation:** the commands run, test totals, and any manual or measured check that backs a decision.
+
+Do not paste source code, test lists or checklists. Update [Status](#status) and [Open Work](#open-work) when they change.
+
+## Status
+
+Stages 1 to 12E are done. The latest full run (`ctest --preset=debug`, Stage 12E) passed 302/302 tests: unit, `integration_`, `perf_` and `ui_`.
+
+## Open Work
+
+Planned in Stage 12 but not done:
+
+- Coverage build option (`BLINKBREAK_ENABLE_COVERAGE`) and a coverage report for the core components (target: > 80%).
+- Tightened `.clang-tidy` checks and `scripts/run_analysis.ps1`; clang-tidy passing with no errors.
+- `Doxyfile`, and Doxygen comments on every public class, method and config struct.
+- `scripts/bump_version.ps1` and `RELEASE_CHECKLIST.md`.
+- Release binary under 15 MB; memory under 50 MB after an 8-hour simulation; a clean Dr. Memory run (the remaining findings are inside Slint's `MainWindow::create`, see Stage 12).
+- Manual 15-minute smoke test.
+
+Manual checks that were never recorded as done:
+
+- Stage 10: clicking **Skip break** and **Snooze break** on the toast; no toast when notifications are disabled; clean exit with no WinToast resource leaks.
+- Stage 11: with `respect_dnd = false`, the overlay still appears while DND is on; clean exit.
+
+## Stages 1–4: Core Logic
+
+- **1 — Foundation:** CMake presets (Visual Studio 17 2022, multi-config, so binaries land in `build/<preset>/<Config>`), Google-style `.clang-format`, `.clang-tidy`, GoogleTest, `Timer`, and `blinkbreak.exe --version`.
+- **2 — State machine:** `StateMachine` (`src/core/state_machine.*`) with Idle, Running, Paused, Snoozed and BreakActive states, transition validation, callbacks and logging; events in `include/blinkbreak/events.hpp`.
+- **3 — Configuration:** `config_types.hpp` (break, idle, notification, overlay and app settings), `ConfigManager` with defaults, validation and file persistence, and `resources/config/default_config.json`. The default path is `%APPDATA%\BlinkBreak\config.json`.
+- **4 — Messages and scheduler:** `MessageProvider` (sequential or random rotation) and `BreakScheduler` (short and long breaks, warnings, pause/resume, skip, snooze). 80 tests.
+
+## Stage 5: Basic Slint UI
+
+Slint main window (`ui/main_window.slint`, `ui/components/timer_display.slint`) and `AppController`, which wires the UI to the state machine, scheduler and config and runs a timer thread for periodic updates.
+
+## Stage 6: System Tray
+
+- `ITrayIcon` in `platform_interface.hpp`, the Win32 backend `tray_icon_win.*`, and `TrayManager` with a context menu (Show, Start/Pause, Settings, Quit) and a tooltip with the time until the next break.
+- Closing the main window hides it instead of quitting; the Slint event loop keeps running with all windows hidden until an explicit Quit.
+- The scheduler keeps long-break progress when a short break completes, `UpdateConfig` keeps the running state, and the main window shows separate short and long progress and break counts.
+
+## Stage 6B: Slint UI Tests
+
+Headless GoogleTest tests in `tests/ui` drive the generated Slint components through properties and callbacks without an event loop. They are registered with the `ui` label and the `ui_` prefix. Components gained test hooks: an exported `TimerDisplay`, a computed `start-button-label`, and `validation-error` / `has-validation-error` in the settings dialog.
+
+## Stage 7: Break Overlay
+
+`ui/overlay.slint` (dimmed full-screen window, message, countdown, Skip and Snooze buttons) and `OverlayManager`.
+
+## Stage 7B: Thread Safety and Icon Pipeline
+
+- Capturing `slint::ComponentHandle` and creating Slint strings on the timer thread caused Slint memory-graph panics. The timer thread now captures a `slint::ComponentWeakHandle` and plain `std::string`s, and converts them to Slint types only inside `slint::invoke_from_event_loop`.
+- `scripts/convert_icons.py` rasterizes the SVG logos with Node.js `sharp` and packs the PNG frames into the `.ico` by hand, because Pillow's ICO downscaling blurred the icons. See `scripts/README.md`.
+
+## Stage 8: Multi-Monitor Support
+
+- `IMonitorManager` / `MonitorManagerWin`: `EnumDisplayMonitors` + `GetMonitorInfoW` for geometry, `EnumDisplaySettingsW` for orientation, `GetDpiForMonitor` for DPI. Monitors are sorted primary first.
+- `OverlayManager` creates one Slint window per target monitor and places it with `set_position` / `set_size` in physical pixels before `set_fullscreen(true)`. `set_fullscreen` on its own only covers the primary monitor.
+- Setting `overlay.show_on_all_monitors` ("All Monitors" / "Primary Only") in the settings dialog.
+- GPU renderers draw portrait monitors stretched or misrotated, so `main.cpp` defaults `SLINT_BACKEND` to `winit-software`.
+
+## Stage 9: Idle Detection, Theme, Overlay Crash Fix
+
+- `IIdleDetector` / `IdleDetectorWin`: polls `GetLastInputInfo()` every 100 ms on a background thread. `AppController` pauses on idle when `pause_on_idle` is set and resumes on activity only if the pause came from idle.
+- Selective reset: `BreakScheduler::UpdateConfig()` recreates the break timers only when a break interval changes; other settings keep the timers running, and a snooze-duration change recreates only the snooze timer.
+- **9A — Theme:** `ThemeConfig` (`theme.follow_system`, `theme.dark_mode`) drives `Palette.color-scheme` in the main window and settings dialog. The overlay was left unchanged.
+- **9B — Overlay crash:** with the user's roaming config, the first overlay crashed in `slint_cpp.dll` (`0xc0000005` / `0xc000041d`). The cause was the std-widgets `Button` in the full-screen multi-monitor overlay. It was replaced with a custom `OverlayActionButton` (`Rectangle` + `TouchArea`), and `UpdateUI()` stopped pushing per-tick action and opacity updates to an overlay that is already shown. Three consecutive 10-second break cycles then ran on all monitors, including the portrait one, without a crash.
+- 158 tests (135 unit + 23 UI).
+
+## Stage 9C: Glaze JSON
+
+`ConfigManager` moved from RapidJSON to Glaze: `glz::meta` mappings in `config_types.hpp`, `glz::read_json` / `glz::write_json`, and Glaze's `parse_error` for error messages. RapidJSON was removed.
+
+## Stage 9D: Separate Short and Long Reset on Idle
+
+- `reset_on_idle` was split into `reset_short_on_idle` and `reset_long_on_idle`, with thresholds `reset_short_threshold_seconds` and `reset_long_threshold_seconds` (default 20 minutes each). Validation requires each enabled threshold to be above the idle threshold, and `AppController` resets only the matching timer.
+- Correction (2026-11-27): the original notes said old `reset_on_idle` / `reset_threshold_seconds` keys are mapped to the new settings on load. No such mapping exists in the code or in Git history; the old keys are not read. `resources/config/example_config.json` still contains `reset_on_idle`.
+
+## Stage 10: Toast Notifications
+
+- WinToast via FetchContent; `INotificationManager` / `NotificationManagerWin`. Pre-break toasts have **Skip break** and **Snooze break** actions and follow the OS theme.
+- WinToast must be initialized on the UI thread after Slint has set up COM; otherwise COM fails with `RPC_E_CHANGED_MODE`. Toast callbacks are relayed onto the Slint event loop before they touch app state. Initialization was later made lazy, so it happens only once notifications are enabled.
+- The active toast is dismissed when the overlay starts. The settings dialog has the enable toggle, warning time and DND toggle.
+- 174 tests, 1 skipped (`NotificationManagerWinShowAndHide`, which shows a real toast).
+
+## Stage 11: Do Not Disturb Detection
+
+- `IDndDetector` / `DndDetectorWin` polls on a background thread (default 1 s) and combines three signals in order:
+  1. the WinRT Focus session state,
+  2. the Windows 11 Quiet Hours / DND profile, read with `readCloudDataSettings.exe` (`Windows.Data.DoNotDisturb.QuietHoursSettings`; any profile other than `Unrestricted` counts as DND),
+  3. `SHQueryUserNotificationState()` as a fallback.
+- `SHQueryUserNotificationState()` alone misses the plain Windows 11 DND toggle. It reports `QUNS_ACCEPTS_NOTIFICATIONS` until BlinkBreak's own full-screen overlay appears, which is too late. `AppController` therefore calls `RefreshState()` right before it shows a toast or an overlay.
+- `notification.respect_dnd` suppresses toasts and overlays. `notification.respect_fullscreen` (default `false`) controls full-screen-app suppression separately, because `QUNS_BUSY` fires for maximized windows and other false positives.
+- A suppressed break calls `BreakScheduler::ResetTimers()`, not `SkipBreak()`: the state machine never entered BreakActive, so `OnBreakEnd` must not fire.
+- Manually confirmed: Presentation Mode, Windows 11 Focus, plain Windows 11 DND (suppresses both the toast and the overlay) and a full-screen game. 199 tests (174 unit + 25 UI).
+
+## Stage 12: Integration Tests, Performance Tests, Dr. Memory
+
+- `tests/integration`: `TestHarness` with mock platform components and simulated time, plus workflow, idle, DND, config-change and extended-simulation suites (`integration_` prefix).
+- `tests/performance`: memory, CPU and startup tests (`perf_` prefix). They are timing-based and can fail on a loaded machine.
+- Dr. Memory, portable, no installer: `scripts/run_drmemory.ps1`. `blinkbreak.exe --version` runs with no errors. Live sessions were narrowed down step by step:
+  - Notification and DND startup became lazy, so they no longer show up.
+  - The tray icon stopped creating its own hidden window and now subclasses the Slint main window's HWND (`ITrayIcon::SetHostWindow`, `SetWindowSubclass`, `comctl32`). It is assigned after the main window is shown in `AppController::Run()`. Tray findings disappeared.
+  - The main window is shown and hidden through the live Slint HWND (`window().win32_hwnd()`) instead of `FindWindowW` by title.
+  - The only remaining findings are in Slint startup (`MainWindow::create` / `slint_cpp.dll`).
+- Diagnostic switches: `BLINKBREAK_DISABLE_DND=1` and `BLINKBREAK_DISABLE_TRAY=1`.
+  - Follow-up (2026-11-26): the Stage 12 commit had `null_tray_icon.cpp` outside every CMake target, so `BLINKBREAK_DISABLE_TRAY` did nothing. It is now compiled into `blinkbreak_platform`, declared as `CreateNullTrayIcon()`, and covered by `tests/unit/test_tray_icon.cpp`.
+- 290 tests.
+
+## Stage 12B: Slint 1.19 Upgrade and Overlay Crash Fix
+
+- Slint 1.15.1 → 1.19.0, expected to fix the transparent window after hide/show. It now builds with its default features.
+- **Root cause of the Release crash that followed:** Slint 1.19 generates a `SharedGlobals` class (plus per-file palette globals) in every generated header. The `.slint` files were compiled into `blinkbreak_ui` without a C++ namespace, so classes with the same name and different layouts existed side by side. The linker merged their inline members, and the overlay read the main window's globals layout: `0xc0000005`.
+- **Fix:**
+  - One `slint_target_sources()` call per `.slint` file, each with its own `NAMESPACE`. The app uses `blinkbreak_main_window_ui` and `blinkbreak_overlay_ui`; the UI tests use `ui_test_*`.
+  - `src/ui/slint_generated_odr_guard.cpp` includes every generated header in one translation unit, so a missing `NAMESPACE` fails the build with `C2011` (verified against the old setup).
+  - `timer_display.slint` is no longer compiled into the app; only the UI tests use it.
+- Removed the +1 px resize "nudge" from `OverlayManager`. Measured over 16 cycles, the overlays painted in 331–510 ms with no flicker; with the nudge it was 385–680 ms and one flicker. A startup `request_redraw()` was tested and found redundant.
+- Validation: 3 Release cycles on 4 monitors (portrait at 144 DPI, mixed 192/240 DPI), screen captures confirming opaque overlays, and a toast-then-overlay run with notifications, idle and DND on. 293 tests.
+
+## Stage 12C: Slint Live Preview and Dependency Updates
+
+- Slint 1.19.0 → 1.19.1, which fixes a winit panic and a wrong window size when the scale factor changes after `set_size()` with a physical size (#15092). The overlays use that on mixed-DPI monitors. GoogleTest 1.17.0 → 1.18.0.
+- `debug` and `ninja-debug` build Slint with `SLINT_FEATURE_INTERPRETER` and `SLINT_FEATURE_LIVE_PREVIEW`. `src/CMakeLists.txt` passes `SLINT_LIVE_PREVIEW=1` to `slint-compiler` for `blinkbreak_ui` only, so the UI tests keep testing the compiled UI. `release` and `relwithdebinfo` turn the interpreter off, which shrinks `slint_cpp.dll` from 21.5 MB to 14.6 MB.
+- Removed the `FETCHCONTENT_SOURCE_DIR_<NAME>` overrides, which made FetchContent reuse old checkouts and ignore `GIT_TAG` bumps. Build directories that still have them in `CMakeCache.txt` need `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`, or `--fresh`.
+- Validation: editing `ui/main_window.slint` updated the running debug app within 3 s. 293 tests.
+
+## Stage 12D: Glaze 9.1.0
+
+- Glaze 7.2.1 → 9.1.0 with no source changes. A scratch program built against both versions wrote and read the same JSON for every case tried, including the real roaming config, except for invalid UTF-8.
+- Since Glaze 8, reads validate UTF-8. A `config.json` with invalid UTF-8, for example a message saved as Windows-1252, fails to load with `invalid_utf8`, and the app falls back to the defaults. Covered by `ParseJsonRejectsInvalidUtf8` and `LoadRejectsInvalidUtf8File`.
+- Glaze 9.1.0 requires CMake 3.31, so `CMakePresets.json` does too. 302 tests.
+
+## Stage 12E: CMake 3.31 Minimum
+
+- Root `cmake_minimum_required` 3.25 → 3.31, which turns on policies CMP0143–CMP0181 for BlinkBreak's own directories. Dependencies keep their own policy versions.
+- CMP0168: FetchContent downloads during configure, without sub-builds. The stamps now live in `CMakeFiles/fc-stamp/`, so `cmake --fresh` clones every dependency again and the next build recompiles Slint (about 1 minute of configure and 3 minutes of build). Reconfigure with a plain `cmake --preset=<name>`, which still picks up `GIT_TAG` changes. Configures with unchanged tags dropped from 20 s to 4–7 s.
+- CMP0155 scans C++23 sources for module imports. The scan stays on: with the Visual Studio generator, a full rebuild of the project sources took 55–63 s with it and 146–149 s without it. Turn it off with `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`.
+- Other effects: `UseDebugLibraries` in the `.vcxproj` files, the duplicate `gtest.lib` dropped from link lines, and the icon conversion builds in parallel. `compile_commands.json` is unchanged.
+- Follow-up (2026-11-26): the test targets no longer define `GTEST_LINKED_AS_SHARED_LIBRARY=1` while GoogleTest is a static library. That removed 484 `LNK4217` / `LNK4286` warnings from the debug build.
+- Validation: debug, release and ninja-debug build with no warnings; 302/302 tests pass. Release and debug apps complete break cycles on 4 monitors and exit with code 0 through the tray menu's Quit. A `WM_QUIT` posted to the UI thread does not end the app.

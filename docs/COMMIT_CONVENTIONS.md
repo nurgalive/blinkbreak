@@ -65,7 +65,7 @@ The header is the first line: `<scope>: <description>`.
 7. **No trailing period.**
 8. **The whole header is at most 72 characters.** Aim for about 50.
 9. **Be specific.** `overlay: keep buttons clickable on portrait monitors` is useful; `overlay: update` and `misc: fixes` are not.
-10. **No stage numbers in the header.** Reference the AGENTS.md stage in a trailer instead (see [Body and Trailers](#body-and-trailers)).
+10. **No stage numbers in the header.** Reference the implementation stage from [STAGES.md](STAGES.md) in a trailer instead (see [Body and Trailers](#body-and-trailers)).
 
 ## BlinkBreak Scopes
 
@@ -132,7 +132,7 @@ If no scope fits, add a row to the right table in the same commit (or a precedin
 ## Choosing a Scope
 
 1. **Find the component whose behaviour changes** and use its scope. A file's location is a hint, not the rule: settings persistence code lives in `src/ui/app_controller.cpp` but belongs to `settings`.
-2. **Code, tests and docs for one change share one commit and one scope.** A scheduler fix with a new unit test and an AGENTS.md progress note is a single `scheduler:` commit.
+2. **Code, tests and docs for one change share one commit and one scope.** A scheduler fix with a new unit test and a `docs/STAGES.md` progress note is a single `scheduler:` commit.
 3. **If the change spans components**, in order of preference:
    1. Split it into one commit per component when the parts make sense on their own.
    2. Use the common parent scope: `overlay` + `main-window` → `ui`; `idle` + `dnd` → `platform`; `timer` + `scheduler` → `core`.
@@ -150,7 +150,7 @@ If no scope fits, add a row to the right table in the same commit (or a precedin
 
 | Trailer          | Use                                                      |
 | ---------------- | -------------------------------------------------------- |
-| `Stage: 12B`     | The AGENTS.md implementation stage the commit belongs to |
+| `Stage: 12B`     | The [STAGES.md](STAGES.md) stage the commit belongs to   |
 | `Refs: #12`      | Related issue or pull request                            |
 | `Fixes: #12`     | Issue that this commit resolves                          |
 

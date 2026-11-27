@@ -28,6 +28,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 12C: Slint Live Preview and Dependency Updates](#stage-12c-slint-live-preview-and-dependency-updates)
   - [Stage 12D: Glaze 9.1.0](#stage-12d-glaze-910)
   - [Stage 12E: CMake 3.31 Minimum](#stage-12e-cmake-331-minimum)
+  - [Stage 12F: Settings Tab Saves Only User Input](#stage-12f-settings-tab-saves-only-user-input)
 
 ## How to Add an Entry
 
@@ -41,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12E are done. The latest full run (`ctest --preset=debug`, Stage 12E) passed 302/302 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 12F) passed 315/315 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -176,3 +177,14 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - Other effects: `UseDebugLibraries` in the `.vcxproj` files, the duplicate `gtest.lib` dropped from link lines, and the icon conversion builds in parallel. `compile_commands.json` is unchanged.
 - Follow-up (2026-11-26): the test targets no longer define `GTEST_LINKED_AS_SHARED_LIBRARY=1` while GoogleTest is a static library. That removed 484 `LNK4217` / `LNK4286` warnings from the debug build.
 - Validation: debug, release and ninja-debug build with no warnings; 302/302 tests pass. Release and debug apps complete break cycles on 4 monitors and exit with code 0 through the tray menu's Quit. A `WM_QUIT` posted to the UI thread does not end the app.
+
+## Stage 12F: Settings Tab Saves Only User Input
+
+- **Goal:** starting the app or opening the settings tab must not rewrite `config.json`, and saving one setting must not change others.
+- **Root cause:** `MainWindow` saved through `changed <property> => settings-changed()` handlers. Slint runs `changed` handlers later, from the event loop, so the `suppress_settings_events_` flag that `PopulateSettingsTab()` set around its property writes was already cleared when they ran. Every startup saved the form back, 4 times in a manual run. The form shows intervals in whole minutes and the overlay opacity as an opaque switch, so 90 s became 60 s and 0.85 became 1.0. An 8 s interval showed as "0", which failed parsing and blocked every later save. Each keystroke in a number field also saved, and reset the timers when an interval changed.
+- **Changes:**
+  - The settings tab reports only user input: each `Switch` on `toggled`, and each number field on Enter or when it loses focus, which also covers switching tabs and closing or leaving the window. The `changed` handlers and the guard flag are gone.
+  - `SettingsForm` (`src/core/settings_form.*`) converts between `AppConfig` and the form. A field that still shows the current value keeps the exact config value, and only edited fields are parsed and range-checked. `AppController` skips the save when the result equals the current config, so focus changes do not rewrite the file or touch the timers.
+  - The config structs have defaulted `operator==`.
+- The form still shows whole minutes, so an 8 s interval reads "0" until it is edited.
+- **Validation:** the new UI tests failed before the fix (21 `settings-changed` calls from property writes alone, 2 while typing "25"). They drive the settings tab with key events headlessly, because Slint's `ElementHandle` testing API needs `SLINT_FEATURE_EXPERIMENTAL`. In debug runs with a 90 s / 0.85 config and an 8 s auto-start config, `config.json` kept its hash and timestamp, and the 8 s break started on time. 315/315 tests pass.

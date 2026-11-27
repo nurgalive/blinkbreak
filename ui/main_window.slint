@@ -208,28 +208,6 @@ export component MainWindow inherits Window {
     in-out property <string> validation-error: "";
     out property <bool> has-validation-error: root.validation-error != "";
 
-    changed short-interval-minutes => { root.settings-changed(); }
-    changed short-duration-seconds => { root.settings-changed(); }
-    changed long-interval-minutes => { root.settings-changed(); }
-    changed long-duration-seconds => { root.settings-changed(); }
-    changed snooze-duration-minutes => { root.settings-changed(); }
-    changed overlay-all-monitors => { root.settings-changed(); }
-    changed overlay-opaque => { root.settings-changed(); }
-    changed settings-theme-follow-system => { root.settings-changed(); }
-    changed settings-theme-dark-mode => { root.settings-changed(); }
-    changed notification-enabled => { root.settings-changed(); }
-    changed notification-warning-seconds => { root.settings-changed(); }
-    changed notification-respect-dnd => { root.settings-changed(); }
-    changed notification-respect-fullscreen => { root.settings-changed(); }
-    changed idle-enabled => { root.settings-changed(); }
-    changed idle-threshold-minutes => { root.settings-changed(); }
-    changed idle-pause-on-idle => { root.settings-changed(); }
-    changed idle-show-timer => { root.settings-changed(); }
-    changed idle-reset-short-on-idle => { root.settings-changed(); }
-    changed idle-reset-short-threshold-minutes => { root.settings-changed(); }
-    changed idle-reset-long-on-idle => { root.settings-changed(); }
-    changed idle-reset-long-threshold-minutes => { root.settings-changed(); }
-
     private property <ColorScheme> active-color-scheme: root.theme-follow-system ? ColorScheme.unknown : (root.theme-dark-mode ? ColorScheme.dark : ColorScheme.light);
 
     in-out property <ColorScheme> palette-color-scheme <=> Palette.color-scheme;

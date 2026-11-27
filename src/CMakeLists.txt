@@ -17,6 +17,8 @@ if(NOT TARGET blinkbreak_core)
             core/message_provider.hpp
             core/break_scheduler.cpp
             core/break_scheduler.hpp
+            core/settings_form.cpp
+            core/settings_form.hpp
     )
     target_include_directories(blinkbreak_core
         PUBLIC

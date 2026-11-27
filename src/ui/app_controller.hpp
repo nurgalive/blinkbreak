@@ -97,10 +97,18 @@ public:
   void OnOpenSettings();
 
   /// @brief Saves settings from the embedded settings tab.
+  /// @details Called when the user toggles a switch or commits a number field. Does nothing
+  /// when the settings tab still matches the current config.
   void OnSaveSettings();
 
   /// @brief Populates the embedded settings tab from the current config.
   void PopulateSettingsTab();
+
+  /// @brief Clears every error message in the settings tab.
+  void ClearSettingsErrors();
+
+  /// @brief Shows @p error next to the settings field it names, or below the form.
+  void ShowSettingsError(const ConfigError& error);
 
   /// @brief Handles quit action from tray menu.
   void OnQuit();
@@ -243,7 +251,6 @@ private:
   std::string idle_time_;
   bool reset_short_on_idle_triggered_;  ///< Tracks if short reset on idle was triggered.
   bool reset_long_on_idle_triggered_;   ///< Tracks if long reset on idle was triggered.
-  bool suppress_settings_events_;
 };
 
 }  // namespace blinkbreak

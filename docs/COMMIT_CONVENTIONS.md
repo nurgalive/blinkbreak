@@ -95,13 +95,13 @@ These scopes come from the repository layout and the component boundaries descri
 
 ### UI Layer
 
-| Scope         | Covers                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------ |
-| `app`         | `src/ui/app_controller.*` lifecycle and wiring, `src/main.cpp`, command-line flags                     |
-| `overlay`     | `ui/overlay.slint`, `src/ui/overlay_manager.*`                                                         |
-| `main-window` | `ui/main_window.slint` (timer and About tabs, window behaviour), `ui/components/timer_display.slint`   |
-| `settings`    | `ui/components/settings_dialog.slint` and the settings binding and persistence code in `AppController` |
-| `ui`          | Cross-cutting Slint work: `ui/components/typography.slint`, theming, generated-code setup              |
+| Scope         | Covers                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `app`         | `src/ui/app_controller.*` lifecycle and wiring, `src/main.cpp`, command-line flags                                                  |
+| `overlay`     | `ui/overlay.slint`, `src/ui/overlay_manager.*`                                                                                      |
+| `main-window` | `ui/main_window.slint` (timer and About tabs, window behaviour), `ui/components/timer_display.slint`                                |
+| `settings`    | `ui/components/settings_dialog.slint`, `src/core/settings_form.*`, and the settings binding and persistence code in `AppController` |
+| `ui`          | Cross-cutting Slint work: `ui/components/typography.slint`, theming, generated-code setup                                           |
 
 ### Tests
 

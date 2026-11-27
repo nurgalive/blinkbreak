@@ -17,6 +17,10 @@ component NumberFieldRow inherits Rectangle {
     in-out property <string> value: "";
     in property <string> error: "";
 
+    // Fires when the user is done with the value: on Enter, and when the field loses focus.
+    // Not on every keystroke, so typing "25" is not saved as "2" first.
+    callback committed();
+
     height: root.error != "" ? 52px : 32px;
 
     VerticalBox {
@@ -41,6 +45,15 @@ component NumberFieldRow inherits Rectangle {
             LineEdit {
                 width: 80px;
                 text <=> root.value;
+                accepted => {
+                    root.committed();
+                }
+                // Also covers switching tabs and closing or leaving the window.
+                changed has-focus => {
+                    if !self.has-focus {
+                        root.committed();
+                    }
+                }
             }
 
             Text {
@@ -138,6 +151,9 @@ export component SettingsView inherits Rectangle {
                     unit: "minutes";
                     value <=> root.short-interval-minutes;
                     error: root.short-interval-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 NumberFieldRow {
@@ -145,6 +161,9 @@ export component SettingsView inherits Rectangle {
                     unit: "seconds";
                     value <=> root.short-duration-seconds;
                     error: root.short-duration-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 Text {
@@ -159,6 +178,9 @@ export component SettingsView inherits Rectangle {
                     unit: "minutes";
                     value <=> root.long-interval-minutes;
                     error: root.long-interval-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 NumberFieldRow {
@@ -166,6 +188,9 @@ export component SettingsView inherits Rectangle {
                     unit: "seconds";
                     value <=> root.long-duration-seconds;
                     error: root.long-duration-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 Text {
@@ -180,6 +205,9 @@ export component SettingsView inherits Rectangle {
                     unit: "minutes";
                     value <=> root.snooze-duration-minutes;
                     error: root.snooze-duration-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 HorizontalBox {
@@ -196,6 +224,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.overlay-all-monitors;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -213,6 +244,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.overlay-opaque;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -237,6 +271,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.theme-follow-system;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -255,6 +292,9 @@ export component SettingsView inherits Rectangle {
                     Switch {
                         checked <=> root.theme-dark-mode;
                         enabled: !root.theme-follow-system;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -279,6 +319,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.notification-enabled;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -287,6 +330,9 @@ export component SettingsView inherits Rectangle {
                     unit: "seconds";
                     value <=> root.notification-warning-seconds;
                     error: root.notification-warning-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 HorizontalBox {
@@ -303,6 +349,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.notification-respect-dnd;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -320,6 +369,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.notification-respect-fullscreen;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -344,6 +396,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.idle-enabled;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -352,6 +407,9 @@ export component SettingsView inherits Rectangle {
                     unit: "minutes";
                     value <=> root.idle-threshold-minutes;
                     error: root.idle-threshold-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 HorizontalBox {
@@ -368,6 +426,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.idle-pause-on-idle;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -385,6 +446,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.idle-show-timer;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -402,6 +466,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.idle-reset-short-on-idle;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -410,6 +477,9 @@ export component SettingsView inherits Rectangle {
                     unit: "minutes";
                     value <=> root.idle-reset-short-threshold-minutes;
                     error: root.idle-reset-short-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 HorizontalBox {
@@ -426,6 +496,9 @@ export component SettingsView inherits Rectangle {
 
                     Switch {
                         checked <=> root.idle-reset-long-on-idle;
+                        toggled => {
+                            root.settings-changed();
+                        }
                     }
                 }
 
@@ -434,6 +507,9 @@ export component SettingsView inherits Rectangle {
                     unit: "minutes";
                     value <=> root.idle-reset-long-threshold-minutes;
                     error: root.idle-reset-long-error;
+                    committed => {
+                        root.settings-changed();
+                    }
                 }
 
                 if root.validation-error != "": Text {

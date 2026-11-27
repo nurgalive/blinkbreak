@@ -45,7 +45,7 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 
 | Target                | Directory       | Contents                                                                                                                                                                                                 |
 | --------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`. No UI or Win32 code.                                                                                 |
+| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`. No UI or Win32 code.                                                                 |
 | `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
 | `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                      |
 | `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, handles `--version`, runs `AppController`.                                                                                                                         |
@@ -93,7 +93,7 @@ python scripts/update_compile_commands.py                            # refresh c
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run passed 302 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run passed 315 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -135,6 +135,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Do not use std-widgets `Button` in `ui/overlay.slint`.** It crashed `slint_cpp.dll` in full-screen multi-monitor overlays; use the custom `OverlayActionButton`. Do not push per-tick action or opacity updates to an overlay that is already shown. (9B)
 - **Multi-monitor overlays:** one window per monitor, placed with `set_position` and `set_size` in physical pixels from Win32 before `set_fullscreen(true)`. `set_fullscreen` alone only covers the primary monitor. (8)
 - **Renderer:** `main.cpp` defaults `SLINT_BACKEND` to `winit-software`, because the GPU renderers draw portrait monitors stretched or misrotated. (8)
+- **`changed` handlers run later, from the event loop**, not inside the C++ setter. A C++ flag set around property writes cannot suppress them, and they fire for writes from C++ as well as for user input. Trigger saves from user actions instead (`toggled`, `accepted`, focus loss); the settings tab does this. (12F)
 - **Live preview** (debug presets) applies only to `blinkbreak_ui`; the UI tests always use the compiled UI. New properties or callbacks used from C++ still need a rebuild. (12C)
 
 ### Windows Platform Layer
@@ -155,7 +156,8 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 - **Glaze 9 validates UTF-8.** A hand-edited `config.json` with invalid UTF-8 fails to load, and the app falls back to the defaults. (12D)
 - **Changing a break interval resets the timers**; other settings keep them running (`BreakScheduler::UpdateConfig`). (9)
-- **Adding a config field** means updating `config_types.hpp` (struct and `glz::meta`), the defaults and validation in `ConfigManager`, `resources/config/default_config.json`, the settings dialog binding in `AppController`, and the tests.
+- **Adding a config field** means updating `config_types.hpp` (struct and `glz::meta`), the defaults and validation in `ConfigManager`, `resources/config/default_config.json`, `SettingsForm` and the settings dialog binding in `AppController` if it is shown, and the tests.
+- **The settings tab rounds**: intervals show in whole minutes and opacity as an opaque switch. `ApplySettingsForm` keeps the config value for every field the user did not edit; do not rebuild the config from the form text alone. (12F)
 
 ### Tests
 

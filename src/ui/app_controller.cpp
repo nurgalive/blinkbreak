@@ -8,12 +8,12 @@
 #include <chrono>
 #include <cstdlib>
 #include <format>
-#include <limits>
 #include <optional>
 #include <thread>
 
 #include <spdlog/spdlog.h>
 
+#include "core/settings_form.hpp"
 #include "main_window.h"
 #include "platform/platform_interface.hpp"
 #include "tray_manager.hpp"
@@ -34,27 +34,6 @@ bool EnvFlagEnabled(const char* name)
 {
   const char* value = std::getenv(name);
   return value != nullptr && value[0] != '\0' && value[0] != '0';
-}
-
-std::optional<int> ParsePositiveInt(const std::string& text)
-{
-  if (text.empty())
-  {
-    return std::nullopt;
-  }
-
-  char* end = nullptr;
-  const long value = std::strtol(text.c_str(), &end, 10);
-  if (end == text.c_str() || *end != '\0')
-  {
-    return std::nullopt;
-  }
-  if (value <= 0 || value > (std::numeric_limits<int>::max)())
-  {
-    return std::nullopt;
-  }
-
-  return static_cast<int>(value);
 }
 
 template <typename T>
@@ -88,8 +67,7 @@ AppController::AppController()
       show_idle_timer_(false),
       idle_time_("00:00"),
       reset_short_on_idle_triggered_(false),
-      reset_long_on_idle_triggered_(false),
-      suppress_settings_events_(false)
+      reset_long_on_idle_triggered_(false)
 {
   spdlog::debug("AppController created");
 }
@@ -746,38 +724,39 @@ void AppController::PopulateSettingsTab()
     snapshot = config_;
   }
 
-  suppress_settings_events_ = true;
+  // Setting these properties does not invoke settings-changed: the settings tab only reports
+  // user input (switch toggles, and number fields on Enter or focus loss).
+  const SettingsForm form = MakeSettingsForm(snapshot);
   auto& window = *main_window_;
-  window->set_short_interval_minutes(slint::SharedString(
-      std::to_string(static_cast<int>(snapshot.short_break.interval.count() / 60))));
-  window->set_short_duration_seconds(
-      slint::SharedString(std::to_string(static_cast<int>(snapshot.short_break.duration.count()))));
-  window->set_long_interval_minutes(slint::SharedString(
-      std::to_string(static_cast<int>(snapshot.long_break.interval.count() / 60))));
-  window->set_long_duration_seconds(
-      slint::SharedString(std::to_string(static_cast<int>(snapshot.long_break.duration.count()))));
-  window->set_snooze_duration_minutes(slint::SharedString(
-      std::to_string(static_cast<int>(snapshot.overlay.snooze_duration.count() / 60))));
-  window->set_overlay_all_monitors(snapshot.overlay.show_on_all_monitors);
-  window->set_overlay_opaque(snapshot.overlay.opacity > 0.8f);
-  window->set_settings_theme_follow_system(snapshot.theme.follow_system);
-  window->set_settings_theme_dark_mode(snapshot.theme.dark_mode);
-  window->set_notification_enabled(snapshot.notification.enabled);
-  window->set_notification_warning_seconds(slint::SharedString(
-      std::to_string(static_cast<int>(snapshot.notification.warning_time.count()))));
-  window->set_notification_respect_dnd(snapshot.notification.respect_dnd);
-  window->set_notification_respect_fullscreen(snapshot.notification.respect_fullscreen);
-  window->set_idle_enabled(snapshot.idle.enabled);
-  window->set_idle_threshold_minutes(
-      slint::SharedString(std::to_string(static_cast<int>(snapshot.idle.threshold.count() / 60))));
-  window->set_idle_pause_on_idle(snapshot.idle.pause_on_idle);
-  window->set_idle_show_timer(snapshot.idle.show_timer);
-  window->set_idle_reset_short_on_idle(snapshot.idle.reset_short_on_idle);
-  window->set_idle_reset_short_threshold_minutes(slint::SharedString(
-      std::to_string(static_cast<int>(snapshot.idle.reset_short_threshold.count() / 60))));
-  window->set_idle_reset_long_on_idle(snapshot.idle.reset_long_on_idle);
-  window->set_idle_reset_long_threshold_minutes(slint::SharedString(
-      std::to_string(static_cast<int>(snapshot.idle.reset_long_threshold.count() / 60))));
+  window->set_short_interval_minutes(slint::SharedString(form.short_interval_minutes));
+  window->set_short_duration_seconds(slint::SharedString(form.short_duration_seconds));
+  window->set_long_interval_minutes(slint::SharedString(form.long_interval_minutes));
+  window->set_long_duration_seconds(slint::SharedString(form.long_duration_seconds));
+  window->set_snooze_duration_minutes(slint::SharedString(form.snooze_duration_minutes));
+  window->set_overlay_all_monitors(form.overlay_all_monitors);
+  window->set_overlay_opaque(form.overlay_opaque);
+  window->set_settings_theme_follow_system(form.theme_follow_system);
+  window->set_settings_theme_dark_mode(form.theme_dark_mode);
+  window->set_notification_enabled(form.notification_enabled);
+  window->set_notification_warning_seconds(slint::SharedString(form.notification_warning_seconds));
+  window->set_notification_respect_dnd(form.notification_respect_dnd);
+  window->set_notification_respect_fullscreen(form.notification_respect_fullscreen);
+  window->set_idle_enabled(form.idle_enabled);
+  window->set_idle_threshold_minutes(slint::SharedString(form.idle_threshold_minutes));
+  window->set_idle_pause_on_idle(form.idle_pause_on_idle);
+  window->set_idle_show_timer(form.idle_show_timer);
+  window->set_idle_reset_short_on_idle(form.idle_reset_short_on_idle);
+  window->set_idle_reset_short_threshold_minutes(
+      slint::SharedString(form.idle_reset_short_threshold_minutes));
+  window->set_idle_reset_long_on_idle(form.idle_reset_long_on_idle);
+  window->set_idle_reset_long_threshold_minutes(
+      slint::SharedString(form.idle_reset_long_threshold_minutes));
+  ClearSettingsErrors();
+}
+
+void AppController::ClearSettingsErrors()
+{
+  auto& window = *main_window_;
   window->set_validation_error(slint::SharedString(""));
   window->set_short_interval_error(slint::SharedString(""));
   window->set_short_duration_error(slint::SharedString(""));
@@ -788,155 +767,118 @@ void AppController::PopulateSettingsTab()
   window->set_idle_threshold_error(slint::SharedString(""));
   window->set_idle_reset_short_error(slint::SharedString(""));
   window->set_idle_reset_long_error(slint::SharedString(""));
-  suppress_settings_events_ = false;
+}
+
+void AppController::ShowSettingsError(const ConfigError& error)
+{
+  auto& window = *main_window_;
+  const slint::SharedString message(error.message);
+  if (error.field == "short_break.interval")
+  {
+    window->set_short_interval_error(message);
+  }
+  else if (error.field == "short_break.duration")
+  {
+    window->set_short_duration_error(message);
+  }
+  else if (error.field == "long_break.interval")
+  {
+    window->set_long_interval_error(message);
+  }
+  else if (error.field == "long_break.duration")
+  {
+    window->set_long_duration_error(message);
+  }
+  else if (error.field == "overlay.snooze_duration")
+  {
+    window->set_snooze_duration_error(message);
+  }
+  else if (error.field == "notification.warning_time")
+  {
+    window->set_notification_warning_error(message);
+  }
+  else if (error.field == "idle.threshold")
+  {
+    window->set_idle_threshold_error(message);
+  }
+  else if (error.field == "idle.reset_short_threshold")
+  {
+    window->set_idle_reset_short_error(message);
+  }
+  else if (error.field == "idle.reset_long_threshold")
+  {
+    window->set_idle_reset_long_error(message);
+  }
+  else
+  {
+    window->set_validation_error(message);
+  }
 }
 
 void AppController::OnSaveSettings()
 {
-  if (suppress_settings_events_ || !main_window_)
+  if (!main_window_)
   {
     return;
+  }
+
+  ClearSettingsErrors();
+
+  AppConfig current{};
+  {
+    std::lock_guard lock(mutex_);
+    current = config_;
   }
 
   auto& window = *main_window_;
-  window->set_validation_error(slint::SharedString(""));
-  window->set_short_interval_error(slint::SharedString(""));
-  window->set_short_duration_error(slint::SharedString(""));
-  window->set_long_interval_error(slint::SharedString(""));
-  window->set_long_duration_error(slint::SharedString(""));
-  window->set_snooze_duration_error(slint::SharedString(""));
-  window->set_notification_warning_error(slint::SharedString(""));
-  window->set_idle_threshold_error(slint::SharedString(""));
-  window->set_idle_reset_short_error(slint::SharedString(""));
-  window->set_idle_reset_long_error(slint::SharedString(""));
-
-  const auto short_interval_text = ToStdString(window->get_short_interval_minutes());
-  const auto short_duration_text = ToStdString(window->get_short_duration_seconds());
-  const auto long_interval_text = ToStdString(window->get_long_interval_minutes());
-  const auto long_duration_text = ToStdString(window->get_long_duration_seconds());
-  const auto snooze_duration_text = ToStdString(window->get_snooze_duration_minutes());
-  const auto idle_threshold_text = ToStdString(window->get_idle_threshold_minutes());
-  const auto reset_short_threshold_text =
-      ToStdString(window->get_idle_reset_short_threshold_minutes());
-  const auto reset_long_threshold_text =
-      ToStdString(window->get_idle_reset_long_threshold_minutes());
-  const auto notification_warning_text = ToStdString(window->get_notification_warning_seconds());
-
-  const auto short_interval_minutes = ParsePositiveInt(short_interval_text);
-  const auto short_duration_seconds = ParsePositiveInt(short_duration_text);
-  const auto long_interval_minutes = ParsePositiveInt(long_interval_text);
-  const auto long_duration_seconds = ParsePositiveInt(long_duration_text);
-  const auto snooze_duration_minutes = ParsePositiveInt(snooze_duration_text);
-  const auto idle_threshold_minutes = ParsePositiveInt(idle_threshold_text);
-  const auto reset_short_threshold_minutes = ParsePositiveInt(reset_short_threshold_text);
-  const auto reset_long_threshold_minutes = ParsePositiveInt(reset_long_threshold_text);
-  const auto notification_warning_seconds = ParsePositiveInt(notification_warning_text);
-
-  bool has_parse_error = false;
-  auto check_parse = [&](std::optional<int> val, auto setter)
-  {
-    if (!val)
-    {
-      setter(slint::SharedString("Must be a positive integer."));
-      has_parse_error = true;
-    }
+  const SettingsForm form{
+      .short_interval_minutes = ToStdString(window->get_short_interval_minutes()),
+      .short_duration_seconds = ToStdString(window->get_short_duration_seconds()),
+      .long_interval_minutes = ToStdString(window->get_long_interval_minutes()),
+      .long_duration_seconds = ToStdString(window->get_long_duration_seconds()),
+      .snooze_duration_minutes = ToStdString(window->get_snooze_duration_minutes()),
+      .overlay_all_monitors = window->get_overlay_all_monitors(),
+      .overlay_opaque = window->get_overlay_opaque(),
+      .theme_follow_system = window->get_settings_theme_follow_system(),
+      .theme_dark_mode = window->get_settings_theme_dark_mode(),
+      .notification_enabled = window->get_notification_enabled(),
+      .notification_warning_seconds = ToStdString(window->get_notification_warning_seconds()),
+      .notification_respect_dnd = window->get_notification_respect_dnd(),
+      .notification_respect_fullscreen = window->get_notification_respect_fullscreen(),
+      .idle_enabled = window->get_idle_enabled(),
+      .idle_threshold_minutes = ToStdString(window->get_idle_threshold_minutes()),
+      .idle_pause_on_idle = window->get_idle_pause_on_idle(),
+      .idle_show_timer = window->get_idle_show_timer(),
+      .idle_reset_short_on_idle = window->get_idle_reset_short_on_idle(),
+      .idle_reset_short_threshold_minutes =
+          ToStdString(window->get_idle_reset_short_threshold_minutes()),
+      .idle_reset_long_on_idle = window->get_idle_reset_long_on_idle(),
+      .idle_reset_long_threshold_minutes =
+          ToStdString(window->get_idle_reset_long_threshold_minutes()),
   };
 
-  check_parse(short_interval_minutes, [&](auto s) { window->set_short_interval_error(s); });
-  check_parse(short_duration_seconds, [&](auto s) { window->set_short_duration_error(s); });
-  check_parse(long_interval_minutes, [&](auto s) { window->set_long_interval_error(s); });
-  check_parse(long_duration_seconds, [&](auto s) { window->set_long_duration_error(s); });
-  check_parse(snooze_duration_minutes, [&](auto s) { window->set_snooze_duration_error(s); });
-  check_parse(idle_threshold_minutes, [&](auto s) { window->set_idle_threshold_error(s); });
-  check_parse(reset_short_threshold_minutes,
-              [&](auto s) { window->set_idle_reset_short_error(s); });
-  check_parse(reset_long_threshold_minutes, [&](auto s) { window->set_idle_reset_long_error(s); });
-  check_parse(notification_warning_seconds,
-              [&](auto s) { window->set_notification_warning_error(s); });
-
-  if (has_parse_error)
+  auto applied = ApplySettingsForm(current, form);
+  if (!applied)
   {
+    for (const auto& error : applied.error())
+    {
+      ShowSettingsError(error);
+    }
     return;
   }
-
-  if (*notification_warning_seconds < 5 || *notification_warning_seconds > 300)
-  {
-    window->set_notification_warning_error(
-        slint::SharedString("Warning time must be between 5 and 300 seconds."));
-    return;
-  }
-
-  AppConfig updated{};
-  {
-    std::lock_guard lock(mutex_);
-    updated = config_;
-  }
-  updated.short_break.interval = Duration(*short_interval_minutes * 60);
-  updated.short_break.duration = Duration(*short_duration_seconds);
-  updated.long_break.interval = Duration(*long_interval_minutes * 60);
-  updated.long_break.duration = Duration(*long_duration_seconds);
-  updated.overlay.snooze_duration = Duration(*snooze_duration_minutes * 60);
-  updated.overlay.show_on_all_monitors = window->get_overlay_all_monitors();
-  updated.overlay.opacity = window->get_overlay_opaque() ? 1.0f : 0.7f;
-  updated.theme.follow_system = window->get_settings_theme_follow_system();
-  updated.theme.dark_mode = window->get_settings_theme_dark_mode();
-  updated.notification.enabled = window->get_notification_enabled();
-  updated.notification.warning_time = Duration(*notification_warning_seconds);
-  updated.notification.respect_dnd = window->get_notification_respect_dnd();
-  updated.notification.respect_fullscreen = window->get_notification_respect_fullscreen();
-  updated.idle.enabled = window->get_idle_enabled();
-  updated.idle.threshold = Duration(*idle_threshold_minutes * 60);
-  updated.idle.pause_on_idle = window->get_idle_pause_on_idle();
-  updated.idle.show_timer = window->get_idle_show_timer();
-  updated.idle.reset_short_on_idle = window->get_idle_reset_short_on_idle();
-  updated.idle.reset_short_threshold = Duration(*reset_short_threshold_minutes * 60);
-  updated.idle.reset_long_on_idle = window->get_idle_reset_long_on_idle();
-  updated.idle.reset_long_threshold = Duration(*reset_long_threshold_minutes * 60);
+  const AppConfig updated = std::move(*applied);
 
   auto errors = config_manager_->Validate(updated);
   if (!errors.empty())
   {
-    const auto& error = errors[0];
-    if (error.field == "short_break.interval")
-    {
-      window->set_short_interval_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "short_break.duration")
-    {
-      window->set_short_duration_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "long_break.interval")
-    {
-      window->set_long_interval_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "long_break.duration")
-    {
-      window->set_long_duration_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "overlay.snooze_duration")
-    {
-      window->set_snooze_duration_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "notification.warning_time")
-    {
-      window->set_notification_warning_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "idle.threshold")
-    {
-      window->set_idle_threshold_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "idle.reset_short_threshold")
-    {
-      window->set_idle_reset_short_error(slint::SharedString(error.message));
-    }
-    else if (error.field == "idle.reset_long_threshold")
-    {
-      window->set_idle_reset_long_error(slint::SharedString(error.message));
-    }
-    else
-    {
-      window->set_validation_error(slint::SharedString(error.message));
-    }
+    ShowSettingsError(errors[0]);
+    return;
+  }
+
+  // A number field commits again when it loses focus after Enter, and tabbing through a field
+  // without editing it commits too. Neither should rewrite config.json or touch the timers.
+  if (updated == current)
+  {
     return;
   }
 

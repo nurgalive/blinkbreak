@@ -20,6 +20,8 @@ struct BreakConfig
   Duration duration = Duration::zero();  ///< Break duration.
   std::vector<std::string> messages;     ///< Messages to display during break.
   bool rotate_messages = true;           ///< Whether to rotate through messages.
+
+  bool operator==(const BreakConfig&) const = default;
 };
 
 /// @brief Configuration for idle detection.
@@ -41,6 +43,8 @@ struct IdleConfig
   /// the long break timer will be reset (as if the long break was taken).
   bool reset_long_on_idle = true;                  ///< Enable long-break reset after idle.
   Duration reset_long_threshold = Duration(1200);  ///< 20 minutes default.
+
+  bool operator==(const IdleConfig&) const = default;
 };
 
 /// @brief Configuration for notifications.
@@ -50,6 +54,8 @@ struct NotificationConfig
   Duration warning_time = Duration(30);  ///< Time before break to show warning.
   bool respect_dnd = true;               ///< Respect Do Not Disturb mode.
   bool respect_fullscreen = false;       ///< Respect full-screen app detection (QUNS_BUSY).
+
+  bool operator==(const NotificationConfig&) const = default;
 };
 
 /// @brief Configuration for the break overlay.
@@ -60,6 +66,8 @@ struct OverlayConfig
   bool allow_skip = true;                    ///< Allow skipping breaks.
   bool allow_snooze = true;                  ///< Allow snoozing breaks.
   Duration snooze_duration = Duration(300);  ///< Default snooze duration.
+
+  bool operator==(const OverlayConfig&) const = default;
 };
 
 /// @brief Configuration for application theming.
@@ -67,6 +75,8 @@ struct ThemeConfig
 {
   bool follow_system = true;  ///< Follow the operating system theme.
   bool dark_mode = false;     ///< Use dark mode when not following the system.
+
+  bool operator==(const ThemeConfig&) const = default;
 };
 
 /// @brief Complete application configuration.
@@ -80,6 +90,8 @@ struct AppConfig
   ThemeConfig theme;                ///< Application theme configuration.
   bool start_minimized = false;     ///< Start in system tray.
   bool auto_start = false;          ///< Auto-start timer on launch.
+
+  bool operator==(const AppConfig&) const = default;
 };
 
 }  // namespace blinkbreak

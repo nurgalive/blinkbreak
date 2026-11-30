@@ -190,6 +190,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - CMP0155 scans C++23 sources for module imports. The scan stays on: with the Visual Studio generator, a full rebuild of the project sources took 55–63 s with it and 146–149 s without it. Turn it off with `-DCMAKE_CXX_SCAN_FOR_MODULES=OFF`.
 - Other effects: `UseDebugLibraries` in the `.vcxproj` files, the duplicate `gtest.lib` dropped from link lines, and the icon conversion builds in parallel. `compile_commands.json` is unchanged.
 - Follow-up (2026-11-26): the test targets no longer define `GTEST_LINKED_AS_SHARED_LIBRARY=1` while GoogleTest is a static library. That removed 484 `LNK4217` / `LNK4286` warnings from the debug build.
+- Follow-up (2026-11-30): seven sources failed the clang-format check only because their working copies mixed LF and CRLF lines; the committed text was already formatted. `.gitattributes` now checks out every text file with CRLF (`* text=auto eol=crlf`), and `.clang-format` sets `LineEnding: CRLF`, so the formatter and the checkout agree instead of clang-format guessing from the majority of lines. The repository still stores LF. Validation: the README dry-run check passes for `src`, `tests` and `include`.
 - Validation: debug, release and ninja-debug build with no warnings; 302/302 tests pass. Release and debug apps complete break cycles on 4 monitors and exit with code 0 through the tray menu's Quit. A `WM_QUIT` posted to the UI thread does not end the app.
 
 ## Stage 12F: Settings Tab Saves Only User Input

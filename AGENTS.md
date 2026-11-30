@@ -154,6 +154,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **New executables** need `blinkbreak_copy_runtime_dlls(<target>)`, or they fail to start with `0xC0000135`. (12E)
 - **Do not define `GTEST_LINKED_AS_SHARED_LIBRARY`.** GoogleTest is a static library; the define causes hundreds of `LNK4217` / `LNK4286` warnings. (12E)
 - **Stale dependency checkouts:** a build directory with `FETCHCONTENT_SOURCE_DIR_<NAME>` in its `CMakeCache.txt` ignores `GIT_TAG` bumps. Clear it with `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`. (12C)
+- **Line endings:** `.gitattributes` checks out text files with CRLF and `.clang-format` sets `LineEnding: CRLF`. A tool that writes LF lines into a source file makes the clang-format check fail although the code is formatted; `clang-format -i` fixes it, and git shows no diff because the stored text is unchanged. (12E)
 
 ### Configuration
 

@@ -75,6 +75,7 @@ IncludeCategories:
 SortIncludes: true
 
 # Other
+LineEnding: CRLF
 FixNamespaceComments: true
 MaxEmptyLinesToKeep: 1
 PointerAlignment: Left

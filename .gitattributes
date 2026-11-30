@@ -1,0 +1,7 @@
+# Check out text files with CRLF on every machine. .clang-format sets
+# LineEnding: CRLF, so a file with LF or mixed line endings fails the
+# clang-format check. The repository itself stores LF.
+* text=auto eol=crlf
+
+*.ico binary
+*.png binary

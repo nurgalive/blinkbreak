@@ -21,7 +21,6 @@ public:
   {
     on_double_click_ = std::move(callback);
   }
-  void SetHostWindow(std::uintptr_t /*native_window_handle*/) override {}
   void SetIcon(int /*icon_id*/) override {}
 
 private:

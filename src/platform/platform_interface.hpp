@@ -28,8 +28,8 @@ struct MenuItem
 
 /// @brief Interface for system tray functionality.
 ///
-/// Implementations are not thread-safe. Call every method on the UI thread, which owns the host
-/// window; the click and menu callbacks run on that thread too.
+/// Implementations are not thread-safe. Create and use them on the UI thread; the click and menu
+/// callbacks run on that thread too.
 class ITrayIcon
 {
 public:
@@ -57,10 +57,6 @@ public:
   /// @brief Sets the callback for double-click.
   /// @param callback The callback function.
   virtual void SetOnDoubleClick(std::function<void()> callback) = 0;
-
-  /// @brief Sets the native host window used for tray callbacks.
-  /// @param native_window_handle Platform window handle, or 0 if unavailable.
-  virtual void SetHostWindow(std::uintptr_t native_window_handle) = 0;
 
   /// @brief Updates the icon (e.g., to show different states).
   /// @param icon_id Identifier for the icon state.

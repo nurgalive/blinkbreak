@@ -2,8 +2,6 @@
 
   #include "tray_icon_win.hpp"
 
-  #include <CommCtrl.h>
-
   #include <spdlog/spdlog.h>
 
   #include "../resources/resource.h"
@@ -34,7 +32,8 @@ namespace
 {
 constexpr GUID kTrayIconGuid = {
     0x9f6299e7, 0xe91a, 0x4aca, {0x81, 0xc6, 0xb6, 0xb8, 0x4d, 0x1f, 0x44, 0xaa}};
-constexpr UINT_PTR kTraySubclassId = 0x42425452;  // 'BBTR'
+constexpr wchar_t kWindowClassName[] = L"BlinkBreakTrayWindow";
+constexpr DWORD kAddFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_GUID;
 
 NOTIFYICONDATAW BuildNotifyIconData(const NOTIFYICONDATAW& source, DWORD flags)
 {
@@ -55,21 +54,54 @@ NOTIFYICONDATAW BuildNotifyIconData(const NOTIFYICONDATAW& source, DWORD flags)
 }
 }  // namespace
 
-TrayIconWin::TrayIconWin()
-    : host_window_(nullptr),
+TrayIconWin::TrayIconWin(ShellNotifyFunction shell_notify)
+    : shell_notify_(std::move(shell_notify)),
+      window_(nullptr),
+      taskbar_created_message_(RegisterWindowMessageW(L"TaskbarCreated")),
       is_visible_(false),
-      subclass_installed_(false),
       icon_running_(nullptr),
       icon_paused_(nullptr)
 {
+  if (!shell_notify_)
+  {
+    shell_notify_ = [](DWORD message, NOTIFYICONDATAW* data)
+    { return Shell_NotifyIconW(message, data); };
+  }
+
   icon_running_ = LoadIconResource(IDI_APP_BLUE);
   icon_paused_ = LoadIconResource(IDI_APP_YELLOW);
 
+  const HINSTANCE instance = GetModuleHandleW(nullptr);
+  WNDCLASSEXW window_class{};
+  window_class.cbSize = sizeof(window_class);
+  window_class.lpfnWndProc = WindowProc;
+  window_class.hInstance = instance;
+  window_class.lpszClassName = kWindowClassName;
+  if (!RegisterClassExW(&window_class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+  {
+    spdlog::error("RegisterClassExW failed for the tray window, error={}", GetLastError());
+  }
+
+  // A hidden top-level window, not HWND_MESSAGE: message-only windows miss the TaskbarCreated
+  // broadcast. WS_EX_TOOLWINDOW keeps it out of the taskbar and Alt+Tab.
+  window_ = CreateWindowExW(WS_EX_TOOLWINDOW, kWindowClassName, L"BlinkBreak Tray", WS_POPUP, 0, 0,
+                            0, 0, nullptr, nullptr, instance, this);
+  if (!window_)
+  {
+    spdlog::error("CreateWindowExW failed for the tray window, error={}", GetLastError());
+  }
+  else if (taskbar_created_message_ != 0)
+  {
+    // Lets the message through UIPI when the app runs elevated and Explorer does not.
+    ChangeWindowMessageFilterEx(window_, taskbar_created_message_, MSGFLT_ALLOW, nullptr);
+  }
+
   ZeroMemory(&nid_, sizeof(nid_));
   nid_.cbSize = sizeof(nid_);
+  nid_.hWnd = window_;
   nid_.uID = 1;
-  nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_GUID;
-  nid_.uCallbackMessage = kWmTrayIcon;
+  nid_.uFlags = kAddFlags;
+  nid_.uCallbackMessage = kCallbackMessage;
   nid_.uVersion = NOTIFYICON_VERSION_4;
   nid_.hIcon = icon_paused_ ? icon_paused_ : icon_running_;
   nid_.guidItem = kTrayIconGuid;
@@ -82,11 +114,13 @@ TrayIconWin::~TrayIconWin()
 {
   Hide();
 
-  if (subclass_installed_ && host_window_)
+  if (window_)
   {
-    RemoveWindowSubclass(host_window_, HostWindowSubclassProc, kTraySubclassId);
-    subclass_installed_ = false;
+    DestroyWindow(window_);
+    window_ = nullptr;
   }
+  // Fails harmlessly while another TrayIconWin still uses the class.
+  UnregisterClassW(kWindowClassName, GetModuleHandleW(nullptr));
 
   if (icon_running_)
   {
@@ -101,27 +135,43 @@ TrayIconWin::~TrayIconWin()
   spdlog::debug("TrayIconWin destroyed");
 }
 
+bool TrayIconWin::AddIcon()
+{
+  auto add_data = BuildNotifyIconData(nid_, kAddFlags);
+  if (!shell_notify_(NIM_ADD, &add_data))
+  {
+    // NIM_ADD fails when the shell still has an icon with this GUID, for example after a
+    // TaskbarCreated that did not come from an Explorer restart. Update that icon instead.
+    auto modify_data = BuildNotifyIconData(nid_, kAddFlags);
+    if (!shell_notify_(NIM_MODIFY, &modify_data))
+    {
+      return false;
+    }
+  }
+
+  auto version_data = BuildNotifyIconData(nid_, NIF_GUID);
+  shell_notify_(NIM_SETVERSION, &version_data);
+  return true;
+}
+
 bool TrayIconWin::Show()
 {
   if (is_visible_)
   {
     return true;
   }
-  if (!nid_.hWnd)
+  if (!window_)
   {
-    spdlog::warn("Tray icon cannot be shown before host window is assigned");
+    spdlog::error("Tray icon cannot be shown without its window");
     return false;
   }
 
-  auto add_data = BuildNotifyIconData(nid_, NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_GUID);
-  if (!Shell_NotifyIconW(NIM_ADD, &add_data))
+  if (!AddIcon())
   {
     spdlog::error("Failed to show tray icon");
     return false;
   }
 
-  auto version_data = BuildNotifyIconData(nid_, 0);
-  Shell_NotifyIconW(NIM_SETVERSION, &version_data);
   is_visible_ = true;
   spdlog::info("Tray icon shown");
   return true;
@@ -134,8 +184,8 @@ void TrayIconWin::Hide()
     return;
   }
 
-  auto delete_data = BuildNotifyIconData(nid_, 0);
-  Shell_NotifyIconW(NIM_DELETE, &delete_data);
+  auto delete_data = BuildNotifyIconData(nid_, NIF_GUID);
+  shell_notify_(NIM_DELETE, &delete_data);
   is_visible_ = false;
   spdlog::info("Tray icon hidden");
 }
@@ -148,7 +198,7 @@ void TrayIconWin::SetTooltip(const std::string& tooltip)
   if (is_visible_)
   {
     auto modify_data = BuildNotifyIconData(nid_, NIF_TIP | NIF_GUID);
-    Shell_NotifyIconW(NIM_MODIFY, &modify_data);
+    shell_notify_(NIM_MODIFY, &modify_data);
   }
 }
 
@@ -165,40 +215,6 @@ void TrayIconWin::SetOnClick(std::function<void()> callback)
 void TrayIconWin::SetOnDoubleClick(std::function<void()> callback)
 {
   on_double_click_ = std::move(callback);
-}
-
-void TrayIconWin::SetHostWindow(std::uintptr_t native_window_handle)
-{
-  HWND new_host = reinterpret_cast<HWND>(native_window_handle);
-  if (host_window_ == new_host)
-  {
-    return;
-  }
-
-  if (subclass_installed_ && host_window_)
-  {
-    RemoveWindowSubclass(host_window_, HostWindowSubclassProc, kTraySubclassId);
-    subclass_installed_ = false;
-  }
-
-  host_window_ = new_host;
-  nid_.hWnd = host_window_;
-
-  if (!host_window_)
-  {
-    return;
-  }
-
-  if (!SetWindowSubclass(host_window_, HostWindowSubclassProc, kTraySubclassId,
-                         reinterpret_cast<DWORD_PTR>(this)))
-  {
-    spdlog::error("SetWindowSubclass failed, error={}", GetLastError());
-    host_window_ = nullptr;
-    nid_.hWnd = nullptr;
-    return;
-  }
-
-  subclass_installed_ = true;
 }
 
 void TrayIconWin::SetIcon(int icon_id)
@@ -222,57 +238,87 @@ void TrayIconWin::SetIcon(int icon_id)
   if (is_visible_)
   {
     auto modify_data = BuildNotifyIconData(nid_, NIF_ICON | NIF_GUID);
-    Shell_NotifyIconW(NIM_MODIFY, &modify_data);
+    shell_notify_(NIM_MODIFY, &modify_data);
   }
 }
 
-LRESULT CALLBACK TrayIconWin::HostWindowSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
-                                                     LPARAM lparam, UINT_PTR subclass_id,
-                                                     DWORD_PTR ref_data)
+LRESULT CALLBACK TrayIconWin::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
-  auto* self = reinterpret_cast<TrayIconWin*>(ref_data);
-  if (!self)
+  if (msg == WM_NCCREATE)
   {
-    return DefSubclassProc(hwnd, msg, wparam, lparam);
+    const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
   }
 
-  if (msg == kWmTrayIcon)
+  auto* self = reinterpret_cast<TrayIconWin*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (msg == WM_NCDESTROY)
+  {
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+    if (self && self->window_ == hwnd)
+    {
+      self->window_ = nullptr;
+      self->nid_.hWnd = nullptr;
+    }
+    return DefWindowProcW(hwnd, msg, wparam, lparam);
+  }
+
+  if (self)
+  {
+    return self->HandleMessage(hwnd, msg, wparam, lparam);
+  }
+  return DefWindowProcW(hwnd, msg, wparam, lparam);
+}
+
+LRESULT TrayIconWin::HandleMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+  if (msg == kCallbackMessage)
   {
     switch (LOWORD(lparam))
     {
       case WM_LBUTTONUP:
-        if (self->on_click_)
+        if (on_click_)
         {
-          self->on_click_();
+          on_click_();
         }
         return 0;
       case WM_LBUTTONDBLCLK:
-        if (self->on_double_click_)
+        if (on_double_click_)
         {
-          self->on_double_click_();
+          on_double_click_();
         }
         return 0;
       case WM_RBUTTONUP:
-        self->ShowContextMenu();
+        ShowContextMenu();
         return 0;
     }
+    return 0;
   }
 
-  if (msg == WM_NCDESTROY)
+  if (taskbar_created_message_ != 0 && msg == taskbar_created_message_)
   {
-    RemoveWindowSubclass(hwnd, HostWindowSubclassProc, subclass_id);
-    self->subclass_installed_ = false;
-    self->host_window_ = nullptr;
-    self->nid_.hWnd = nullptr;
+    // Explorer restarted and lost every tray icon. Add ours back if it should be shown; if that
+    // fails, is_visible_ stays set so the next TaskbarCreated tries again.
+    if (is_visible_)
+    {
+      if (AddIcon())
+      {
+        spdlog::info("Tray icon added again after the taskbar was recreated");
+      }
+      else
+      {
+        spdlog::error("Failed to add the tray icon again after the taskbar was recreated");
+      }
+    }
+    return 0;
   }
 
-  return DefSubclassProc(hwnd, msg, wparam, lparam);
+  return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
 void TrayIconWin::ShowContextMenu()
 {
-  const HWND host = host_window_;
-  if (menu_items_.empty() || !host)
+  const HWND owner = window_;
+  if (menu_items_.empty() || !owner)
   {
     return;
   }
@@ -313,12 +359,14 @@ void TrayIconWin::ShowContextMenu()
   POINT pt;
   GetCursorPos(&pt);
 
-  SetForegroundWindow(host);
+  // The owner must be the foreground window, or the menu does not close when the user clicks
+  // elsewhere.
+  SetForegroundWindow(owner);
   // TPM_RETURNCMD returns the chosen item ID (0 when dismissed) instead of posting WM_COMMAND.
   const auto command = static_cast<UINT>(
       TrackPopupMenu(menu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD | TPM_NONOTIFY, pt.x,
-                     pt.y, 0, host, nullptr));
-  PostMessage(host, WM_NULL, 0, 0);
+                     pt.y, 0, owner, nullptr));
+  PostMessage(owner, WM_NULL, 0, 0);
   DestroyMenu(menu);
 
   if (command < kFirstMenuItemId)

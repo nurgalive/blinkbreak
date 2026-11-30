@@ -43,10 +43,6 @@ public:
   /// @return True if successful.
   bool Show();
 
-  /// @brief Sets the native host window used by the platform tray backend.
-  /// @param native_window_handle Platform-specific window handle.
-  void SetHostWindow(std::uintptr_t native_window_handle);
-
   /// @brief Hides the tray icon.
   void Hide();
 

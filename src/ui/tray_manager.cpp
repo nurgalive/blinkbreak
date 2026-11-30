@@ -67,12 +67,6 @@ bool TrayManager::Show()
   return tray_icon_->Show();
 }
 
-void TrayManager::SetHostWindow(std::uintptr_t native_window_handle)
-{
-  CheckOwnerThread("SetHostWindow");
-  tray_icon_->SetHostWindow(native_window_handle);
-}
-
 void TrayManager::Hide()
 {
   CheckOwnerThread("Hide");

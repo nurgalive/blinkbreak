@@ -479,21 +479,11 @@ int AppController::Run()
     (*main_window_)->show();
   }
 
-#ifdef _WIN32
-  if (tray_manager_ && main_window_)
+  // The tray owns its own window, so it does not wait for the main window's HWND.
+  if (tray_manager_ && !tray_manager_->Show())
   {
-    // Defer host window assignment and Show() until the Slint native window
-    // is ready. Calling win32_hwnd() immediately after show() may return
-    // nullptr on some setups. Queue the operation to run on the Slint
-    // event loop so the native window has time to be created.
-    slint::invoke_from_event_loop([this]() { AssignTrayHostWindow(1); });
+    spdlog::warn("Tray icon could not be shown");
   }
-#else
-  if (tray_manager_)
-  {
-    tray_manager_->Show();
-  }
-#endif
 
   // Run the event loop (keep running even if no windows are visible)
   slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
@@ -513,43 +503,6 @@ int AppController::Run()
 
   return 0;
 }
-
-#ifdef _WIN32
-void AppController::AssignTrayHostWindow(int attempt)
-{
-  constexpr int kMaxAttempts = 10;
-  constexpr std::chrono::milliseconds kAttemptDelay{50};
-
-  if (!tray_manager_ || !main_window_)
-  {
-    return;
-  }
-  const auto hwnd = (*main_window_)->window().win32_hwnd();
-  spdlog::debug("Attempting to assign tray host window (attempt {}) hwnd={}", attempt,
-                reinterpret_cast<std::uintptr_t>(hwnd));
-  if (hwnd)
-  {
-    tray_manager_->SetHostWindow(reinterpret_cast<std::uintptr_t>(hwnd));
-    if (!tray_manager_->Show())
-    {
-      spdlog::warn("TrayManager::Show() returned false after host assignment");
-    }
-    return;
-  }
-  if (attempt < kMaxAttempts)
-  {
-    // Capture only `this` and the attempt number. Run() blocks in the event
-    // loop, so the controller is alive whenever the timer fires.
-    slint::Timer::single_shot(kAttemptDelay,
-                              [this, attempt]() { AssignTrayHostWindow(attempt + 1); });
-  }
-  else
-  {
-    spdlog::warn("Failed to obtain native main window handle for tray after {} attempts",
-                 kMaxAttempts);
-  }
-}
-#endif
 
 void AppController::ShowMainWindow()
 {

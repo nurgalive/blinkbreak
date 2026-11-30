@@ -9,8 +9,9 @@
 #ifdef _WIN32
 
   #include <Windows.h>
-  #include <commctrl.h>
   #include <shellapi.h>
+
+  #include <functional>
 
 namespace blinkbreak
 {
@@ -19,22 +20,37 @@ namespace platform
 
 /// @brief Windows implementation of ITrayIcon.
 ///
-/// Icons are loaded from Win32 resources embedded via the .rc file and the
-/// tray attaches to BlinkBreak's existing main window instead of creating a
-/// separate hidden host window. The tray uses NOTIFYICON_VERSION_4 for Windows
-/// 7+ compatibility and sizes icons with GetSystemMetrics(SM_CXSMICON).
+/// The tray owns a hidden top-level window that receives the icon's callback messages, so it
+/// does not depend on the Slint main window, which Slint may destroy and recreate. It is not a
+/// message-only (HWND_MESSAGE) window, because those do not receive broadcasts, and the shell
+/// broadcasts "TaskbarCreated" when Explorer restarts; the tray then adds its icon again.
 ///
-/// Use it only on the thread that owns the host window. The context menu is
-/// built from a copy of the items each time it opens and destroyed when it
-/// closes, so SetMenu() never touches a menu that is on screen.
+/// Icons are loaded from Win32 resources embedded via the .rc file. The tray uses
+/// NOTIFYICON_VERSION_4 and sizes icons with GetSystemMetrics(SM_CXSMICON).
+///
+/// Create, use and destroy it on one thread, which must run a message loop (the Slint UI
+/// thread). The context menu is built from a copy of the items each time it opens and destroyed
+/// when it closes, so SetMenu() never touches a menu that is on screen.
 class TrayIconWin : public ITrayIcon
 {
 public:
-  /// @brief Constructs a Windows tray icon.
-  TrayIconWin();
+  /// @brief Signature of Shell_NotifyIconW, replaceable in tests.
+  using ShellNotifyFunction = std::function<BOOL(DWORD message, NOTIFYICONDATAW* data)>;
 
-  /// @brief Destructor - removes icon from tray.
+  /// @brief Message the shell sends to the tray window for icon events.
+  static constexpr UINT kCallbackMessage = WM_USER + 1;
+
+  /// @brief Constructs a Windows tray icon and its hidden window.
+  /// @param shell_notify  Replacement for Shell_NotifyIconW, or empty to use the real one.
+  explicit TrayIconWin(ShellNotifyFunction shell_notify = {});
+
+  /// @brief Destructor - removes icon from tray and destroys the tray window.
   ~TrayIconWin() override;
+
+  TrayIconWin(const TrayIconWin&) = delete;
+  TrayIconWin& operator=(const TrayIconWin&) = delete;
+  TrayIconWin(TrayIconWin&&) = delete;
+  TrayIconWin& operator=(TrayIconWin&&) = delete;
 
   bool Show() override;
   void Hide() override;
@@ -42,13 +58,22 @@ public:
   void SetMenu(const std::vector<MenuItem>& items) override;
   void SetOnClick(std::function<void()> callback) override;
   void SetOnDoubleClick(std::function<void()> callback) override;
-  void SetHostWindow(std::uintptr_t native_window_handle) override;
   void SetIcon(int icon_id) override;
 
+  /// @brief Returns the hidden window that receives the tray's messages, or nullptr if it could
+  /// not be created.
+  HWND WindowHandle() const { return window_; }
+
 private:
-  /// @brief Subclass procedure installed on the main window for tray events.
-  static LRESULT CALLBACK HostWindowSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
-                                                 UINT_PTR subclass_id, DWORD_PTR ref_data);
+  /// @brief Window procedure of the hidden tray window.
+  static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
+
+  /// @brief Handles a message for the tray window.
+  LRESULT HandleMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
+
+  /// @brief Adds the icon to the notification area, or updates it if the shell still has it.
+  /// @return True if the shell shows the icon.
+  bool AddIcon();
 
   /// @brief Shows the context menu at the cursor and runs the chosen item's callback.
   void ShowContextMenu();
@@ -58,18 +83,18 @@ private:
   /// @return Handle to the loaded icon, or nullptr on failure.
   static HICON LoadIconResource(int resource_id);
 
-  HWND host_window_;                       ///< Native application window used for tray callbacks.
+  ShellNotifyFunction shell_notify_;       ///< Shell_NotifyIconW or a test replacement.
+  HWND window_;                            ///< Hidden window that receives tray callbacks.
+  UINT taskbar_created_message_;           ///< Registered "TaskbarCreated" message id.
   NOTIFYICONDATAW nid_;                    ///< Tray icon data.
   std::vector<MenuItem> menu_items_;       ///< Items for the next context menu.
   std::function<void()> on_click_;         ///< Left-click callback.
   std::function<void()> on_double_click_;  ///< Double-click callback.
-  bool is_visible_;                        ///< Whether icon is visible.
-  bool subclass_installed_;                ///< Whether the host window subclass is active.
+  bool is_visible_;                        ///< Whether the icon should be in the tray.
 
   HICON icon_running_;  ///< Cached icon for running state (blue).
   HICON icon_paused_;   ///< Cached icon for paused state (yellow).
 
-  static constexpr UINT kWmTrayIcon = WM_USER + 1;
   static constexpr UINT kFirstMenuItemId = 40000;
   static constexpr int kIconPaused = 0;
   static constexpr int kIconRunning = 1;

@@ -21,11 +21,15 @@ StateMachine::~StateMachine() = default;
 
 State StateMachine::GetCurrentState() const
 {
+  std::lock_guard lock(mutex_);
   return current_state_;
 }
 
 TransitionResult StateMachine::ProcessEvent(const Event& event)
 {
+  // Hold the lock through the callback: releasing it first would let a transition on another
+  // thread notify before this one, and listeners that mirror the state would end up stale.
+  std::lock_guard lock(mutex_);
   auto next_state = GetNextState(event);
 
   if (!next_state.has_value())
@@ -52,16 +56,19 @@ TransitionResult StateMachine::ProcessEvent(const Event& event)
 
 bool StateMachine::CanTransition(const Event& event) const
 {
+  std::lock_guard lock(mutex_);
   return GetNextState(event).has_value();
 }
 
 void StateMachine::SetOnStateChange(StateChangeCallback callback)
 {
+  std::lock_guard lock(mutex_);
   on_change_ = std::move(callback);
 }
 
 void StateMachine::ForceState(State state)
 {
+  std::lock_guard lock(mutex_);
   spdlog::warn("Forcing state transition: {} -> {}", StateToString(current_state_),
                StateToString(state));
   current_state_ = state;

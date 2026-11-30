@@ -27,6 +27,9 @@ struct MenuItem
 };
 
 /// @brief Interface for system tray functionality.
+///
+/// Implementations are not thread-safe. Call every method on the UI thread, which owns the host
+/// window; the click and menu callbacks run on that thread too.
 class ITrayIcon
 {
 public:

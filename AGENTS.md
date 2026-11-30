@@ -50,9 +50,9 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 | `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                      |
 | `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, handles `--version`, runs `AppController`.                                                                                                                         |
 
-Threads: the UI thread runs the Slint event loop. `AppController`'s timer thread advances the scheduler. The idle and DND detectors each poll on their own thread. Anything that touches Slint goes back to the UI thread through `slint::invoke_from_event_loop` (see [Slint](#slint)).
+Threads: the UI thread runs the Slint event loop. `AppController`'s timer thread advances the scheduler. The idle and DND detectors each poll on their own thread. Anything that touches Slint goes back to the UI thread through `slint::invoke_from_event_loop` (see [Slint](#slint)). So does anything that touches the tray: `TrayManager` and `ITrayIcon` are not thread-safe, and `TrayManager` logs an error (and asserts in debug builds) when called from another thread. The idle detector's callbacks are relayed to the UI thread for this reason.
 
-The scheduler's break start, break end and warning callbacks run on the timer thread while it holds `AppController::scheduler_mutex_`, a plain `std::mutex`. Post anything from a callback that locks it again, such as `OnSkip` or `OnSnooze`, with `slint::invoke_from_event_loop`; calling it directly deadlocks. Lock `scheduler_mutex_` before `mutex_`, never the other way round.
+The scheduler's break start, break end and warning callbacks run on the timer thread while it holds `AppController::scheduler_mutex_`, a plain `std::mutex`. Post anything from a callback that locks it again, such as `OnSkip` or `OnSnooze`, with `slint::invoke_from_event_loop`; calling it directly deadlocks. `StateMachine` has its own mutex and runs its state change callback under it, and `AppController`'s callback locks `mutex_`. The lock order is `scheduler_mutex_`, then the state machine, then `mutex_`; never the other way round. Process a state event and make the matching scheduler call under one `scheduler_mutex_` lock, so the timer thread cannot start or end a break between them.
 
 The state machine has the states Idle, Running, Paused, Snoozed and BreakActive. `BreakScheduler` runs the short-break, long-break and snooze timers.
 
@@ -95,7 +95,7 @@ python scripts/update_compile_commands.py                            # refresh c
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run passed 320 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run passed 321 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -146,7 +146,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **WinToast** must initialize on the UI thread after Slint has set up COM, or COM fails with `RPC_E_CHANGED_MODE`. It initializes lazily, and toast callbacks are relayed to the Slint event loop before they touch app state. (10)
 - **DND:** `SHQueryUserNotificationState()` alone misses the Windows 11 DND toggle, so `DndDetectorWin` checks WinRT Focus, then the Quiet Hours profile, then the shell API. `AppController` calls `RefreshState()` right before showing a toast or an overlay, because the polled state can be stale. `respect_fullscreen` defaults to `false`, because `QUNS_BUSY` fires for maximized windows. (11)
 - **A suppressed break** calls `BreakScheduler::ResetTimers()`, not `SkipBreak()`: the state machine never entered BreakActive, so `OnBreakEnd` must not fire. (11)
-- **Tray icon:** it subclasses the Slint main window's HWND (`ITrayIcon::SetHostWindow`) instead of owning a hidden window. The host is assigned in `AppController::Run()` after the main window is shown. (12)
+- **Tray icon:** it subclasses the Slint main window's HWND (`ITrayIcon::SetHostWindow`) instead of owning a hidden window. The host is assigned in `AppController::Run()` after the main window is shown. The context menu is built each time it opens and destroyed when it closes, because `TrackPopupMenu`'s modal loop still runs queued Slint tasks, and one of them can call `SetMenu()`. (12)
 
 ### Build System
 

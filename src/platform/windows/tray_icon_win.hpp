@@ -23,6 +23,10 @@ namespace platform
 /// tray attaches to BlinkBreak's existing main window instead of creating a
 /// separate hidden host window. The tray uses NOTIFYICON_VERSION_4 for Windows
 /// 7+ compatibility and sizes icons with GetSystemMetrics(SM_CXSMICON).
+///
+/// Use it only on the thread that owns the host window. The context menu is
+/// built from a copy of the items each time it opens and destroyed when it
+/// closes, so SetMenu() never touches a menu that is on screen.
 class TrayIconWin : public ITrayIcon
 {
 public:
@@ -46,7 +50,7 @@ private:
   static LRESULT CALLBACK HostWindowSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
                                                  UINT_PTR subclass_id, DWORD_PTR ref_data);
 
-  /// @brief Shows the context menu at cursor position.
+  /// @brief Shows the context menu at the cursor and runs the chosen item's callback.
   void ShowContextMenu();
 
   /// @brief Loads an icon resource at the system-preferred small-icon size.
@@ -56,8 +60,7 @@ private:
 
   HWND host_window_;                       ///< Native application window used for tray callbacks.
   NOTIFYICONDATAW nid_;                    ///< Tray icon data.
-  HMENU hmenu_;                            ///< Context menu handle.
-  std::vector<MenuItem> menu_items_;       ///< Current menu items.
+  std::vector<MenuItem> menu_items_;       ///< Items for the next context menu.
   std::function<void()> on_click_;         ///< Left-click callback.
   std::function<void()> on_double_click_;  ///< Double-click callback.
   bool is_visible_;                        ///< Whether icon is visible.

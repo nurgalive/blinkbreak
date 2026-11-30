@@ -1,9 +1,16 @@
 /// @file test_state_machine.cpp
 /// @brief Unit tests for the StateMachine class.
 
+#include <atomic>
+#include <cstddef>
 #include <memory>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
+#include <spdlog/spdlog.h>
 
 #include "core/state_machine.hpp"
 
@@ -311,6 +318,88 @@ TEST_F(StateMachineTest, SnoozeWorkflow)
 
   EXPECT_TRUE(sm_->ProcessEvent(SnoozeExpiredEvent{}).success);
   EXPECT_EQ(sm_->GetCurrentState(), State::kBreakActive);
+}
+
+// ============================================================================
+// Thread Safety Tests
+// ============================================================================
+
+/// @test Events processed on several threads at once (the timer, UI and idle threads in the app)
+/// produce callbacks one at a time, in transition order, ending at the current state.
+TEST_F(StateMachineTest, ConcurrentEventsNotifyInTransitionOrder)
+{
+  constexpr int kThreads = 4;
+  constexpr int kIterations = 2000;
+
+  ASSERT_TRUE(sm_->ProcessEvent(StartEvent{}).success);
+
+  std::mutex transitions_mutex;
+  std::vector<std::pair<State, State>> transitions;
+  std::atomic<int> callbacks_running{0};
+  std::atomic<bool> callbacks_overlapped{false};
+  std::atomic<int> successes{0};
+
+  sm_->SetOnStateChange(
+      [&](State old_state, State new_state, const Event&)
+      {
+        if (callbacks_running.fetch_add(1) != 0)
+        {
+          callbacks_overlapped = true;
+        }
+        {
+          std::lock_guard lock(transitions_mutex);
+          transitions.emplace_back(old_state, new_state);
+        }
+        std::this_thread::yield();
+        callbacks_running.fetch_sub(1);
+      });
+
+  // Every iteration logs a transition or an invalid-transition warning; keep the output short.
+  const auto previous_level = spdlog::get_level();
+  spdlog::set_level(spdlog::level::off);
+
+  std::vector<std::thread> threads;
+  threads.reserve(kThreads);
+  for (int t = 0; t < kThreads; ++t)
+  {
+    threads.emplace_back(
+        [&, t]()
+        {
+          for (int i = 0; i < kIterations; ++i)
+          {
+            // Alternate the event order between threads so both kinds race.
+            const bool pause_first = ((i + t) % 2) == 0;
+            const Event first = pause_first ? Event{PauseEvent{}} : Event{ResumeEvent{}};
+            const Event second = pause_first ? Event{ResumeEvent{}} : Event{PauseEvent{}};
+            if (sm_->ProcessEvent(first).success)
+            {
+              ++successes;
+            }
+            if (sm_->ProcessEvent(second).success)
+            {
+              ++successes;
+            }
+          }
+        });
+  }
+  for (auto& thread : threads)
+  {
+    thread.join();
+  }
+
+  spdlog::set_level(previous_level);
+
+  EXPECT_FALSE(callbacks_overlapped);
+  ASSERT_FALSE(transitions.empty());
+  EXPECT_EQ(transitions.size(), static_cast<std::size_t>(successes.load()));
+
+  // Each callback starts where the previous one ended, and the last one ends at the current state.
+  EXPECT_EQ(transitions.front().first, State::kRunning);
+  for (std::size_t i = 1; i < transitions.size(); ++i)
+  {
+    ASSERT_EQ(transitions[i].first, transitions[i - 1].second) << "at callback " << i;
+  }
+  EXPECT_EQ(transitions.back().second, sm_->GetCurrentState());
 }
 
 }  // namespace

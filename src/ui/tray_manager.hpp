@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <thread>
 
 #include <blinkbreak/types.hpp>
 
@@ -15,6 +16,10 @@ namespace blinkbreak
 {
 
 /// @brief Manages system tray icon and menu.
+///
+/// Not thread-safe: construct it and call every method on the UI thread. Code on the timer or
+/// idle threads relays tray updates with slint::invoke_from_event_loop. A call from another
+/// thread is logged as an error and asserts in debug builds.
 class TrayManager
 {
 public:
@@ -56,9 +61,14 @@ public:
   void UpdateMenu(bool is_running);
 
 private:
+  /// @brief Reports a call made off the thread that constructed this TrayManager.
+  /// @param caller Name of the calling method, for the log.
+  void CheckOwnerThread(const char* caller) const;
+
   std::unique_ptr<platform::ITrayIcon> tray_icon_;
   Callbacks callbacks_;
   bool is_running_;
+  std::thread::id owner_thread_;  ///< The UI thread, which constructed this object.
 };
 
 }  // namespace blinkbreak

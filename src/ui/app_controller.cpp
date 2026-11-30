@@ -173,8 +173,11 @@ bool AppController::Initialize()
     {
       idle_detector_->SetIdleThreshold(
           std::chrono::duration_cast<std::chrono::seconds>(config_.idle.threshold));
-      idle_detector_->SetOnIdle([this]() { OnUserIdle(); });
-      idle_detector_->SetOnActive([this]() { OnUserActive(); });
+      // The detector calls these on its polling thread; the handlers touch the tray.
+      idle_detector_->SetOnIdle([this]()
+                                { slint::invoke_from_event_loop([this] { OnUserIdle(); }); });
+      idle_detector_->SetOnActive([this]()
+                                  { slint::invoke_from_event_loop([this] { OnUserActive(); }); });
       spdlog::info("Idle detection enabled with threshold={}s", config_.idle.threshold.count());
     }
   }
@@ -207,11 +210,13 @@ bool AppController::Initialize()
               "Break suppressed before overlay: state={}, respect_dnd={}, "
               "respect_fullscreen={}",
               platform::DndStateToString(dnd_state), respect_dnd, respect_fullscreen);
-          // Silently skip - reset timers without showing overlay or changing state
-          // Use invoke_from_event_loop since OnBreakStart may be called from timer thread
+          // Silently skip - reset timers without showing overlay or changing state.
+          // Posted because this callback runs inside BreakScheduler::Update() on the timer
+          // thread, which holds scheduler_mutex_ until Update() returns.
           slint::invoke_from_event_loop(
               [this]()
               {
+                std::lock_guard scheduler_lock(scheduler_mutex_);
                 if (scheduler_)
                 {
                   // Directly reset timers without triggering OnBreakEnd callback
@@ -332,14 +337,12 @@ bool AppController::Initialize()
 
   const auto warning_time =
       config_.notification.enabled ? config_.notification.warning_time : Duration::zero();
+  // Runs on the timer thread. UpdateUI() refreshes the tray tooltip on every tick, so the
+  // warning only posts the toast.
   scheduler_->SetOnWarning(
       [this](BreakType type, Duration time_until)
       {
         spdlog::info("Warning: {} break in {}s", BreakTypeToString(type), time_until.count());
-        if (tray_manager_)
-        {
-          tray_manager_->UpdateStatus(is_running_, time_until, type);
-        }
         slint::invoke_from_event_loop([this, type, time_until]()
                                       { ShowPreBreakNotification(type, time_until); });
       },
@@ -581,39 +584,40 @@ void AppController::OnStart()
 {
   spdlog::debug("OnStart called");
 
-  const auto current_state = GetCurrentStateSnapshot();
-  if (current_state == State::kPaused)
+  // Hold scheduler_mutex_ across the transition and the scheduler call, so the timer thread
+  // cannot start a break between them.
+  bool started = false;
   {
-    auto result = state_machine_->ProcessEvent(ResumeEvent{});
-    if (result.success)
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (GetCurrentStateSnapshot() == State::kPaused)
     {
+      started = state_machine_->ProcessEvent(ResumeEvent{}).success;
+      if (started)
       {
-        std::lock_guard scheduler_lock(scheduler_mutex_);
         scheduler_->Resume();
       }
-      std::lock_guard lock(mutex_);
-      status_text_ = "Running";
-      if (tray_manager_)
+    }
+    else
+    {
+      started = state_machine_->ProcessEvent(StartEvent{}).success;
+      if (started)
       {
-        tray_manager_->UpdateMenu(true);
+        scheduler_->Start();
       }
     }
+  }
+  if (!started)
+  {
     return;
   }
 
-  auto result = state_machine_->ProcessEvent(StartEvent{});
-  if (result.success)
   {
-    {
-      std::lock_guard scheduler_lock(scheduler_mutex_);
-      scheduler_->Start();
-    }
     std::lock_guard lock(mutex_);
     status_text_ = "Running";
-    if (tray_manager_)
-    {
-      tray_manager_->UpdateMenu(true);
-    }
+  }
+  if (tray_manager_)
+  {
+    tray_manager_->UpdateMenu(true);
   }
 }
 
@@ -621,19 +625,27 @@ void AppController::OnPause()
 {
   spdlog::debug("OnPause called");
 
-  auto result = state_machine_->ProcessEvent(PauseEvent{});
-  if (result.success)
+  bool paused = false;
   {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    paused = state_machine_->ProcessEvent(PauseEvent{}).success;
+    if (paused)
     {
-      std::lock_guard scheduler_lock(scheduler_mutex_);
       scheduler_->Pause();
     }
+  }
+  if (!paused)
+  {
+    return;
+  }
+
+  {
     std::lock_guard lock(mutex_);
     status_text_ = "Paused";
-    if (tray_manager_)
-    {
-      tray_manager_->UpdateMenu(false);
-    }
+  }
+  if (tray_manager_)
+  {
+    tray_manager_->UpdateMenu(false);
   }
 }
 
@@ -641,32 +653,30 @@ void AppController::OnSkip()
 {
   spdlog::debug("OnSkip called");
 
-  if (GetCurrentStateSnapshot() == State::kBreakActive)
+  // Check the state under scheduler_mutex_, so the break cannot end on the timer thread between
+  // the check and SkipBreak(), which would leave skip_in_progress_ set for the next break.
+  std::lock_guard scheduler_lock(scheduler_mutex_);
+  if (GetCurrentStateSnapshot() != State::kBreakActive)
   {
-    {
-      std::lock_guard lock(mutex_);
-      skip_in_progress_ = true;
-    }
-    {
-      std::lock_guard scheduler_lock(scheduler_mutex_);
-      scheduler_->SkipBreak();
-    }
+    return;
   }
+  {
+    std::lock_guard lock(mutex_);
+    skip_in_progress_ = true;
+  }
+  // Runs the break end callback, which processes the SkipEvent.
+  scheduler_->SkipBreak();
 }
 
 void AppController::OnSnooze()
 {
   spdlog::debug("OnSnooze called");
 
-  if (GetCurrentStateSnapshot() == State::kBreakActive)
   {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (GetCurrentStateSnapshot() != State::kBreakActive)
     {
-      std::lock_guard scheduler_lock(scheduler_mutex_);
-      scheduler_->SnoozeBreak();
-    }
-    if (overlay_manager_)
-    {
-      overlay_manager_->Hide();
+      return;
     }
     Duration snooze_duration = Duration::zero();
     {
@@ -674,7 +684,12 @@ void AppController::OnSnooze()
       snooze_duration = config_.overlay.snooze_duration;
       status_text_ = "Snoozed";
     }
+    scheduler_->SnoozeBreak();
     state_machine_->ProcessEvent(SnoozeEvent{snooze_duration});
+  }
+  if (overlay_manager_)
+  {
+    overlay_manager_->Hide();
   }
 }
 
@@ -682,9 +697,9 @@ void AppController::OnReset()
 {
   spdlog::debug("OnReset called");
 
-  state_machine_->ProcessEvent(ResetEvent{});
   {
     std::lock_guard scheduler_lock(scheduler_mutex_);
+    state_machine_->ProcessEvent(ResetEvent{});
     scheduler_->Reset();
   }
   if (overlay_manager_)
@@ -933,10 +948,6 @@ void AppController::OnSaveSettings()
           [this](BreakType type, Duration time_until)
           {
             spdlog::info("Warning: {} break in {}s", BreakTypeToString(type), time_until.count());
-            if (tray_manager_)
-            {
-              tray_manager_->UpdateStatus(is_running_, time_until, type);
-            }
             slint::invoke_from_event_loop([this, type, time_until]()
                                           { ShowPreBreakNotification(type, time_until); });
           },
@@ -989,8 +1000,10 @@ void AppController::OnSaveSettings()
       idle_detector_ = platform::CreateIdleDetector();
       if (idle_detector_)
       {
-        idle_detector_->SetOnIdle([this]() { OnUserIdle(); });
-        idle_detector_->SetOnActive([this]() { OnUserActive(); });
+        idle_detector_->SetOnIdle([this]()
+                                  { slint::invoke_from_event_loop([this] { OnUserIdle(); }); });
+        idle_detector_->SetOnActive([this]()
+                                    { slint::invoke_from_event_loop([this] { OnUserActive(); }); });
       }
     }
     if (idle_detector_)
@@ -1182,6 +1195,8 @@ void AppController::UpdateUI()
   std::string idle_time = "00:00";
   bool overlay_active = false;
   std::string overlay_time_remaining;
+  std::optional<Duration> time_until_next;
+  BreakType next_break_type = BreakType::kShort;
 
   {
     std::lock_guard scheduler_lock(scheduler_mutex_);
@@ -1189,7 +1204,8 @@ void AppController::UpdateUI()
 
     auto time_until_short_opt = scheduler_->GetTimeUntilShortBreak();
     auto time_until_long_opt = scheduler_->GetTimeUntilLongBreak();
-    auto time_until_next = scheduler_->GetTimeUntilNextBreak();
+    time_until_next = scheduler_->GetTimeUntilNextBreak();
+    next_break_type = scheduler_->GetNextBreakType();
 
     if (time_until_short_opt)
     {
@@ -1327,12 +1343,12 @@ void AppController::UpdateUI()
 
     show_idle_timer = show_idle_timer_;
     idle_time = idle_time_;
+  }
 
-    // Update tray status
-    if (tray_manager_ && time_until_next)
-    {
-      tray_manager_->UpdateStatus(is_running_, *time_until_next, scheduler_->GetNextBreakType());
-    }
+  // Outside the locks: the tray calls into the shell.
+  if (tray_manager_ && time_until_next)
+  {
+    tray_manager_->UpdateStatus(is_running, *time_until_next, next_break_type);
   }
 
   if (overlay_manager_)
@@ -1402,29 +1418,30 @@ void AppController::OnUserIdle()
 
   spdlog::info("AppController: User became idle (config: pause_on_idle={})", should_pause);
 
-  const auto current_state = GetCurrentStateSnapshot();
-
-  if (should_pause && current_state == State::kRunning)
+  if (!should_pause)
   {
-    // Pause on idle
-    spdlog::info("Pausing due to idle");
-    auto result = state_machine_->ProcessEvent(UserIdleEvent{});
-    if (result.success)
+    return;
+  }
+
+  bool paused = false;
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (GetCurrentStateSnapshot() == State::kRunning)
     {
+      spdlog::info("Pausing due to idle");
+      paused = state_machine_->ProcessEvent(UserIdleEvent{}).success;
+      if (paused)
       {
-        std::lock_guard scheduler_lock(scheduler_mutex_);
         scheduler_->Pause();
-      }
-      {
         std::lock_guard lock(mutex_);
         status_text_ = "Idle - Paused";
         is_paused_by_idle_ = true;
       }
-      if (tray_manager_)
-      {
-        tray_manager_->UpdateMenu(false);
-      }
     }
+  }
+  if (paused && tray_manager_)
+  {
+    tray_manager_->UpdateMenu(false);
   }
 }
 
@@ -1447,29 +1464,31 @@ void AppController::OnUserActive()
       "was_reset_long_on_idle={})",
       was_paused_by_idle, was_reset_short_on_idle, was_reset_long_on_idle);
 
-  const auto current_state = GetCurrentStateSnapshot();
-
   // Only auto-resume if we paused due to idle
-  if (was_paused_by_idle && current_state == State::kPaused)
+  if (!was_paused_by_idle)
   {
-    spdlog::info("Resuming after idle");
-    auto result = state_machine_->ProcessEvent(UserActiveEvent{});
-    if (result.success)
+    return;
+  }
+
+  bool resumed = false;
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (GetCurrentStateSnapshot() == State::kPaused)
     {
+      spdlog::info("Resuming after idle");
+      resumed = state_machine_->ProcessEvent(UserActiveEvent{}).success;
+      if (resumed)
       {
-        std::lock_guard scheduler_lock(scheduler_mutex_);
         scheduler_->Resume();
-      }
-      {
         std::lock_guard lock(mutex_);
         status_text_ = "Running";
         is_paused_by_idle_ = false;
       }
-      if (tray_manager_)
-      {
-        tray_manager_->UpdateMenu(true);
-      }
     }
+  }
+  if (resumed && tray_manager_)
+  {
+    tray_manager_->UpdateMenu(true);
   }
 }
 

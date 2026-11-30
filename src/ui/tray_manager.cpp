@@ -3,6 +3,7 @@
 
 #include "tray_manager.hpp"
 
+#include <cassert>
 #include <cstdlib>
 #include <format>
 
@@ -25,7 +26,10 @@ bool TrayDisabledByEnvironment()
 
 }  // namespace
 
-TrayManager::TrayManager(Callbacks callbacks) : callbacks_(std::move(callbacks)), is_running_(false)
+TrayManager::TrayManager(Callbacks callbacks)
+    : callbacks_(std::move(callbacks)),
+      is_running_(false),
+      owner_thread_(std::this_thread::get_id())
 {
   if (TrayDisabledByEnvironment())
   {
@@ -59,21 +63,25 @@ TrayManager::~TrayManager()
 
 bool TrayManager::Show()
 {
+  CheckOwnerThread("Show");
   return tray_icon_->Show();
 }
 
 void TrayManager::SetHostWindow(std::uintptr_t native_window_handle)
 {
+  CheckOwnerThread("SetHostWindow");
   tray_icon_->SetHostWindow(native_window_handle);
 }
 
 void TrayManager::Hide()
 {
+  CheckOwnerThread("Hide");
   tray_icon_->Hide();
 }
 
 void TrayManager::UpdateStatus(bool is_running, Duration time_until_break, BreakType break_type)
 {
+  CheckOwnerThread("UpdateStatus");
   std::string tooltip;
 
   if (is_running)
@@ -100,6 +108,7 @@ void TrayManager::UpdateStatus(bool is_running, Duration time_until_break, Break
 
 void TrayManager::UpdateMenu(bool is_running)
 {
+  CheckOwnerThread("UpdateMenu");
   std::vector<platform::MenuItem> items;
   tray_icon_->SetIcon(is_running ? 1 : 0);
 
@@ -125,6 +134,15 @@ void TrayManager::UpdateMenu(bool is_running)
   items.push_back({.text = "Quit", .callback = callbacks_.on_quit, .enabled = true});
 
   tray_icon_->SetMenu(items);
+}
+
+void TrayManager::CheckOwnerThread(const char* caller) const
+{
+  if (std::this_thread::get_id() != owner_thread_)
+  {
+    spdlog::error("TrayManager::{} called off the UI thread", caller);
+    assert(false && "TrayManager must only be used on the UI thread");
+  }
 }
 
 }  // namespace blinkbreak

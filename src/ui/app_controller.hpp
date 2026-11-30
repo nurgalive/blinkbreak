@@ -178,10 +178,10 @@ private:
   void AssignTrayHostWindow(int attempt);
 #endif
 
-  /// @brief Handles user idle event from idle detector.
+  /// @brief Handles the idle detector's idle event, relayed to the UI thread.
   void OnUserIdle();
 
-  /// @brief Handles user active event from idle detector.
+  /// @brief Handles the idle detector's active event, relayed to the UI thread.
   void OnUserActive();
 
   /// @brief Handles user actions from notifications.
@@ -229,6 +229,9 @@ private:
   std::unique_ptr<slint::ComponentWeakHandle<MainWindow>> main_window_weak_;
   std::thread timer_thread_;
   std::atomic<bool> running_;
+  // Lock order: scheduler_mutex_, then the StateMachine's internal mutex (its state change
+  // callback locks mutex_), then mutex_. A state transition and the matching scheduler call
+  // happen under one scheduler_mutex_ lock.
   mutable std::mutex mutex_;
   mutable std::mutex scheduler_mutex_;
 

@@ -42,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 12 follow-up of 2026-11-30) passed 320/320 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 7B follow-up of 2026-11-30) passed 321/321 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -89,6 +89,11 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 - Capturing `slint::ComponentHandle` and creating Slint strings on the timer thread caused Slint memory-graph panics. The timer thread now captures a `slint::ComponentWeakHandle` and plain `std::string`s, and converts them to Slint types only inside `slint::invoke_from_event_loop`.
 - `scripts/convert_icons.py` rasterizes the SVG logos with Node.js `sharp` and packs the PNG frames into the `.ico` by hand, because Pillow's ICO downscaling blurred the icons. See `scripts/README.md`.
+- Follow-up (2026-11-30): several objects were shared between threads without locks.
+  - `StateMachine::ProcessEvent` ran on the timer, UI and idle threads with no lock. `StateMachine` now has an internal mutex and runs its state change callback under it, so callbacks arrive in transition order. `AppController` also makes each state event and its scheduler call under one `scheduler_mutex_` lock; otherwise the timer thread could start a break between a pause transition and `BreakScheduler::Pause()`, which leaves an overlay that Skip cannot close.
+  - The tray was called from the timer and idle threads, and `UpdateMenu` on the idle thread could destroy the menu while `TrackPopupMenu` showed it. The tray is now UI-thread only: the idle detector's callbacks are relayed to the UI thread, the warning callback no longer updates the tooltip (`UpdateUI()` does on every tick), and `TrayManager` reports calls from other threads. `TrayIconWin` builds the menu each time it opens, because the menu's modal loop still runs queued Slint tasks.
+  - The `ResetTimers()` posted for a DND-suppressed break now locks `scheduler_mutex_`, and the warning callbacks no longer read `is_running_` without a lock.
+  - Validation: a new unit test failed on the old `StateMachine` (overlapping, out-of-order callbacks in 3 of 3 runs) and passes now; 321/321 tests. Two debug runs with an 8 s / 4 s config: the idle callback paused the app from the UI thread, two breaks started and ended on time, the tray menu's Start/Pause and Quit worked when driven through the tray callback message, and the app exited with code 0 with no errors in the log. A DND-suppressed break was not exercised.
 
 ## Stage 8: Multi-Monitor Support
 

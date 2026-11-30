@@ -57,7 +57,6 @@ NOTIFYICONDATAW BuildNotifyIconData(const NOTIFYICONDATAW& source, DWORD flags)
 
 TrayIconWin::TrayIconWin()
     : host_window_(nullptr),
-      hmenu_(nullptr),
       is_visible_(false),
       subclass_installed_(false),
       icon_running_(nullptr),
@@ -89,10 +88,6 @@ TrayIconWin::~TrayIconWin()
     subclass_installed_ = false;
   }
 
-  if (hmenu_)
-  {
-    DestroyMenu(hmenu_);
-  }
   if (icon_running_)
   {
     DestroyIcon(icon_running_);
@@ -160,34 +155,6 @@ void TrayIconWin::SetTooltip(const std::string& tooltip)
 void TrayIconWin::SetMenu(const std::vector<MenuItem>& items)
 {
   menu_items_ = items;
-
-  if (hmenu_)
-  {
-    DestroyMenu(hmenu_);
-  }
-  hmenu_ = CreatePopupMenu();
-
-  for (size_t i = 0; i < items.size(); ++i)
-  {
-    const auto& item = items[i];
-    if (item.is_separator)
-    {
-      AppendMenuW(hmenu_, MF_SEPARATOR, 0, nullptr);
-      continue;
-    }
-
-    std::wstring wide_text(item.text.begin(), item.text.end());
-    UINT flags = MF_STRING;
-    if (!item.enabled)
-    {
-      flags |= MF_GRAYED;
-    }
-    if (item.checked)
-    {
-      flags |= MF_CHECKED;
-    }
-    AppendMenuW(hmenu_, flags, kFirstMenuItemId + static_cast<UINT>(i), wide_text.c_str());
-  }
 }
 
 void TrayIconWin::SetOnClick(std::function<void()> callback)
@@ -291,24 +258,6 @@ LRESULT CALLBACK TrayIconWin::HostWindowSubclassProc(HWND hwnd, UINT msg, WPARAM
     }
   }
 
-  if (msg == WM_COMMAND)
-  {
-    const UINT id = LOWORD(wparam);
-    if (id >= kFirstMenuItemId)
-    {
-      const size_t index = static_cast<size_t>(id - kFirstMenuItemId);
-      if (index < self->menu_items_.size())
-      {
-        const auto& item = self->menu_items_[index];
-        if (item.callback && item.enabled)
-        {
-          item.callback();
-        }
-        return 0;
-      }
-    }
-  }
-
   if (msg == WM_NCDESTROY)
   {
     RemoveWindowSubclass(hwnd, HostWindowSubclassProc, subclass_id);
@@ -322,17 +271,65 @@ LRESULT CALLBACK TrayIconWin::HostWindowSubclassProc(HWND hwnd, UINT msg, WPARAM
 
 void TrayIconWin::ShowContextMenu()
 {
-  if (!hmenu_ || !host_window_)
+  const HWND host = host_window_;
+  if (menu_items_.empty() || !host)
   {
     return;
+  }
+
+  // TrackPopupMenu runs a modal loop that keeps dispatching messages, so a queued Slint task can
+  // call SetMenu() while the menu is open. Work on a copy of the items and a menu that only this
+  // call owns, so that change neither destroys the open menu nor remaps the chosen command.
+  const std::vector<MenuItem> items = menu_items_;
+  HMENU menu = CreatePopupMenu();
+  if (!menu)
+  {
+    spdlog::error("CreatePopupMenu failed, error={}", GetLastError());
+    return;
+  }
+
+  for (size_t i = 0; i < items.size(); ++i)
+  {
+    const auto& item = items[i];
+    if (item.is_separator)
+    {
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+      continue;
+    }
+
+    std::wstring wide_text(item.text.begin(), item.text.end());
+    UINT flags = MF_STRING;
+    if (!item.enabled)
+    {
+      flags |= MF_GRAYED;
+    }
+    if (item.checked)
+    {
+      flags |= MF_CHECKED;
+    }
+    AppendMenuW(menu, flags, kFirstMenuItemId + static_cast<UINT>(i), wide_text.c_str());
   }
 
   POINT pt;
   GetCursorPos(&pt);
 
-  SetForegroundWindow(host_window_);
-  TrackPopupMenu(hmenu_, TPM_RIGHTALIGN | TPM_BOTTOMALIGN, pt.x, pt.y, 0, host_window_, nullptr);
-  PostMessage(host_window_, WM_NULL, 0, 0);
+  SetForegroundWindow(host);
+  // TPM_RETURNCMD returns the chosen item ID (0 when dismissed) instead of posting WM_COMMAND.
+  const auto command = static_cast<UINT>(
+      TrackPopupMenu(menu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD | TPM_NONOTIFY, pt.x,
+                     pt.y, 0, host, nullptr));
+  PostMessage(host, WM_NULL, 0, 0);
+  DestroyMenu(menu);
+
+  if (command < kFirstMenuItemId)
+  {
+    return;
+  }
+  const size_t index = command - kFirstMenuItemId;
+  if (index < items.size() && items[index].enabled && items[index].callback)
+  {
+    items[index].callback();
+  }
 }
 
 std::unique_ptr<ITrayIcon> CreateTrayIcon()

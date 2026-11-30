@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <mutex>
 
 #include <blinkbreak/events.hpp>
 #include <blinkbreak/types.hpp>
@@ -64,6 +65,11 @@ using StateChangeCallback =
 /// The StateMachine class implements a robust FSM pattern that validates
 /// state transitions and notifies listeners of state changes. All transitions
 /// are logged for debugging purposes.
+///
+/// Thread safety: every public method may be called from any thread. An
+/// internal mutex serializes them, and ProcessEvent() runs the state change
+/// callback while holding it, so callbacks arrive one at a time and in
+/// transition order.
 ///
 /// State Transition Diagram:
 /// ```text
@@ -125,7 +131,9 @@ public:
   [[nodiscard]] bool CanTransition(const Event& event) const;
 
   /// @brief Sets the callback for state change notifications.
-  /// @param callback The callback function.
+  /// @param callback The callback function. It runs on the thread that called
+  /// ProcessEvent(), with the state machine's mutex held, so it must not call
+  /// back into this StateMachine.
   void SetOnStateChange(StateChangeCallback callback);
 
   /// @brief Forces a transition to a specific state (for testing/recovery).
@@ -137,8 +145,10 @@ private:
   /// @brief Determines the next state based on current state and event.
   /// @param event The triggering event.
   /// @return The next state, or nullopt if transition is invalid.
+  /// @pre The caller holds mutex_.
   [[nodiscard]] std::optional<State> GetNextState(const Event& event) const;
 
+  mutable std::mutex mutex_;       ///< Guards current_state_ and on_change_.
   State current_state_;            ///< The current state.
   StateChangeCallback on_change_;  ///< Callback for state changes.
 };

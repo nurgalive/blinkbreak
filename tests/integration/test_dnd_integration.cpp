@@ -211,6 +211,30 @@ TEST_F(DndIntegrationTest, MultipleDndSuppressionsTracked)
   EXPECT_EQ(stats.short_breaks_triggered, 0);
 }
 
+// Test: Suppressed short breaks do not delay the long break
+TEST_F(DndIntegrationTest, SuppressedShortBreaksKeepLongBreakProgress)
+{
+  AppConfig config = harness_.GetConfig();
+  config.long_break.enabled = true;
+  config.long_break.interval = Duration(30);
+  config.long_break.duration = Duration(5);
+  harness_.UpdateConfig(config);
+
+  // DND suppresses the short breaks at 10 s and 20 s
+  harness_.SetDndActive(true);
+  harness_.AdvanceTime(25s);
+  harness_.SetDndActive(false);
+
+  // The long break is still due at 30 s, not 30 s after the last suppression
+  harness_.AdvanceTime(6s);
+
+  auto stats = harness_.GetStats();
+  EXPECT_EQ(stats.dnd_suppressions, 2);
+  EXPECT_EQ(stats.short_breaks_triggered, 0);
+  EXPECT_EQ(stats.long_breaks_triggered, 1);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+}
+
 // Test: DND callback is triggered
 TEST_F(DndIntegrationTest, DndCallbackTriggered)
 {

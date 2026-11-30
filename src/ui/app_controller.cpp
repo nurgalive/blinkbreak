@@ -210,7 +210,7 @@ bool AppController::Initialize()
               "Break suppressed before overlay: state={}, respect_dnd={}, "
               "respect_fullscreen={}",
               platform::DndStateToString(dnd_state), respect_dnd, respect_fullscreen);
-          // Silently skip - reset timers without showing overlay or changing state.
+          // End the break without showing the overlay or changing state.
           // Posted because this callback runs inside BreakScheduler::Update() on the timer
           // thread, which holds scheduler_mutex_ until Update() returns.
           slint::invoke_from_event_loop(
@@ -219,8 +219,8 @@ bool AppController::Initialize()
                 std::lock_guard scheduler_lock(scheduler_mutex_);
                 if (scheduler_)
                 {
-                  // Directly reset timers without triggering OnBreakEnd callback
-                  scheduler_->ResetTimers();
+                  // Restarts the timers like a skip, without the OnBreakEnd callback.
+                  scheduler_->SuppressBreak();
                 }
               });
           return;

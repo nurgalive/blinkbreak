@@ -165,21 +165,7 @@ void BreakScheduler::SkipBreak()
   snooze_timer_->Reset();
   warning_sent_ = false;
 
-  if (short_config_.enabled)
-  {
-    short_timer_->Reset();
-    short_interval_total_ = short_config_.interval;
-    short_timer_->Start();
-  }
-  if (long_config_.enabled)
-  {
-    if (active_break_type_ == BreakType::kLong)
-    {
-      long_timer_->Reset();
-      long_interval_total_ = long_config_.interval;
-    }
-    long_timer_->Start();
-  }
+  RestartIntervalTimers();
 
   spdlog::info("Break skipped");
 
@@ -195,16 +181,27 @@ void BreakScheduler::SkipBreak()
   }
 }
 
-void BreakScheduler::ResetTimers()
+void BreakScheduler::SuppressBreak()
 {
-  // Reset break-related state without triggering OnBreakEnd callback
-  // Used for DND suppression when a break should be silently skipped
+  if (!break_active_)
+  {
+    spdlog::debug("No break to suppress");
+    return;
+  }
+
   break_active_ = false;
   break_timer_->Reset();
   snooze_timer_->Reset();
   warning_sent_ = false;
 
-  // Reset and restart short timer if enabled
+  RestartIntervalTimers();
+
+  // OnBreakEnd is not called: the break was never shown.
+  spdlog::info("{} break suppressed", BreakTypeToString(active_break_type_));
+}
+
+void BreakScheduler::RestartIntervalTimers()
+{
   if (short_config_.enabled)
   {
     short_timer_->Reset();
@@ -214,20 +211,19 @@ void BreakScheduler::ResetTimers()
       short_timer_->Start();
     }
   }
-
-  // Reset and restart long timer if enabled
   if (long_config_.enabled)
   {
-    long_timer_->Reset();
-    long_interval_total_ = long_config_.interval;
+    // A short break keeps the progress towards the next long break.
+    if (active_break_type_ == BreakType::kLong)
+    {
+      long_timer_->Reset();
+      long_interval_total_ = long_config_.interval;
+    }
     if (is_running_)
     {
       long_timer_->Start();
     }
   }
-
-  spdlog::info("Timers reset (DND suppression)");
-  // Note: We intentionally do NOT call on_break_end_ here
 }
 
 void BreakScheduler::ResetShortTimer()
@@ -337,21 +333,7 @@ void BreakScheduler::CompleteBreak()
     on_break_end_(info);
   }
 
-  if (short_config_.enabled)
-  {
-    short_timer_->Reset();
-    short_interval_total_ = short_config_.interval;
-    short_timer_->Start();
-  }
-  if (long_config_.enabled)
-  {
-    if (active_break_type_ == BreakType::kLong)
-    {
-      long_timer_->Reset();
-      long_interval_total_ = long_config_.interval;
-    }
-    long_timer_->Start();
-  }
+  RestartIntervalTimers();
 }
 
 void BreakScheduler::Update(DurationMs delta_time)

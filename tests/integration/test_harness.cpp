@@ -240,7 +240,7 @@ void TestHarness::OnBreakStart(const BreakInfo& info)
   if (current_config_.notification.respect_dnd && dnd_detector_->IsDndActive())
   {
     ++stats_.dnd_suppressions;
-    scheduler_->ResetTimers();
+    scheduler_->SuppressBreak();
     return;
   }
 
@@ -248,7 +248,7 @@ void TestHarness::OnBreakStart(const BreakInfo& info)
   if (current_config_.notification.respect_fullscreen && dnd_detector_->IsFullScreenDetected())
   {
     ++stats_.dnd_suppressions;
-    scheduler_->ResetTimers();
+    scheduler_->SuppressBreak();
     return;
   }
 

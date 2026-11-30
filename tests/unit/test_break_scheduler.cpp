@@ -531,54 +531,105 @@ TEST_F(BreakSchedulerTest, UpdateConfigAppliesNewBreakDurationWithoutResettingTi
   EXPECT_EQ(received_info.duration, 10s);
 }
 
-TEST_F(BreakSchedulerTest, ResetTimersResetsWithoutTriggeringCallback)
+/// @test SuppressBreak ends the active break without calling OnBreakEnd.
+TEST_F(BreakSchedulerTest, SuppressBreakEndsBreakWithoutCallback)
 {
-  // Start the scheduler and let it run
-  scheduler_->Start();
-  scheduler_->Update(5s);  // Progress the timer
-
-  // Set up a callback that should NOT be called
   bool callback_called = false;
   scheduler_->SetOnBreakEnd([&callback_called](const BreakInfo&) { callback_called = true; });
 
-  // Trigger a break first so we can test ResetTimers during a break
-  scheduler_->Update(5s);  // Expire the short timer to trigger a break
-  EXPECT_TRUE(scheduler_->IsBreakActive());
+  scheduler_->Start();
+  scheduler_->Update(10s);  // Expire the short timer to trigger a break
+  ASSERT_TRUE(scheduler_->IsBreakActive());
 
-  // Reset timers - should NOT call OnBreakEnd
-  scheduler_->ResetTimers();
+  scheduler_->SuppressBreak();
 
-  // Verify the callback was NOT called (key difference from SkipBreak)
   EXPECT_FALSE(callback_called);
-
-  // Verify break is no longer active
   EXPECT_FALSE(scheduler_->IsBreakActive());
-
-  // Verify scheduler is still running
   EXPECT_TRUE(scheduler_->IsRunning());
 
-  // Verify timers were reset to initial values
   auto short_remaining = scheduler_->GetTimeUntilShortBreak();
   ASSERT_TRUE(short_remaining.has_value());
   EXPECT_EQ(*short_remaining, short_config_.interval);
 }
 
-TEST_F(BreakSchedulerTest, ResetTimersWorksWhenNotInBreak)
+/// @test SuppressBreak leaves the timers alone when no break is active.
+TEST_F(BreakSchedulerTest, SuppressBreakDoesNothingWhenNotInBreak)
 {
-  // Start and progress, but don't trigger a break
   scheduler_->Start();
-  scheduler_->Update(5s);  // 5s in, still not at break time
+  scheduler_->Update(5s);
 
-  // Reset timers
-  scheduler_->ResetTimers();
+  scheduler_->SuppressBreak();
 
-  // Verify scheduler is still running
   EXPECT_TRUE(scheduler_->IsRunning());
-
-  // Verify timers were reset to initial values
+  EXPECT_FALSE(scheduler_->IsBreakActive());
   auto short_remaining = scheduler_->GetTimeUntilShortBreak();
   ASSERT_TRUE(short_remaining.has_value());
-  EXPECT_EQ(*short_remaining, short_config_.interval);
+  EXPECT_EQ(*short_remaining, 5s);
+  auto long_remaining = scheduler_->GetTimeUntilLongBreak();
+  ASSERT_TRUE(long_remaining.has_value());
+  EXPECT_EQ(*long_remaining, 55s);
+}
+
+/// @test A suppressed short break keeps the long timer's progress, like a skipped one.
+TEST_F(BreakSchedulerTest, SuppressedShortBreakKeepsLongTimerProgress)
+{
+  scheduler_->Start();
+  scheduler_->Update(10s);  // Trigger short break
+  ASSERT_TRUE(scheduler_->IsBreakActive());
+
+  scheduler_->SuppressBreak();
+
+  auto long_remaining = scheduler_->GetTimeUntilLongBreak();
+  ASSERT_TRUE(long_remaining.has_value());
+  EXPECT_EQ(*long_remaining, 50s);
+  EXPECT_EQ(scheduler_->GetLongIntervalTotal(), long_config_.interval);
+}
+
+/// @test A suppressed long break resets the long timer.
+TEST_F(BreakSchedulerTest, SuppressedLongBreakResetsLongTimer)
+{
+  short_config_.enabled = false;
+  scheduler_ = std::make_unique<BreakScheduler>(short_config_, long_config_, overlay_config_);
+
+  scheduler_->Start();
+  scheduler_->Update(60s);  // Trigger long break
+  ASSERT_TRUE(scheduler_->IsBreakActive());
+
+  scheduler_->SuppressBreak();
+
+  auto long_remaining = scheduler_->GetTimeUntilLongBreak();
+  ASSERT_TRUE(long_remaining.has_value());
+  EXPECT_EQ(*long_remaining, long_config_.interval);
+}
+
+/// @test The long break still comes when every short break before it is suppressed.
+TEST_F(BreakSchedulerTest, LongBreakTriggersWhenShortBreaksAreSuppressed)
+{
+  int short_breaks = 0;
+  int long_breaks = 0;
+  scheduler_->SetOnBreakStart(
+      [&](const BreakInfo& info)
+      {
+        if (info.type == BreakType::kShort)
+        {
+          ++short_breaks;
+          scheduler_->SuppressBreak();  // As AppController does during DND
+        }
+        else
+        {
+          ++long_breaks;
+        }
+      });
+
+  scheduler_->Start();
+  for (int second = 0; second < 60; ++second)
+  {
+    scheduler_->Update(1s);
+  }
+
+  EXPECT_EQ(short_breaks, 5);  // At 10, 20, 30, 40 and 50 s
+  EXPECT_EQ(long_breaks, 1);   // At 60 s
+  EXPECT_TRUE(scheduler_->IsBreakActive());
 }
 
 }  // namespace

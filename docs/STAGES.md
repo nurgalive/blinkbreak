@@ -42,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 11 follow-up of 2026-11-30) passed 335/335 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 11 suppression follow-up of 2026-11-30) passed 339/339 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -141,6 +141,9 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - The probe starts `readCloudDataSettings.exe` from `GetSystemDirectoryW()` without `cmd.exe`, with a 3 s timeout, and only when needed (`QuietHoursProbeSchedule`): when the registry values behind the setting change, otherwise every 60 s, or every 10 s if they cannot be read. The poll thread compares the `Data` value of every `*$windows.data.donotdisturb.quiethourssettings` key under `CloudStore\...\Current` each second; the format is undocumented, so it is compared, not parsed. Watching only the `default$` key was not enough: toggling DND rewrote only the `{guid}$` collection, so the first manual run saw the change only at the 60 s probes.
   - The first version still called `FocusSessionManager::GetDefault()`. C++/WinRT caches that factory for the whole process; once one poll thread's `uninit_apartment()` shut the MTA down, the next detector crashed with `0xc0000005`. The factory is now looked up by name, which is not cached.
   - Validation: 335/335 tests. Two debug runs with a 20 s break, a 6 s warning and `respect_dnd`, toggling DND by hand: toasts and overlays were suppressed from the cached state while DND was on and came back after it was turned off, and Quit exited cleanly. In the second run (37 minutes) the probe ran once a minute plus once per toggle, in 57–154 ms; DND off was detected 0.8 s after Windows wrote the registry key.
+- Follow-up (2026-11-30): a suppressed short break reset the long-break timer as well, while a skipped or completed short break keeps its progress. With DND on at every short break, the long break never came.
+  - `ResetTimers()` is now `SuppressBreak()`. It restarts the timers through `RestartIntervalTimers()`, the helper `SkipBreak()` and `CompleteBreak()` now share, which resets the long timer only after a long break. It does nothing when no break is active, because `AppController` posts it to the UI thread and the break may have ended by then.
+  - Validation: three new tests (two unit, one integration) failed with the old long-timer reset and pass now; 339/339 tests. A debug run with 15 s short and 50 s long breaks and `respect_dnd`, with DND turned on and off by hand: with DND on, the long break came due every 50 s through two cycles of three suppressed short breaks and was suppressed itself; after DND was turned off, two short breaks and the long break showed and ended normally, and Quit exited cleanly. Toasts: WinToast first failed to initialize because the isolated `APPDATA` had no `Microsoft\Windows\Start Menu\Programs` folder, which WinToast's shortcut save does not create; a real `APPDATA` always has it. With the folder created, toasts showed with DND off, the toast's **Skip break** and **Snooze break** worked, and with DND on every toast and break was suppressed, including the long break and its warning.
 
 ## Stage 12: Integration Tests, Performance Tests, Dr. Memory
 

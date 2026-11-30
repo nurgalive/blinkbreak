@@ -81,9 +81,12 @@ public:
   /// @brief Skips the current or next break.
   void SkipBreak();
 
-  /// @brief Resets all timers without triggering OnBreakEnd callback.
-  /// Used for DND suppression when a break should be silently skipped.
-  void ResetTimers();
+  /// @brief Ends the active break without triggering the OnBreakEnd callback.
+  ///
+  /// Used for DND suppression, when the break was never shown. Restarts the
+  /// timers like SkipBreak(): the long timer is reset only if the suppressed
+  /// break was a long one. Does nothing if no break is active.
+  void SuppressBreak();
 
   /// @brief Resets the short break timer without triggering OnBreakEnd callback.
   void ResetShortTimer();
@@ -170,6 +173,10 @@ private:
 
   /// @brief Checks and triggers warnings if needed.
   void CheckWarnings();
+
+  /// @brief Restarts the interval timers after a break ends.
+  /// Resets the short timer, and the long timer only after a long break.
+  void RestartIntervalTimers();
 
   std::unique_ptr<Timer> short_timer_;   ///< Timer for short breaks.
   std::unique_ptr<Timer> long_timer_;    ///< Timer for long breaks.

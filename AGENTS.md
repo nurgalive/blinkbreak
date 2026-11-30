@@ -93,7 +93,7 @@ python scripts/update_compile_commands.py                            # refresh c
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run passed 315 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run passed 320 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -158,7 +158,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Glaze 9 validates UTF-8.** A hand-edited `config.json` with invalid UTF-8 fails to load, and the app falls back to the defaults. (12D)
 - **Changing a break interval resets the timers**; other settings keep them running (`BreakScheduler::UpdateConfig`). (9)
 - **Adding a config field** means updating `config_types.hpp` (struct and `glz::meta`), the defaults and validation in `ConfigManager`, `resources/config/default_config.json`, `SettingsForm` and the settings dialog binding in `AppController` if it is shown, and the tests.
-- **The settings tab rounds**: intervals show in whole minutes and opacity as an opaque switch. `ApplySettingsForm` keeps the config value for every field the user did not edit; do not rebuild the config from the form text alone. (12F)
+- **The settings tab rounds the opacity** to an opaque switch. Minute fields show values that are not whole minutes as minutes:seconds ("0:08"). `ApplySettingsForm` keeps the config value for every field the user did not edit; do not rebuild the config from the form text alone. (12F)
 
 ### Tests
 

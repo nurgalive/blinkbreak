@@ -42,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 12F) passed 315/315 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 12F follow-up) passed 320/320 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -186,5 +186,5 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - The settings tab reports only user input: each `Switch` on `toggled`, and each number field on Enter or when it loses focus, which also covers switching tabs and closing or leaving the window. The `changed` handlers and the guard flag are gone.
   - `SettingsForm` (`src/core/settings_form.*`) converts between `AppConfig` and the form. A field that still shows the current value keeps the exact config value, and only edited fields are parsed and range-checked. `AppController` skips the save when the result equals the current config, so focus changes do not rewrite the file or touch the timers.
   - The config structs have defaulted `operator==`.
-- The form still shows whole minutes, so an 8 s interval reads "0" until it is edited.
 - **Validation:** the new UI tests failed before the fix (21 `settings-changed` calls from property writes alone, 2 while typing "25"). They drive the settings tab with key events headlessly, because Slint's `ElementHandle` testing API needs `SLINT_FEATURE_EXPERIMENTAL`. In debug runs with a 90 s / 0.85 config and an 8 s auto-start config, `config.json` kept its hash and timestamp, and the 8 s break started on time. 315/315 tests pass.
+- Follow-up (2026-11-27): minute fields no longer round. A value that is not a whole number of minutes shows as minutes:seconds, so 8 s reads "0:08" instead of "0" and 90 s reads "1:30", and the fields accept that format. A plain number still means minutes. Switching the unit label to "seconds" was rejected: typing "10" to get back to 10 minutes would then give a 10 s interval, which validation allows. Validation: 320/320 tests; the debug app showed "0:08", "1:30" and "0:45" for an 8 s / 90 s / 45 s config and did not rewrite `config.json`.

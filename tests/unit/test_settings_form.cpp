@@ -13,7 +13,8 @@ namespace
 
 using namespace std::chrono_literals;
 
-/// A valid config with values the settings tab cannot show exactly.
+/// A valid config with durations that are not whole minutes and an opacity the "opaque" switch
+/// cannot show exactly.
 AppConfig MakeOddConfig()
 {
   AppConfig config = ConfigManager::GetDefault();
@@ -40,13 +41,12 @@ AppConfig MakeSubMinuteConfig()
   return config;
 }
 
-TEST(SettingsFormTest, ShowsIntervalsInWholeMinutesAndDurationsInSeconds)
+TEST(SettingsFormTest, ShowsWholeMinutesAsANumberAndDurationsInSeconds)
 {
   AppConfig config = ConfigManager::GetDefault();
   config.short_break.interval = 600s;
   config.short_break.duration = 20s;
-  config.long_break.interval = 90s;
-  config.overlay.snooze_duration = 8s;
+  config.long_break.duration = 90s;
   config.notification.warning_time = 30s;
   config.overlay.opacity = 0.85f;
 
@@ -54,10 +54,98 @@ TEST(SettingsFormTest, ShowsIntervalsInWholeMinutesAndDurationsInSeconds)
 
   EXPECT_EQ(form.short_interval_minutes, "10");
   EXPECT_EQ(form.short_duration_seconds, "20");
-  EXPECT_EQ(form.long_interval_minutes, "1");
-  EXPECT_EQ(form.snooze_duration_minutes, "0");
+  EXPECT_EQ(form.long_duration_seconds, "90");
   EXPECT_EQ(form.notification_warning_seconds, "30");
   EXPECT_TRUE(form.overlay_opaque);
+}
+
+// A minute field must not round: an 8 s interval used to show as "0 minutes".
+TEST(SettingsFormTest, ShowsOtherMinuteValuesAsMinutesAndSeconds)
+{
+  AppConfig config = ConfigManager::GetDefault();
+  config.short_break.interval = 8s;
+  config.long_break.interval = 90s;
+  config.overlay.snooze_duration = 45s;
+  config.idle.threshold = 3601s;
+
+  const SettingsForm form = MakeSettingsForm(config);
+
+  EXPECT_EQ(form.short_interval_minutes, "0:08");
+  EXPECT_EQ(form.long_interval_minutes, "1:30");
+  EXPECT_EQ(form.snooze_duration_minutes, "0:45");
+  EXPECT_EQ(form.idle_threshold_minutes, "60:01");
+}
+
+TEST(SettingsFormTest, MinuteFieldsAcceptMinutesAndSeconds)
+{
+  const AppConfig config = ConfigManager::GetDefault();
+  SettingsForm form = MakeSettingsForm(config);
+  form.short_interval_minutes = "0:08";
+  form.long_interval_minutes = "90:30";
+  form.snooze_duration_minutes = "00:45";
+  form.idle_threshold_minutes = "2:00";
+
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_TRUE(applied.has_value());
+  EXPECT_EQ(applied->short_break.interval, 8s);
+  EXPECT_EQ(applied->long_break.interval, 5430s);
+  EXPECT_EQ(applied->overlay.snooze_duration, 45s);
+  EXPECT_EQ(applied->idle.threshold, 120s);
+}
+
+TEST(SettingsFormTest, MinuteFieldsRejectMalformedMinutesAndSeconds)
+{
+  const AppConfig config = ConfigManager::GetDefault();
+
+  for (const char* text : {"0:00", "1:5", "1:60", "1:005", ":30", "1:", "-1:30", "1:-5", "+1:30",
+                           "1:30:00", " 1:30", "1:30 ", "1.5", "99999999999:00"})
+  {
+    SettingsForm form = MakeSettingsForm(config);
+    form.short_interval_minutes = text;
+
+    const auto applied = ApplySettingsForm(config, form);
+
+    ASSERT_FALSE(applied.has_value()) << text;
+    ASSERT_EQ(applied.error().size(), 1u) << text;
+    EXPECT_EQ(applied.error()[0].field, "short_break.interval") << text;
+    EXPECT_EQ(applied.error()[0].message, "Must be minutes (10) or minutes:seconds (1:30).")
+        << text;
+  }
+}
+
+TEST(SettingsFormTest, SecondFieldsRejectMinutesAndSeconds)
+{
+  const AppConfig config = ConfigManager::GetDefault();
+  SettingsForm form = MakeSettingsForm(config);
+  form.short_duration_seconds = "0:30";
+
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_FALSE(applied.has_value());
+  EXPECT_EQ(applied.error()[0].field, "short_break.duration");
+  EXPECT_EQ(applied.error()[0].message, "Must be a positive integer.");
+}
+
+// Every value the form shows reads back as the same value when it is entered as an edit.
+TEST(SettingsFormTest, EnteringTheShownTextGivesTheSameDuration)
+{
+  for (const AppConfig& source : {MakeOddConfig(), MakeSubMinuteConfig()})
+  {
+    const AppConfig current = ConfigManager::GetDefault();
+
+    const auto applied = ApplySettingsForm(current, MakeSettingsForm(source));
+
+    ASSERT_TRUE(applied.has_value());
+    EXPECT_EQ(applied->short_break.interval, source.short_break.interval);
+    EXPECT_EQ(applied->short_break.duration, source.short_break.duration);
+    EXPECT_EQ(applied->long_break.interval, source.long_break.interval);
+    EXPECT_EQ(applied->long_break.duration, source.long_break.duration);
+    EXPECT_EQ(applied->overlay.snooze_duration, source.overlay.snooze_duration);
+    EXPECT_EQ(applied->idle.threshold, source.idle.threshold);
+    EXPECT_EQ(applied->idle.reset_short_threshold, source.idle.reset_short_threshold);
+    EXPECT_EQ(applied->idle.reset_long_threshold, source.idle.reset_long_threshold);
+  }
 }
 
 TEST(SettingsFormTest, UntouchedFormKeepsConfigExactly)
@@ -92,12 +180,12 @@ TEST(SettingsFormTest, ChangingOneSettingKeepsValuesTheFormRounds)
   EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.85f);
 }
 
-// An interval under a minute shows as "0". That must not block saving other settings.
+// An interval under a minute must not block saving other settings.
 TEST(SettingsFormTest, SubMinuteIntervalDoesNotBlockOtherChanges)
 {
   const AppConfig config = MakeSubMinuteConfig();
   SettingsForm form = MakeSettingsForm(config);
-  ASSERT_EQ(form.short_interval_minutes, "0");
+  ASSERT_EQ(form.short_interval_minutes, "0:08");
   form.notification_respect_dnd = !config.notification.respect_dnd;
 
   const auto applied = ApplySettingsForm(config, form);
@@ -166,7 +254,7 @@ TEST(SettingsFormTest, ReportsEveryInvalidNumberField)
   EXPECT_EQ(applied.error()[0].field, "short_break.interval");
   EXPECT_EQ(applied.error()[1].field, "overlay.snooze_duration");
   EXPECT_EQ(applied.error()[2].field, "idle.reset_long_threshold");
-  EXPECT_EQ(applied.error()[0].message, "Must be a positive integer.");
+  EXPECT_EQ(applied.error()[0].message, "Must be minutes (10) or minutes:seconds (1:30).");
 }
 
 TEST(SettingsFormTest, EnteredZeroIsRejected)

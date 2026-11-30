@@ -3,9 +3,13 @@
 
 #include "settings_form.hpp"
 
+#include <charconv>
 #include <cstdlib>
+#include <format>
 #include <limits>
 #include <optional>
+#include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace blinkbreak
@@ -24,8 +28,14 @@ constexpr float kOpaqueThreshold = 0.8f;
 constexpr Duration kMinWarningTime{5};
 constexpr Duration kMaxWarningTime{300};
 
+/// Shows @p value as a number of @p unit. A minute field shows a value that is not a whole
+/// number of minutes as minutes:seconds, so 8 s reads "0:08" and 90 s reads "1:30".
 std::string FormatDuration(Duration value, Duration unit)
 {
+  if (unit == kMinute && value % kMinute != Duration::zero())
+  {
+    return std::format("{}:{:02}", value / kMinute, (value % kMinute).count());
+  }
   return std::to_string(value / unit);
 }
 
@@ -55,14 +65,61 @@ std::optional<int> ParsePositiveInt(const std::string& text)
   return static_cast<int>(value);
 }
 
-/// Reads a duration field shown in @p unit. A field that still shows @p current keeps it, so a
-/// value that is not a whole number of @p unit is not rounded.
+/// Parses a non-empty string of decimal digits, without a sign or spaces, that fits in an int.
+std::optional<int> ParseDigits(std::string_view text)
+{
+  int value = 0;
+  if (text.empty() || text.find_first_not_of("0123456789") != std::string_view::npos ||
+      std::from_chars(text.data(), text.data() + text.size(), value).ec != std::errc{})
+  {
+    return std::nullopt;
+  }
+  return value;
+}
+
+/// Parses a minute field as a positive duration: whole minutes ("10"), or minutes:seconds with
+/// two digits of seconds ("1:30", "0:08").
+std::optional<Duration> ParseMinutes(const std::string& text)
+{
+  const auto colon = text.find(':');
+  if (colon == std::string::npos)
+  {
+    const auto minutes = ParsePositiveInt(text);
+    return minutes ? std::optional(*minutes * kMinute) : std::nullopt;
+  }
+
+  const std::string_view seconds_text = std::string_view(text).substr(colon + 1);
+  const auto minutes = ParseDigits(std::string_view(text).substr(0, colon));
+  const auto seconds = seconds_text.size() == 2 ? ParseDigits(seconds_text) : std::nullopt;
+  if (!minutes || !seconds || *seconds >= 60)
+  {
+    return std::nullopt;
+  }
+
+  const Duration value = *minutes * kMinute + Duration(*seconds);
+  return value > Duration::zero() ? std::optional(value) : std::nullopt;
+}
+
+/// Reads a duration field shown in @p unit. A field that still shows @p current keeps it without
+/// parsing it again.
 Duration ReadDuration(const std::string& text, Duration current, Duration unit, const char* field,
                       std::vector<ConfigError>& errors)
 {
   if (text == FormatDuration(current, unit))
   {
     return current;
+  }
+
+  if (unit == kMinute)
+  {
+    const auto value = ParseMinutes(text);
+    if (!value)
+    {
+      errors.push_back(
+          {.message = "Must be minutes (10) or minutes:seconds (1:30).", .field = field});
+      return current;
+    }
+    return *value;
   }
 
   const auto value = ParsePositiveInt(text);

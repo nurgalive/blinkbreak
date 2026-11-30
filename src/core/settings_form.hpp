@@ -16,7 +16,8 @@ namespace blinkbreak
 
 /// @brief The values shown in the settings tab.
 /// @details Number fields hold the text the user sees. Intervals, the snooze duration and the
-/// idle thresholds are shown in whole minutes; break durations and the warning time in seconds.
+/// idle thresholds are shown in minutes: whole minutes as a number ("10"), anything else as
+/// minutes:seconds ("0:08", "1:30"). Break durations and the warning time are shown in seconds.
 /// The overlay opacity is shown as an "opaque" switch.
 struct SettingsForm
 {
@@ -48,9 +49,9 @@ struct SettingsForm
 
 /// @brief Applies the settings form to @p current.
 /// @details A field that still shows what MakeSettingsForm(current) shows keeps the value from
-/// @p current. Values the form cannot show exactly, such as an interval of 90 s or an opacity of
-/// 0.85, therefore survive saving another setting. Only changed fields are parsed and
-/// range-checked. The result is not checked with ConfigManager::Validate.
+/// @p current. Values the form cannot show exactly, such as an opacity of 0.85, therefore survive
+/// saving another setting. Only changed fields are parsed and range-checked. Minute fields accept
+/// whole minutes or minutes:seconds. The result is not checked with ConfigManager::Validate.
 /// @return The updated config, or one error per invalid field. ConfigError::field names the
 /// config field, for example "short_break.interval", as ConfigManager::Validate does.
 [[nodiscard]] std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(

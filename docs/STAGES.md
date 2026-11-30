@@ -42,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 12F follow-up) passed 320/320 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 12 follow-up of 2026-11-30) passed 320/320 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -144,6 +144,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - Diagnostic switches: `BLINKBREAK_DISABLE_DND=1` and `BLINKBREAK_DISABLE_TRAY=1`.
   - Follow-up (2026-11-26): the Stage 12 commit had `null_tray_icon.cpp` outside every CMake target, so `BLINKBREAK_DISABLE_TRAY` did nothing. It is now compiled into `blinkbreak_platform`, declared as `CreateNullTrayIcon()`, and covered by `tests/unit/test_tray_icon.cpp`.
 - 290 tests.
+- Follow-up (2026-11-30): the retry that assigns the tray host window captured a local `std::function` by reference in its `slint::Timer::single_shot` callback. The function was destroyed before the timer fired, so every retry, the case the code exists for, was undefined behaviour. The retry is now the member `AppController::AssignTrayHostWindow(attempt)`, and its timer captures only `this` and the attempt number; `Run()` blocks in the event loop, so the controller outlives every timer. No test covers it, because no test target links `blinkbreak_ui`. Validation: 320/320 tests; a debug build patched to report no HWND for the first two attempts assigned the host on attempt 3 and showed the tray icon.
 
 ## Stage 12B: Slint 1.19 Upgrade and Overlay Crash Fix
 

@@ -483,46 +483,7 @@ int AppController::Run()
     // is ready. Calling win32_hwnd() immediately after show() may return
     // nullptr on some setups. Queue the operation to run on the Slint
     // event loop so the native window has time to be created.
-    slint::invoke_from_event_loop(
-        [this]()
-        {
-          constexpr int kMaxAttempts = 10;
-          constexpr std::chrono::milliseconds kAttemptDelay{50};
-
-          // Attempt loop using a recursive single_shot until we get a valid HWND
-          std::function<void(int)> attempt_set_host =
-              [this, kAttemptDelay, kMaxAttempts, &attempt_set_host](int attempt)
-          {
-            if (!tray_manager_ || !main_window_)
-            {
-              return;
-            }
-            const auto hwnd = (*main_window_)->window().win32_hwnd();
-            spdlog::debug("Attempting to assign tray host window (attempt {}) hwnd={}", attempt,
-                          reinterpret_cast<std::uintptr_t>(hwnd));
-            if (hwnd)
-            {
-              tray_manager_->SetHostWindow(reinterpret_cast<std::uintptr_t>(hwnd));
-              if (!tray_manager_->Show())
-              {
-                spdlog::warn("TrayManager::Show() returned false after host assignment");
-              }
-              return;
-            }
-            if (attempt < kMaxAttempts)
-            {
-              slint::Timer::single_shot(
-                  kAttemptDelay, [attempt, &attempt_set_host]() { attempt_set_host(attempt + 1); });
-            }
-            else
-            {
-              spdlog::warn("Failed to obtain native main window handle for tray after {} attempts",
-                           kMaxAttempts);
-            }
-          };
-
-          attempt_set_host(1);
-        });
+    slint::invoke_from_event_loop([this]() { AssignTrayHostWindow(1); });
   }
 #else
   if (tray_manager_)
@@ -549,6 +510,43 @@ int AppController::Run()
 
   return 0;
 }
+
+#ifdef _WIN32
+void AppController::AssignTrayHostWindow(int attempt)
+{
+  constexpr int kMaxAttempts = 10;
+  constexpr std::chrono::milliseconds kAttemptDelay{50};
+
+  if (!tray_manager_ || !main_window_)
+  {
+    return;
+  }
+  const auto hwnd = (*main_window_)->window().win32_hwnd();
+  spdlog::debug("Attempting to assign tray host window (attempt {}) hwnd={}", attempt,
+                reinterpret_cast<std::uintptr_t>(hwnd));
+  if (hwnd)
+  {
+    tray_manager_->SetHostWindow(reinterpret_cast<std::uintptr_t>(hwnd));
+    if (!tray_manager_->Show())
+    {
+      spdlog::warn("TrayManager::Show() returned false after host assignment");
+    }
+    return;
+  }
+  if (attempt < kMaxAttempts)
+  {
+    // Capture only `this` and the attempt number. Run() blocks in the event
+    // loop, so the controller is alive whenever the timer fires.
+    slint::Timer::single_shot(kAttemptDelay,
+                              [this, attempt]() { AssignTrayHostWindow(attempt + 1); });
+  }
+  else
+  {
+    spdlog::warn("Failed to obtain native main window handle for tray after {} attempts",
+                 kMaxAttempts);
+  }
+}
+#endif
 
 void AppController::ShowMainWindow()
 {

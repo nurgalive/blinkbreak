@@ -171,6 +171,13 @@ private:
   /// @brief Shows the main window from the Slint event loop.
   void ShowMainWindow();
 
+#ifdef _WIN32
+  /// @brief Gives the tray icon the main window's HWND, retrying on a Slint
+  /// timer until the native window exists. Runs on the UI thread.
+  /// @param attempt 1-based attempt number.
+  void AssignTrayHostWindow(int attempt);
+#endif
+
   /// @brief Handles user idle event from idle detector.
   void OnUserIdle();
 

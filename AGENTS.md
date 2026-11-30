@@ -52,6 +52,8 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 
 Threads: the UI thread runs the Slint event loop. `AppController`'s timer thread advances the scheduler. The idle and DND detectors each poll on their own thread. Anything that touches Slint goes back to the UI thread through `slint::invoke_from_event_loop` (see [Slint](#slint)).
 
+The scheduler's break start, break end and warning callbacks run on the timer thread while it holds `AppController::scheduler_mutex_`, a plain `std::mutex`. Post anything from a callback that locks it again, such as `OnSkip` or `OnSnooze`, with `slint::invoke_from_event_loop`; calling it directly deadlocks. Lock `scheduler_mutex_` before `mutex_`, never the other way round.
+
 The state machine has the states Idle, Running, Paused, Snoozed and BreakActive. `BreakScheduler` runs the short-break, long-break and snooze timers.
 
 ## Repository Layout
@@ -164,3 +166,4 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
 - **UI tests** drive generated components without an event loop. Expose state the tests need as `out` properties and actions as callbacks (see [README.md](README.md#ui-test-hook-examples)).
+- **No test runs `AppController`.** No test target links `blinkbreak_ui`, so `AppController`, `OverlayManager` and `TrayManager` are checked only by running the app. The integration tests use `TestHarness`, a simplified copy of `AppController`'s break, idle and DND handling (it reads `IsDndActive()` instead of calling `RefreshState()`). When that handling changes in `AppController`, change `TestHarness` to match, or the integration tests keep passing against the old behaviour.

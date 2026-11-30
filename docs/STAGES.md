@@ -42,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 11 suppression follow-up of 2026-11-30) passed 339/339 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 6 tray settings follow-up of 2026-11-30) passed 339/339 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -76,6 +76,7 @@ Slint main window (`ui/main_window.slint`, `ui/components/timer_display.slint`) 
 - `ITrayIcon` in `platform_interface.hpp`, the Win32 backend `tray_icon_win.*`, and `TrayManager` with a context menu (Show, Start/Pause, Settings, Quit) and a tooltip with the time until the next break.
 - Closing the main window hides it instead of quitting; the Slint event loop keeps running with all windows hidden until an explicit Quit.
 - The scheduler keeps long-break progress when a short break completes, `UpdateConfig` keeps the running state, and the main window shows separate short and long progress and break counts.
+- Follow-up (2026-11-30): the tray menu's **Settings...** did nothing while the main window was hidden or minimized: `OnOpenSettings()` switched to the settings tab but never showed the window. It now calls `ShowMainWindow()` as well. No test covers it, because no test target links `blinkbreak_ui`. Validation: 339/339 tests; in a debug run the main window was closed (hidden), and choosing **Settings...** from the tray menu brought it back on the Settings tab; Quit exited with code 0.
 
 ## Stage 6B: Slint UI Tests
 

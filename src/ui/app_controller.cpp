@@ -722,6 +722,8 @@ void AppController::OnOpenSettings()
 
   PopulateSettingsTab();
   (*main_window_)->set_current_tab(1);
+  // The tray menu can open settings while the main window is hidden or minimized.
+  ShowMainWindow();
 }
 
 void AppController::PopulateSettingsTab()

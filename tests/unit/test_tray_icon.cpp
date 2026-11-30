@@ -90,6 +90,8 @@ struct FakeShell
     DWORD message;
     HWND window;
     GUID guid;
+    UINT flags;
+    std::wstring tip;
   };
 
   std::vector<Call> calls;
@@ -99,7 +101,7 @@ struct FakeShell
   {
     return [this](DWORD message, NOTIFYICONDATAW* data) -> BOOL
     {
-      calls.push_back({message, data->hWnd, data->guidItem});
+      calls.push_back({message, data->hWnd, data->guidItem, data->uFlags, data->szTip});
       return message == NIM_ADD && fail_add ? FALSE : TRUE;
     };
   }
@@ -190,6 +192,44 @@ TEST(TrayIconWinTest, TaskbarCreatedModifiesIconTheShellStillHas)
   SendTaskbarCreated(tray.WindowHandle());
 
   EXPECT_EQ(shell.Messages(), (std::vector<DWORD>{NIM_ADD, NIM_MODIFY, NIM_SETVERSION}));
+}
+
+// AppController refreshes the tray status every 100 ms, but the text changes at most once a second.
+TEST(TrayIconWinTest, SetTooltipUpdatesTheShellOnlyWhenTheTextChanges)
+{
+  FakeShell shell;
+  TrayIconWin tray(shell.Function());
+  ASSERT_TRUE(tray.Show());
+  shell.calls.clear();
+
+  tray.SetTooltip("BlinkBreak - Short break in 19:59");
+  tray.SetTooltip("BlinkBreak - Short break in 19:59");
+  tray.SetTooltip("BlinkBreak - Short break in 19:59");
+  tray.SetTooltip("BlinkBreak - Short break in 19:58");
+
+  ASSERT_EQ(shell.Messages(), (std::vector<DWORD>{NIM_MODIFY, NIM_MODIFY}));
+  EXPECT_EQ(shell.calls[0].flags, static_cast<UINT>(NIF_TIP | NIF_GUID));
+  EXPECT_EQ(shell.calls[0].tip, L"BlinkBreak - Short break in 19:59");
+  EXPECT_EQ(shell.calls[1].tip, L"BlinkBreak - Short break in 19:58");
+}
+
+// A tooltip set while the icon is hidden is shown with the icon, and setting it again is a no-op.
+TEST(TrayIconWinTest, SetTooltipWhileHiddenIsUsedWhenShown)
+{
+  FakeShell shell;
+  TrayIconWin tray(shell.Function());
+
+  tray.SetTooltip("BlinkBreak - Paused");
+  EXPECT_TRUE(shell.calls.empty());
+
+  ASSERT_TRUE(tray.Show());
+  ASSERT_FALSE(shell.calls.empty());
+  EXPECT_EQ(shell.calls[0].message, static_cast<DWORD>(NIM_ADD));
+  EXPECT_EQ(shell.calls[0].tip, L"BlinkBreak - Paused");
+
+  shell.calls.clear();
+  tray.SetTooltip("BlinkBreak - Paused");
+  EXPECT_TRUE(shell.calls.empty());
 }
 
 TEST(TrayIconWinTest, TrayMessagesRunClickCallbacks)

@@ -193,7 +193,15 @@ void TrayIconWin::Hide()
 void TrayIconWin::SetTooltip(const std::string& tooltip)
 {
   std::wstring wide_tooltip(tooltip.begin(), tooltip.end());
-  wcsncpy_s(nid_.szTip, wide_tooltip.c_str(), _TRUNCATE);
+  decltype(nid_.szTip) new_tip = {};
+  wcsncpy_s(new_tip, wide_tooltip.c_str(), _TRUNCATE);
+
+  // The status is refreshed every 100 ms; skip the shell call when the text is unchanged.
+  if (wcscmp(new_tip, nid_.szTip) == 0)
+  {
+    return;
+  }
+  wcscpy_s(nid_.szTip, new_tip);
 
   if (is_visible_)
   {

@@ -42,7 +42,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 7B follow-up of 2026-11-30) passed 321/321 tests: unit, `integration_`, `perf_` and `ui_`.
+Stages 1 to 12F are done. The latest full run (`ctest --preset=debug`, Stage 11 follow-up of 2026-11-30) passed 335/335 tests: unit, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -136,6 +136,11 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - `notification.respect_dnd` suppresses toasts and overlays. `notification.respect_fullscreen` (default `false`) controls full-screen-app suppression separately, because `QUNS_BUSY` fires for maximized windows and other false positives.
 - A suppressed break calls `BreakScheduler::ResetTimers()`, not `SkipBreak()`: the state machine never entered BreakActive, so `OnBreakEnd` must not fire.
 - Manually confirmed: Presentation Mode, Windows 11 Focus, plain Windows 11 DND (suppresses both the toast and the overlay) and a full-screen game. 199 tests (174 unit + 25 UI).
+- Follow-up (2026-11-30): the DND check blocked its callers. `RefreshState()` ran `cmd.exe` plus `readCloudDataSettings.exe` (about 150 ms) on the UI thread before each toast, and on the timer thread at break start while it held `scheduler_mutex_`, so `UpdateUI()` stalled behind it. The poll thread ran the same pair every second. `RefreshState()` also made the timer thread a single-threaded COM apartment that never pumped messages, and the probe path hard-coded `C:\Windows`.
+  - `RefreshState()` is gone. Only the poll thread queries the OS, in the multithreaded apartment, and `AppController` reads the cached state, which is at most one polling interval old. A stop event wakes the poll thread, so `Stop()` no longer waits out the interval.
+  - The probe starts `readCloudDataSettings.exe` from `GetSystemDirectoryW()` without `cmd.exe`, with a 3 s timeout, and only when needed (`QuietHoursProbeSchedule`): when the registry values behind the setting change, otherwise every 60 s, or every 10 s if they cannot be read. The poll thread compares the `Data` value of every `*$windows.data.donotdisturb.quiethourssettings` key under `CloudStore\...\Current` each second; the format is undocumented, so it is compared, not parsed. Watching only the `default$` key was not enough: toggling DND rewrote only the `{guid}$` collection, so the first manual run saw the change only at the 60 s probes.
+  - The first version still called `FocusSessionManager::GetDefault()`. C++/WinRT caches that factory for the whole process; once one poll thread's `uninit_apartment()` shut the MTA down, the next detector crashed with `0xc0000005`. The factory is now looked up by name, which is not cached.
+  - Validation: 335/335 tests. Two debug runs with a 20 s break, a 6 s warning and `respect_dnd`, toggling DND by hand: toasts and overlays were suppressed from the cached state while DND was on and came back after it was turned off, and Quit exited cleanly. In the second run (37 minutes) the probe ran once a minute plus once per toggle, in 57–154 ms; DND off was detected 0.8 s after Windows wrote the registry key.
 
 ## Stage 12: Integration Tests, Performance Tests, Dr. Memory
 

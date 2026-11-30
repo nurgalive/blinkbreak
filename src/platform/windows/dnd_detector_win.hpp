@@ -1,26 +1,75 @@
 /// @file dnd_detector_win.hpp
-/// @brief Windows Do Not Disturb detection using SHQueryUserNotificationState.
+/// @brief Windows Do Not Disturb detection.
 
 #ifndef BLINKBREAK_PLATFORM_DND_DETECTOR_WIN_HPP
 #define BLINKBREAK_PLATFORM_DND_DETECTOR_WIN_HPP
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <thread>
+#include <vector>
 
 #include "platform/platform_interface.hpp"
 
 namespace blinkbreak::platform
 {
 
-/// @brief Windows implementation of IDndDetector using FocusSessionManager
-/// and SHQueryUserNotificationState.
+/// @brief Extracts the `selectedProfile` value from `readCloudDataSettings.exe` output.
+/// @param output Standard output of the Quiet Hours settings query.
+/// @return The profile name, or std::nullopt if the output does not contain one.
+[[nodiscard]] std::optional<std::string> ParseQuietHoursSelectedProfile(std::string_view output);
+
+/// @brief Reports whether a Quiet Hours profile holds back notifications.
+/// @param profile A `selectedProfile` value such as `Microsoft.QuietHoursProfile.PriorityOnly`.
+/// @return True for any non-empty profile other than the `Unrestricted` one.
+[[nodiscard]] bool IsQuietHoursProfileRestricted(std::string_view profile);
+
+/// @brief Decides when the poll thread runs the Quiet Hours probe.
 ///
-/// This class monitors the Windows DND/Focus Assist state by polling the
-/// Windows 11 FocusSessionManager API when available and falling back to
-/// SHQueryUserNotificationState for presentation/full-screen legacy states.
+/// The probe starts `readCloudDataSettings.exe`, which takes 50-150 ms, so it runs only when
+/// the registry values that store the setting change. The poll thread reads them every poll
+/// and passes them in as one blob. If they cannot be read, the probe runs at a fixed interval
+/// instead. Unchanged values are still probed again now and then, in case Windows keeps the
+/// setting somewhere else as well.
+class QuietHoursProbeSchedule
+{
+public:
+  using Clock = std::chrono::steady_clock;
+  using Blob = std::vector<std::uint8_t>;
+
+  /// @brief Probe interval while the registry values cannot be read.
+  static constexpr std::chrono::seconds kUnreadableInterval{10};
+
+  /// @brief Probe interval while the registry values stay the same.
+  static constexpr std::chrono::seconds kUnchangedInterval{60};
+
+  /// @brief Reports whether the probe should run now.
+  /// @param blob The registry values now, or std::nullopt if they cannot be read.
+  /// @param now The current time.
+  [[nodiscard]] bool IsDue(const std::optional<Blob>& blob, Clock::time_point now) const;
+
+  /// @brief Records a probe, successful or not.
+  /// @param blob The registry values read before the probe, or std::nullopt.
+  /// @param now The time of the probe.
+  void RecordProbe(std::optional<Blob> blob, Clock::time_point now);
+
+private:
+  std::optional<Clock::time_point> last_probe_;
+  std::optional<Blob> last_blob_;
+};
+
+/// @brief Windows implementation of IDndDetector.
+///
+/// A background thread polls the Windows 11 Focus session (WinRT), the Windows 11 Quiet Hours
+/// profile (`readCloudDataSettings.exe`) and SHQueryUserNotificationState, in that order. Only
+/// that thread queries the OS; every public method reads the cached result and returns at once.
 class DndDetectorWin : public IDndDetector
 {
 public:
@@ -37,7 +86,6 @@ public:
   void Stop() override;
   [[nodiscard]] bool IsRunning() const override;
   [[nodiscard]] DndState GetState() const override;
-  [[nodiscard]] DndState RefreshState() override;
   [[nodiscard]] bool IsDndActive() const override;
   [[nodiscard]] bool IsFullScreenDetected() const override;
   void SetOnDndChange(std::function<void(bool)> callback) override;
@@ -45,12 +93,19 @@ public:
   [[nodiscard]] std::chrono::milliseconds GetPollingInterval() const override;
 
 private:
+  /// @brief Closes a Win32 HANDLE; keeps <Windows.h> out of this header.
+  struct HandleCloser
+  {
+    void operator()(void* handle) const;
+  };
+  using UniqueHandle = std::unique_ptr<void, HandleCloser>;
+
   /// @brief Background thread function for polling DND state.
   void PollThread();
 
-  /// @brief Queries the current DND state from Windows API.
+  /// @brief Queries the current DND state from the OS. Poll thread only.
   /// @return The current DndState.
-  [[nodiscard]] DndState QueryState() const;
+  [[nodiscard]] DndState QueryState();
 
   /// @brief Checks if Windows 11 Focus mode is active.
   ///
@@ -59,7 +114,7 @@ private:
   /// @return True if Focus mode is active.
   [[nodiscard]] bool IsWindows11FocusActive() const;
 
-  /// @brief Queries the Windows 11 FocusSessionManager API.
+  /// @brief Queries the Windows 11 FocusSessionManager API. Needs COM on the calling thread.
   /// @param is_active Receives the current Focus active flag.
   /// @return True if the API was available and queried successfully.
   [[nodiscard]] bool TryGetWindows11FocusActive(bool& is_active) const;
@@ -68,14 +123,17 @@ private:
   /// @return True if the legacy registry heuristic indicates Focus activity.
   [[nodiscard]] bool IsWindows11FocusActiveViaRegistry() const;
 
-  /// @brief Checks if Windows 11 Do Not Disturb is active via Cloud Data Store.
-  /// @return True if a non-Unrestricted quiet hours profile is currently selected.
-  [[nodiscard]] bool IsWindows11DoNotDisturbActive() const;
+  /// @brief Checks if Windows 11 Do Not Disturb is active. Poll thread only.
+  ///
+  /// Runs the Quiet Hours probe when quiet_hours_schedule_ says so and otherwise returns the
+  /// last result.
+  /// @return True if a non-Unrestricted Quiet Hours profile is selected.
+  [[nodiscard]] bool IsWindows11DoNotDisturbActive();
 
-  /// @brief Reads the current quiet hours profile from Cloud Data Store.
-  /// @param selected_profile Receives the selected profile string.
-  /// @return True if the query succeeded.
-  [[nodiscard]] bool TryGetQuietHoursSelectedProfile(std::string& selected_profile) const;
+  /// @brief Runs `readCloudDataSettings.exe` from the system directory. Poll thread only.
+  /// @return Its standard output, or std::nullopt if it could not start, failed, timed out or
+  ///         was cancelled by Stop().
+  [[nodiscard]] std::optional<std::string> RunQuietHoursProbe();
 
   /// @brief Converts a DndState into the corresponding shell API reason string.
   /// @param state The state to describe.
@@ -88,7 +146,14 @@ private:
   std::atomic<std::chrono::milliseconds> polling_interval_{std::chrono::milliseconds{1000}};
   std::function<void(bool)> on_dnd_change_;
   std::thread poll_thread_;
+  /// Manual-reset event set by Stop(); wakes the poll thread and cancels a running probe.
+  UniqueHandle stop_event_;
   mutable std::mutex mutex_;
+
+  // Used only by the poll thread; reset by Start() before the thread starts.
+  QuietHoursProbeSchedule quiet_hours_schedule_;
+  bool quiet_hours_restricted_ = false;
+  bool quiet_hours_probe_available_ = true;
 };
 
 }  // namespace blinkbreak::platform

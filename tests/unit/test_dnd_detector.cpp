@@ -10,6 +10,10 @@
 
 #include "platform/platform_interface.hpp"
 
+#ifdef _WIN32
+  #include "platform/windows/dnd_detector_win.hpp"
+#endif
+
 namespace blinkbreak
 {
 namespace platform
@@ -39,8 +43,6 @@ public:
   [[nodiscard]] bool IsRunning() const override { return running_; }
 
   [[nodiscard]] DndState GetState() const override { return current_state_; }
-
-  [[nodiscard]] DndState RefreshState() override { return current_state_; }
 
   [[nodiscard]] bool IsDndActive() const override
   {
@@ -457,6 +459,156 @@ TEST_F(DndDetectorWinTest, DefaultPollingInterval)
 
   // Default polling interval should be 1 second
   EXPECT_EQ(detector_->GetPollingInterval(), 1000ms);
+}
+
+TEST_F(DndDetectorWinTest, StopWakesThePollThreadInsteadOfWaitingOutTheInterval)
+{
+  ASSERT_NE(detector_, nullptr);
+
+  // Stop() runs on the UI thread, so it must not wait for the rest of a long interval.
+  detector_->SetPollingInterval(30s);
+  detector_->Start();
+  std::this_thread::sleep_for(500ms);  // let the first poll finish and the thread wait
+
+  const auto start = std::chrono::steady_clock::now();
+  detector_->Stop();
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+
+  EXPECT_FALSE(detector_->IsRunning());
+  EXPECT_LT(elapsed, 1s);
+}
+
+TEST_F(DndDetectorWinTest, RestartsAfterStop)
+{
+  ASSERT_NE(detector_, nullptr);
+
+  // Each poll thread enters and leaves the COM apartment; nothing from the first thread's
+  // apartment may be used by the second (a cached WinRT factory crashed here once).
+  for (int run = 0; run < 2; ++run)
+  {
+    detector_->Start();
+    std::this_thread::sleep_for(300ms);
+    detector_->Stop();
+    EXPECT_FALSE(detector_->IsRunning());
+  }
+}
+
+TEST_F(DndDetectorWinTest, StoppedDetectorReportsAcceptsNotifications)
+{
+  ASSERT_NE(detector_, nullptr);
+
+  detector_->Start();
+  std::this_thread::sleep_for(300ms);
+  detector_->Stop();
+
+  EXPECT_EQ(detector_->GetState(), DndState::AcceptsNotifications);
+  EXPECT_FALSE(detector_->IsDndActive());
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Quiet Hours helpers (Windows-only)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Output of `readCloudDataSettings.exe enum -type:Windows.Data.DoNotDisturb.QuietHoursSettings`
+// on Windows 11 24H2 with Do Not Disturb off.
+constexpr const char* kQuietHoursOutputUnrestricted =
+    "\r\n/type: windows.data.donotdisturb.quiethourssettings\r\n\r\n[\r\n"
+    R"(    {"Data":{"isInitialized":true,"selectedProfile":"Microsoft.QuietHoursProfile.)"
+    R"(Unrestricted","shouldShowSummaryToast":{"Data":{"value":false,"changeReason":0}}}} )"
+    "\r\n]\r\n";
+
+TEST(QuietHoursProfileTest, ParsesSelectedProfileFromProbeOutput)
+{
+  const auto profile = ParseQuietHoursSelectedProfile(kQuietHoursOutputUnrestricted);
+  ASSERT_TRUE(profile.has_value());
+  EXPECT_EQ(*profile, "Microsoft.QuietHoursProfile.Unrestricted");
+}
+
+TEST(QuietHoursProfileTest, ParseReturnsNulloptWithoutSelectedProfile)
+{
+  EXPECT_FALSE(ParseQuietHoursSelectedProfile("").has_value());
+  EXPECT_FALSE(ParseQuietHoursSelectedProfile(R"({"Data":{"isInitialized":true}})").has_value());
+}
+
+TEST(QuietHoursProfileTest, ParseReturnsNulloptForUnterminatedValue)
+{
+  EXPECT_FALSE(
+      ParseQuietHoursSelectedProfile(R"({"selectedProfile":"Microsoft.Quiet)").has_value());
+}
+
+TEST(QuietHoursProfileTest, OnlyNonEmptyRestrictedProfilesCountAsDnd)
+{
+  EXPECT_FALSE(IsQuietHoursProfileRestricted("Microsoft.QuietHoursProfile.Unrestricted"));
+  EXPECT_FALSE(IsQuietHoursProfileRestricted(""));
+  EXPECT_TRUE(IsQuietHoursProfileRestricted("Microsoft.QuietHoursProfile.PriorityOnly"));
+  EXPECT_TRUE(IsQuietHoursProfileRestricted("Microsoft.QuietHoursProfile.AlarmsOnly"));
+}
+
+class QuietHoursProbeScheduleTest : public ::testing::Test
+{
+protected:
+  using Blob = QuietHoursProbeSchedule::Blob;
+
+  QuietHoursProbeSchedule schedule_;
+  const QuietHoursProbeSchedule::Clock::time_point t0_{};
+  const Blob blob_a_{0x43, 0x42, 0x01, 0x00, 0x0A};
+  const Blob blob_b_{0x43, 0x42, 0x01, 0x00, 0x0B};
+};
+
+TEST_F(QuietHoursProbeScheduleTest, FirstProbeIsAlwaysDue)
+{
+  EXPECT_TRUE(schedule_.IsDue(blob_a_, t0_));
+  EXPECT_TRUE(schedule_.IsDue(std::nullopt, t0_));
+}
+
+TEST_F(QuietHoursProbeScheduleTest, UnchangedValueWaitsForTheLongInterval)
+{
+  schedule_.RecordProbe(blob_a_, t0_);
+
+  EXPECT_FALSE(schedule_.IsDue(blob_a_, t0_ + 1s));
+  EXPECT_FALSE(schedule_.IsDue(blob_a_, t0_ + QuietHoursProbeSchedule::kUnchangedInterval - 1s));
+  EXPECT_TRUE(schedule_.IsDue(blob_a_, t0_ + QuietHoursProbeSchedule::kUnchangedInterval));
+}
+
+TEST_F(QuietHoursProbeScheduleTest, ChangedValueIsDueImmediately)
+{
+  schedule_.RecordProbe(blob_a_, t0_);
+
+  EXPECT_TRUE(schedule_.IsDue(blob_b_, t0_ + 1s));
+}
+
+TEST_F(QuietHoursProbeScheduleTest, UnreadableValueFallsBackToTheShortInterval)
+{
+  schedule_.RecordProbe(std::nullopt, t0_);
+
+  EXPECT_FALSE(schedule_.IsDue(std::nullopt, t0_ + 1s));
+  EXPECT_FALSE(
+      schedule_.IsDue(std::nullopt, t0_ + QuietHoursProbeSchedule::kUnreadableInterval - 1s));
+  EXPECT_TRUE(schedule_.IsDue(std::nullopt, t0_ + QuietHoursProbeSchedule::kUnreadableInterval));
+}
+
+TEST_F(QuietHoursProbeScheduleTest, ValueThatBecomesReadableIsDueImmediately)
+{
+  schedule_.RecordProbe(std::nullopt, t0_);
+
+  EXPECT_TRUE(schedule_.IsDue(blob_a_, t0_ + 1s));
+}
+
+TEST_F(QuietHoursProbeScheduleTest, ValueThatBecomesUnreadableWaitsForTheShortInterval)
+{
+  schedule_.RecordProbe(blob_a_, t0_);
+
+  EXPECT_FALSE(schedule_.IsDue(std::nullopt, t0_ + 1s));
+  EXPECT_TRUE(schedule_.IsDue(std::nullopt, t0_ + QuietHoursProbeSchedule::kUnreadableInterval));
+}
+
+TEST_F(QuietHoursProbeScheduleTest, RecordingAProbeRestartsTheInterval)
+{
+  schedule_.RecordProbe(blob_a_, t0_);
+  schedule_.RecordProbe(blob_b_, t0_ + 30s);
+
+  EXPECT_FALSE(schedule_.IsDue(blob_b_, t0_ + QuietHoursProbeSchedule::kUnchangedInterval));
+  EXPECT_TRUE(schedule_.IsDue(blob_b_, t0_ + 30s + QuietHoursProbeSchedule::kUnchangedInterval));
 }
 
 #endif  // _WIN32

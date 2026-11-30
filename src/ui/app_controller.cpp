@@ -1652,11 +1652,12 @@ void AppController::EnsureDndDetectorState(bool should_enable)
 
   if (should_enable)
   {
-    dnd_detector_->Start();
-    const auto initial_state = dnd_detector_->RefreshState();
-    spdlog::info("DND detection enabled (initial state: {}, respect_dnd={}, respect_fullscreen={})",
-                 platform::DndStateToString(initial_state), config_.notification.respect_dnd,
-                 config_.notification.respect_fullscreen);
+    if (!dnd_detector_->IsRunning())
+    {
+      // The detector's poll thread logs the initial state once its first query finishes.
+      dnd_detector_->Start();
+      spdlog::info("DND detection enabled");
+    }
     return;
   }
 
@@ -1675,7 +1676,10 @@ std::pair<platform::DndState, bool> AppController::EvaluateDndSuppression(bool r
     return {platform::DndState::AcceptsNotifications, false};
   }
 
-  const auto state = dnd_detector_->RefreshState();
+  // The state the detector's poll thread last observed, at most one polling interval old.
+  // Never query the OS here: this runs on the UI thread before a toast, and on the timer
+  // thread under scheduler_mutex_ at break start, and the Quiet Hours probe starts a process.
+  const auto state = dnd_detector_->GetState();
   const bool is_active = state != platform::DndState::AcceptsNotifications;
   const bool is_fullscreen = state == platform::DndState::Busy ||
                              state == platform::DndState::FullScreenD3D ||

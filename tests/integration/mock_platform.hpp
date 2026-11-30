@@ -194,12 +194,6 @@ public:
     return state_;
   }
 
-  [[nodiscard]] DndState RefreshState() override
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return state_;
-  }
-
   [[nodiscard]] bool IsDndActive() const override
   {
     std::lock_guard<std::mutex> lock(mutex_);

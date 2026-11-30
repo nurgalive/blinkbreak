@@ -322,13 +322,12 @@ public:
   /// @return True if monitoring is active.
   [[nodiscard]] virtual bool IsRunning() const = 0;
 
-  /// @brief Gets the current DND state.
+  /// @brief Gets the DND state from the latest poll, without querying the OS.
+  ///
+  /// Safe to call from any thread and never blocks. Returns AcceptsNotifications while the
+  /// detector is stopped.
   /// @return The current DndState enum value.
   [[nodiscard]] virtual DndState GetState() const = 0;
-
-  /// @brief Forces an immediate state refresh.
-  /// @return The latest DND state observed from the operating system.
-  [[nodiscard]] virtual DndState RefreshState() = 0;
 
   /// @brief Checks if DND is currently active.
   ///

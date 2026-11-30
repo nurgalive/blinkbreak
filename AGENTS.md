@@ -95,7 +95,7 @@ python scripts/update_compile_commands.py                            # refresh c
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run passed 321 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run passed 335 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -144,7 +144,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 ### Windows Platform Layer
 
 - **WinToast** must initialize on the UI thread after Slint has set up COM, or COM fails with `RPC_E_CHANGED_MODE`. It initializes lazily, and toast callbacks are relayed to the Slint event loop before they touch app state. (10)
-- **DND:** `SHQueryUserNotificationState()` alone misses the Windows 11 DND toggle, so `DndDetectorWin` checks WinRT Focus, then the Quiet Hours profile, then the shell API. `AppController` calls `RefreshState()` right before showing a toast or an overlay, because the polled state can be stale. `respect_fullscreen` defaults to `false`, because `QUNS_BUSY` fires for maximized windows. (11)
+- **DND:** `SHQueryUserNotificationState()` alone misses the Windows 11 DND toggle, so `DndDetectorWin` checks WinRT Focus, then the Quiet Hours profile, then the shell API. Only its poll thread queries the OS; `AppController` reads the cached `GetState()` before a toast or an overlay. Never query on the UI or timer thread: the Quiet Hours probe starts `readCloudDataSettings.exe` (50–150 ms), so it runs only when its registry values change (every collection's key, not only `default$`). The poll thread joins the multithreaded COM apartment, and it looks up WinRT factories by name, because C++/WinRT's process-wide factory cache dangles after `uninit_apartment()`. `respect_fullscreen` defaults to `false`, because `QUNS_BUSY` fires for maximized windows. (11)
 - **A suppressed break** calls `BreakScheduler::ResetTimers()`, not `SkipBreak()`: the state machine never entered BreakActive, so `OnBreakEnd` must not fire. (11)
 - **Tray icon:** it subclasses the Slint main window's HWND (`ITrayIcon::SetHostWindow`) instead of owning a hidden window. The host is assigned in `AppController::Run()` after the main window is shown. The context menu is built each time it opens and destroyed when it closes, because `TrackPopupMenu`'s modal loop still runs queued Slint tasks, and one of them can call `SetMenu()`. (12)
 
@@ -166,4 +166,4 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
 - **UI tests** drive generated components without an event loop. Expose state the tests need as `out` properties and actions as callbacks (see [README.md](README.md#ui-test-hook-examples)).
-- **No test runs `AppController`.** No test target links `blinkbreak_ui`, so `AppController`, `OverlayManager` and `TrayManager` are checked only by running the app. The integration tests use `TestHarness`, a simplified copy of `AppController`'s break, idle and DND handling (it reads `IsDndActive()` instead of calling `RefreshState()`). When that handling changes in `AppController`, change `TestHarness` to match, or the integration tests keep passing against the old behaviour.
+- **No test runs `AppController`.** No test target links `blinkbreak_ui`, so `AppController`, `OverlayManager` and `TrayManager` are checked only by running the app. The integration tests use `TestHarness`, a simplified copy of `AppController`'s break, idle and DND handling (it checks the mock's `IsDndActive()` and `IsFullScreenDetected()` instead of classifying `GetState()`). When that handling changes in `AppController`, change `TestHarness` to match, or the integration tests keep passing against the old behaviour.

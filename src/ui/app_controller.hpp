@@ -201,7 +201,7 @@ private:
   /// @brief Applies the configured theme to the main window.
   void ApplyThemeToMainWindow();
 
-  /// @brief Resolves the current live DND state and suppression policy.
+  /// @brief Applies the suppression policy to the DND detector's cached state. Never blocks.
   /// @param respect_dnd Whether actual DND/Focus states should be respected.
   /// @param respect_fullscreen Whether fullscreen/presentation states should be respected.
   /// @return Latest DND state plus whether BlinkBreak should suppress UI.

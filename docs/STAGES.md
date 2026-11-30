@@ -57,7 +57,7 @@ Planned in Stage 12 but not done:
 
 Manual checks that were never recorded as done:
 
-- Stage 10: clicking **Skip break** and **Snooze break** on the toast; no toast when notifications are disabled; clean exit with no WinToast resource leaks.
+- Stage 10: no toast when notifications are disabled; no WinToast resource leaks at exit. The toast's **Skip break** and **Snooze break** and a clean exit were checked in the Stage 11 suppression follow-up.
 - Stage 11: with `respect_dnd = false`, the overlay still appears while DND is on; clean exit.
 
 ## Stages 1–4: Core Logic

@@ -8,8 +8,12 @@
 #include <chrono>
 #include <cstdlib>
 #include <format>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include <spdlog/spdlog.h>
 
@@ -17,6 +21,7 @@
 #include "main_window.h"
 #include "platform/platform_interface.hpp"
 #include "tray_manager.hpp"
+#include "ui_thread.hpp"
 
 namespace blinkbreak
 {
@@ -36,6 +41,14 @@ bool EnvFlagEnabled(const char* name)
   return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
 
+/// @brief Calls @p factory, or @p fallback when the factory is empty.
+template <typename T>
+std::unique_ptr<T> CreateWith(const std::function<std::unique_ptr<T>()>& factory,
+                              std::unique_ptr<T> (*fallback)())
+{
+  return factory ? factory() : fallback();
+}
+
 template <typename T>
 void ApplyThemeProperties(const slint::ComponentHandle<T>& component, const ThemeConfig& theme)
 {
@@ -45,8 +58,9 @@ void ApplyThemeProperties(const slint::ComponentHandle<T>& component, const Them
 
 }  // namespace
 
-AppController::AppController()
-    : running_(false),
+AppController::AppController(AppControllerOptions options)
+    : options_(std::move(options)),
+      running_(false),
       short_progress_(0.0f),
       long_progress_(0.0f),
       short_break_count_(0),
@@ -55,6 +69,7 @@ AppController::AppController()
       long_skipped_count_(0),
       short_idle_skipped_count_(0),
       long_idle_skipped_count_(0),
+      suppressed_break_count_(0),
       tracked_duration_(Duration::zero()),
       tracked_duration_ms_(DurationMs::zero()),
       skip_in_progress_(false),
@@ -101,7 +116,8 @@ bool AppController::Initialize()
 
   // Load configuration
   config_manager_ = std::make_unique<ConfigManager>();
-  config_path_ = ConfigManager::GetDefaultPath();
+  config_path_ =
+      options_.config_path.empty() ? ConfigManager::GetDefaultPath() : options_.config_path;
 
   auto loaded = config_manager_->Load(config_path_);
   if (loaded)
@@ -155,7 +171,7 @@ bool AppController::Initialize()
       std::make_unique<BreakScheduler>(config_.short_break, config_.long_break, config_.overlay);
 
   // Create monitor manager
-  monitor_manager_ = platform::CreateMonitorManager();
+  monitor_manager_ = CreateWith(options_.platform.monitor_manager, &platform::CreateMonitorManager);
 
   // Create overlay manager with multi-monitor support
   overlay_manager_ = std::make_unique<OverlayManager>();
@@ -168,16 +184,11 @@ bool AppController::Initialize()
   // Create idle detector if enabled
   if (config_.idle.enabled)
   {
-    idle_detector_ = platform::CreateIdleDetector();
+    idle_detector_ = CreateIdleDetector();
     if (idle_detector_)
     {
       idle_detector_->SetIdleThreshold(
           std::chrono::duration_cast<std::chrono::seconds>(config_.idle.threshold));
-      // The detector calls these on its polling thread; the handlers touch the tray.
-      idle_detector_->SetOnIdle([this]()
-                                { slint::invoke_from_event_loop([this] { OnUserIdle(); }); });
-      idle_detector_->SetOnActive([this]()
-                                  { slint::invoke_from_event_loop([this] { OnUserActive(); }); });
       spdlog::info("Idle detection enabled with threshold={}s", config_.idle.threshold.count());
     }
   }
@@ -210,10 +221,14 @@ bool AppController::Initialize()
               "Break suppressed before overlay: state={}, respect_dnd={}, "
               "respect_fullscreen={}",
               platform::DndStateToString(dnd_state), respect_dnd, respect_fullscreen);
+          {
+            std::lock_guard lock(mutex_);
+            ++suppressed_break_count_;
+          }
           // End the break without showing the overlay or changing state.
           // Posted because this callback runs inside BreakScheduler::Update() on the timer
           // thread, which holds scheduler_mutex_ until Update() returns.
-          slint::invoke_from_event_loop(
+          PostToUiThread(
               [this]()
               {
                 std::lock_guard scheduler_lock(scheduler_mutex_);
@@ -266,12 +281,12 @@ bool AppController::Initialize()
 
         if (pending_action && *pending_action == platform::NotificationAction::SkipBreak)
         {
-          slint::invoke_from_event_loop([this]() { OnSkip(); });
+          PostToUiThread([this]() { OnSkip(); });
           return;
         }
         if (pending_action && *pending_action == platform::NotificationAction::SnoozeBreak)
         {
-          slint::invoke_from_event_loop([this]() { OnSnooze(); });
+          PostToUiThread([this]() { OnSnooze(); });
           return;
         }
 
@@ -335,18 +350,7 @@ bool AppController::Initialize()
         }
       });
 
-  const auto warning_time =
-      config_.notification.enabled ? config_.notification.warning_time : Duration::zero();
-  // Runs on the timer thread. UpdateUI() refreshes the tray tooltip on every tick, so the
-  // warning only posts the toast.
-  scheduler_->SetOnWarning(
-      [this](BreakType type, Duration time_until)
-      {
-        spdlog::info("Warning: {} break in {}s", BreakTypeToString(type), time_until.count());
-        slint::invoke_from_event_loop([this, type, time_until]()
-                                      { ShowPreBreakNotification(type, time_until); });
-      },
-      warning_time);
+  SetWarningCallback(config_.notification);
 
   // Initialize UI state
   time_until_short_ = FormatDuration(config_.short_break.interval);
@@ -443,7 +447,9 @@ bool AppController::Initialize()
         OnQuit();
       }};
 
-  tray_manager_ = std::make_unique<TrayManager>(std::move(tray_callbacks));
+  tray_manager_ = std::make_unique<TrayManager>(
+      std::move(tray_callbacks),
+      options_.platform.tray_icon ? options_.platform.tray_icon() : nullptr);
   tray_manager_->UpdateStatus(is_running_, config_.short_break.interval,
                               scheduler_->GetNextBreakType());
 
@@ -453,11 +459,24 @@ bool AppController::Initialize()
 
 int AppController::Run()
 {
+  Start();
+
+  // Run the event loop (keep running even if no windows are visible)
+  slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
+
+  Stop();
+  return 0;
+}
+
+void AppController::Start()
+{
   spdlog::info("Starting application");
 
-  // Start timer thread
   running_.store(true);
-  timer_thread_ = std::thread(&AppController::TimerThreadFunc, this);
+  if (options_.run_timer_thread)
+  {
+    timer_thread_ = std::thread(&AppController::TimerThreadFunc, this);
+  }
 
   // Start idle detector if enabled
   if (idle_detector_)
@@ -497,13 +516,12 @@ int AppController::Run()
     }
     (*main_window_)->show();
   }
+}
 
-  // Run the event loop (keep running even if no windows are visible)
-  slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
-
+void AppController::Stop()
+{
   running_.store(false);
 
-  // Stop idle detector
   if (idle_detector_)
   {
     idle_detector_->Stop();
@@ -513,8 +531,6 @@ int AppController::Run()
   {
     timer_thread_.join();
   }
-
-  return 0;
 }
 
 void AppController::ShowMainWindow()
@@ -525,7 +541,7 @@ void AppController::ShowMainWindow()
   }
 
   auto ui_weak = *main_window_weak_;
-  slint::invoke_from_event_loop(
+  PostToUiThread(
       [ui_weak]() mutable
       {
         if (auto ui = ui_weak.lock())
@@ -847,32 +863,41 @@ void AppController::OnSaveSettings()
     }
     return;
   }
-  const AppConfig updated = std::move(*applied);
-
-  auto errors = config_manager_->Validate(updated);
+  const auto errors = UpdateConfig(*applied);
   if (!errors.empty())
   {
     ShowSettingsError(errors[0]);
-    return;
+  }
+}
+
+std::vector<ConfigError> AppController::UpdateConfig(const AppConfig& updated)
+{
+  auto errors = config_manager_->Validate(updated);
+  if (!errors.empty())
+  {
+    return errors;
   }
 
   // A number field commits again when it loses focus after Enter, and tabbing through a field
   // without editing it commits too. Neither should rewrite config.json or touch the timers.
-  if (updated == current)
+  if (updated == GetConfig())
   {
-    return;
+    return {};
   }
 
-  if (config_manager_)
+  auto save_result = config_manager_->Save(updated, config_path_);
+  if (!save_result)
   {
-    auto save_result = config_manager_->Save(updated, config_path_);
-    if (!save_result)
-    {
-      window->set_validation_error(slint::SharedString(save_result.error().message));
-      return;
-    }
+    // No settings field has this name, so the settings tab shows it below the form.
+    return {ConfigError{.message = save_result.error().message, .field = "save"}};
   }
 
+  ApplyConfig(updated);
+  return {};
+}
+
+void AppController::ApplyConfig(const AppConfig& updated)
+{
   {
     std::lock_guard lock(mutex_);
     config_ = updated;
@@ -910,16 +935,7 @@ void AppController::OnSaveSettings()
     if (scheduler_)
     {
       scheduler_->UpdateConfig(updated.short_break, updated.long_break, updated.overlay);
-      const auto warning_time =
-          updated.notification.enabled ? updated.notification.warning_time : Duration::zero();
-      scheduler_->SetOnWarning(
-          [this](BreakType type, Duration time_until)
-          {
-            spdlog::info("Warning: {} break in {}s", BreakTypeToString(type), time_until.count());
-            slint::invoke_from_event_loop([this, type, time_until]()
-                                          { ShowPreBreakNotification(type, time_until); });
-          },
-          warning_time);
+      SetWarningCallback(updated.notification);
       scheduler_running = scheduler_->IsRunning();
     }
   }
@@ -965,14 +981,7 @@ void AppController::OnSaveSettings()
   {
     if (!idle_detector_)
     {
-      idle_detector_ = platform::CreateIdleDetector();
-      if (idle_detector_)
-      {
-        idle_detector_->SetOnIdle([this]()
-                                  { slint::invoke_from_event_loop([this] { OnUserIdle(); }); });
-        idle_detector_->SetOnActive([this]()
-                                    { slint::invoke_from_event_loop([this] { OnUserActive(); }); });
-      }
+      idle_detector_ = CreateIdleDetector();
     }
     if (idle_detector_)
     {
@@ -1014,7 +1023,7 @@ void AppController::OnQuit()
   if (main_window_weak_)
   {
     auto ui_weak = *main_window_weak_;
-    slint::invoke_from_event_loop(
+    PostToUiThread(
         [ui_weak]() mutable
         {
           if (auto ui = ui_weak.lock())
@@ -1108,6 +1117,53 @@ State AppController::GetCurrentStateSnapshot() const
   return current_state_;
 }
 
+State AppController::GetState() const
+{
+  return GetCurrentStateSnapshot();
+}
+
+AppConfig AppController::GetConfig() const
+{
+  std::lock_guard lock(mutex_);
+  return config_;
+}
+
+bool AppController::IsPausedByIdle() const
+{
+  std::lock_guard lock(mutex_);
+  return is_paused_by_idle_;
+}
+
+std::optional<Duration> AppController::GetTimeUntilNextBreak() const
+{
+  std::lock_guard scheduler_lock(scheduler_mutex_);
+  return scheduler_ ? scheduler_->GetTimeUntilNextBreak() : std::nullopt;
+}
+
+BreakType AppController::GetNextBreakType() const
+{
+  std::lock_guard scheduler_lock(scheduler_mutex_);
+  return scheduler_ ? scheduler_->GetNextBreakType() : BreakType::kShort;
+}
+
+int AppController::GetShortIdleSkippedCount() const
+{
+  std::lock_guard lock(mutex_);
+  return short_idle_skipped_count_;
+}
+
+int AppController::GetLongIdleSkippedCount() const
+{
+  std::lock_guard lock(mutex_);
+  return long_idle_skipped_count_;
+}
+
+int AppController::GetSuppressedBreakCount() const
+{
+  std::lock_guard lock(mutex_);
+  return suppressed_break_count_;
+}
+
 void AppController::TimerThreadFunc()
 {
   spdlog::debug("Timer thread started");
@@ -1121,27 +1177,58 @@ void AppController::TimerThreadFunc()
     auto delta = std::chrono::duration_cast<DurationMs>(now - last_time);
     last_time = now;
 
-    bool should_track = false;
-    {
-      std::lock_guard scheduler_lock(scheduler_mutex_);
-      scheduler_->Update(delta);
-      should_track = scheduler_->IsRunning();
-    }
-    {
-      std::lock_guard lock(mutex_);
-      if (should_track)
-      {
-        tracked_duration_ms_ += delta;
-        tracked_duration_ = std::chrono::duration_cast<Duration>(tracked_duration_ms_);
-        tracked_time_ = FormatDuration(tracked_duration_);
-      }
-    }
-    slint::invoke_from_event_loop([this]() { UpdateUI(); });
+    Tick(delta);
 
     std::this_thread::sleep_for(kTickInterval);
   }
 
   spdlog::debug("Timer thread stopped");
+}
+
+void AppController::Tick(DurationMs elapsed)
+{
+  bool should_track = false;
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    scheduler_->Update(elapsed);
+    should_track = scheduler_->IsRunning();
+  }
+  {
+    std::lock_guard lock(mutex_);
+    if (should_track)
+    {
+      tracked_duration_ms_ += elapsed;
+      tracked_duration_ = std::chrono::duration_cast<Duration>(tracked_duration_ms_);
+      tracked_time_ = FormatDuration(tracked_duration_);
+    }
+  }
+  PostToUiThread([this]() { UpdateUI(); });
+}
+
+std::unique_ptr<platform::IIdleDetector> AppController::CreateIdleDetector()
+{
+  auto detector = CreateWith(options_.platform.idle_detector, &platform::CreateIdleDetector);
+  if (detector)
+  {
+    // The detector calls these on its polling thread; the handlers touch the tray.
+    detector->SetOnIdle([this]() { PostToUiThread([this] { OnUserIdle(); }); });
+    detector->SetOnActive([this]() { PostToUiThread([this] { OnUserActive(); }); });
+  }
+  return detector;
+}
+
+void AppController::SetWarningCallback(const NotificationConfig& notification)
+{
+  const auto warning_time = notification.enabled ? notification.warning_time : Duration::zero();
+  // Runs on the timer thread. UpdateUI() refreshes the tray tooltip on every tick, so the
+  // warning only posts the toast.
+  scheduler_->SetOnWarning(
+      [this](BreakType type, Duration time_until)
+      {
+        spdlog::info("Warning: {} break in {}s", BreakTypeToString(type), time_until.count());
+        PostToUiThread([this, type, time_until]() { ShowPreBreakNotification(type, time_until); });
+      },
+      warning_time);
 }
 
 void AppController::UpdateUI()
@@ -1567,7 +1654,8 @@ bool AppController::EnsureNotificationManagerInitialized()
 {
   if (!notification_manager_)
   {
-    notification_manager_ = platform::CreateNotificationManager();
+    notification_manager_ =
+        CreateWith(options_.platform.notification_manager, &platform::CreateNotificationManager);
     if (!notification_manager_)
     {
       spdlog::warn("Failed to create notification manager");
@@ -1576,7 +1664,7 @@ bool AppController::EnsureNotificationManagerInitialized()
 
     notification_manager_->SetOnAction(
         [this](platform::NotificationAction action)
-        { slint::invoke_from_event_loop([this, action]() { OnNotificationAction(action); }); });
+        { PostToUiThread([this, action]() { OnNotificationAction(action); }); });
   }
 
   if (!notification_manager_->IsSupported())
@@ -1607,7 +1695,7 @@ void AppController::EnsureDndDetectorState(bool should_enable)
 
   if (!dnd_detector_)
   {
-    dnd_detector_ = platform::CreateDndDetector();
+    dnd_detector_ = CreateWith(options_.platform.dnd_detector, &platform::CreateDndDetector);
     if (!dnd_detector_)
     {
       return;

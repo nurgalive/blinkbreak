@@ -9,11 +9,13 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "core/break_scheduler.hpp"
 #include "core/config_manager.hpp"
@@ -47,8 +49,35 @@ class IMonitorManager;
 class IIdleDetector;
 class INotificationManager;
 class IDndDetector;
+class ITrayIcon;
 enum class NotificationAction;
 }  // namespace platform
+
+/// @brief Creates the platform services AppController uses.
+///
+/// An empty member falls back to the matching platform::Create*() function (for the tray icon,
+/// to TrayManager's choice). Tests fill them with test doubles.
+struct PlatformFactories
+{
+  std::function<std::unique_ptr<platform::IMonitorManager>()> monitor_manager;
+  std::function<std::unique_ptr<platform::IIdleDetector>()> idle_detector;
+  std::function<std::unique_ptr<platform::INotificationManager>()> notification_manager;
+  std::function<std::unique_ptr<platform::IDndDetector>()> dnd_detector;
+  std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;
+};
+
+/// @brief Construction options for AppController.
+struct AppControllerOptions
+{
+  /// The config file; empty means ConfigManager::GetDefaultPath().
+  std::filesystem::path config_path;
+
+  /// The platform services; empty members use the real ones.
+  PlatformFactories platform;
+
+  /// Whether Start() runs the timer thread. Tests turn it off and call Tick() instead.
+  bool run_timer_thread = true;
+};
 
 /// @brief Main application controller.
 ///
@@ -59,7 +88,8 @@ class AppController
 {
 public:
   /// @brief Constructs the application controller.
-  AppController();
+  /// @param options Config path, platform services and timer thread; the defaults run the app.
+  explicit AppController(AppControllerOptions options = {});
 
   /// @brief Destructor - stops all threads.
   ~AppController();
@@ -74,9 +104,28 @@ public:
   /// @return True if initialization succeeded.
   bool Initialize();
 
-  /// @brief Runs the main application loop.
+  /// @brief Runs the app: Start(), then the Slint event loop until Quit, then Stop().
   /// @return Exit code.
   int Run();
+
+  /// @brief Starts the timer thread (unless disabled in the options) and the idle detector,
+  ///        auto-starts the timers if configured, and shows the tray icon and the main window.
+  ///        Call it on the UI thread after Initialize().
+  void Start();
+
+  /// @brief Stops the timer thread and the idle detector.
+  void Stop();
+
+  /// @brief Advances the break timers by @p elapsed and posts a UI refresh to the event loop.
+  ///
+  /// The timer thread calls it every 100 ms. Tests that turn the thread off call it instead.
+  void Tick(DurationMs elapsed);
+
+  /// @brief Validates, saves and applies a new configuration.
+  /// @param config The configuration to use.
+  /// @return The validation or save errors; empty on success, and when @p config equals the
+  ///         current configuration (nothing is saved then).
+  std::vector<ConfigError> UpdateConfig(const AppConfig& config);
 
   /// @brief Shows the main window from the Slint event loop. Safe to call from any thread.
   void ShowMainWindow();
@@ -160,6 +209,39 @@ public:
   /// @return Status string.
   [[nodiscard]] std::string GetStatusText() const;
 
+  /// @brief Gets the state machine's current state.
+  [[nodiscard]] State GetState() const;
+
+  /// @brief Gets a copy of the current configuration.
+  [[nodiscard]] AppConfig GetConfig() const;
+
+  /// @brief Whether the timers are paused because the user went idle.
+  [[nodiscard]] bool IsPausedByIdle() const;
+
+  /// @brief Gets the time until the next break, if the timers run.
+  [[nodiscard]] std::optional<Duration> GetTimeUntilNextBreak() const;
+
+  /// @brief Gets the type of the next break.
+  [[nodiscard]] BreakType GetNextBreakType() const;
+
+  /// @brief Gets the count of short breaks counted as taken because the user was idle.
+  [[nodiscard]] int GetShortIdleSkippedCount() const;
+
+  /// @brief Gets the count of long breaks counted as taken because the user was idle.
+  [[nodiscard]] int GetLongIdleSkippedCount() const;
+
+  /// @brief Gets the count of breaks suppressed by Do Not Disturb or a full-screen app.
+  [[nodiscard]] int GetSuppressedBreakCount() const;
+
+  /// @brief Gets the overlay manager; null before Initialize().
+  [[nodiscard]] const OverlayManager* GetOverlayManager() const { return overlay_manager_.get(); }
+
+  /// @brief Gets the main window; null before Initialize(). Use it on the UI thread.
+  [[nodiscard]] const slint::ComponentHandle<MainWindow>* GetMainWindow() const
+  {
+    return main_window_.get();
+  }
+
 private:
   /// @brief Gets the current state snapshot.
   /// @return Current state.
@@ -167,6 +249,15 @@ private:
 
   /// @brief Timer thread function.
   void TimerThreadFunc();
+
+  /// @brief Creates the idle detector and relays its callbacks to the UI thread.
+  [[nodiscard]] std::unique_ptr<platform::IIdleDetector> CreateIdleDetector();
+
+  /// @brief Sets the scheduler's warning callback for @p notification. Hold scheduler_mutex_.
+  void SetWarningCallback(const NotificationConfig& notification);
+
+  /// @brief Applies a validated, saved configuration to the running components.
+  void ApplyConfig(const AppConfig& updated);
 
   /// @brief Updates UI bindings (called from timer thread).
   void UpdateUI();
@@ -206,6 +297,7 @@ private:
   /// @return Formatted string.
   [[nodiscard]] static std::string FormatDuration(Duration duration);
 
+  AppControllerOptions options_;
   std::unique_ptr<ConfigManager> config_manager_;
   std::unique_ptr<StateMachine> state_machine_;
   std::unique_ptr<BreakScheduler> scheduler_;
@@ -242,6 +334,7 @@ private:
   int long_skipped_count_;
   int short_idle_skipped_count_;
   int long_idle_skipped_count_;
+  int suppressed_break_count_;
   bool skip_in_progress_;
   std::optional<BreakType> pending_notification_break_;
   std::optional<platform::NotificationAction> pending_notification_action_;

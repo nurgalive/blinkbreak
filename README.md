@@ -217,7 +217,7 @@ build/debug/src/Debug/blinkbreak.exe --log-level trace
   - `ui/` - UI integration
   - `platform/` - Platform-specific code
 - `include/` - Public headers
-- `tests/` - Unit, UI, and integration tests (`tests/ui` contains Slint UI tests)
+- `tests/` - Unit, UI, app and integration tests (`tests/ui` contains Slint UI tests, `tests/app` the `AppController`, `OverlayManager` and `TrayManager` tests, `tests/support` the shared harness and mocks)
 - `ui/` - Slint UI files
 - `resources/` - Icons and assets
 

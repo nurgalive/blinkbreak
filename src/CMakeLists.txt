@@ -53,6 +53,8 @@ if(NOT TARGET blinkbreak_ui)
             ui/slint_generated_odr_guard.cpp
             ui/tray_manager.cpp
             ui/tray_manager.hpp
+            ui/ui_thread.cpp
+            ui/ui_thread.hpp
     )
     target_include_directories(blinkbreak_ui
         PUBLIC

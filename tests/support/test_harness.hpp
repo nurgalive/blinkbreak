@@ -1,0 +1,231 @@
+/// @file test_harness.hpp
+/// @brief Drives the real AppController with mock platform services and simulated time.
+
+#ifndef BLINKBREAK_TESTS_TEST_HARNESS_HPP
+#define BLINKBREAK_TESTS_TEST_HARNESS_HPP
+
+#include <chrono>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include <blinkbreak/events.hpp>
+#include <blinkbreak/types.hpp>
+
+#include "core/config_types.hpp"
+#include "mock_platform.hpp"
+#include "ui/app_controller.hpp"
+
+namespace blinkbreak::testing
+{
+
+/// @brief What happened since the harness was initialized or ResetStats() was called.
+struct TestStats
+{
+  int short_breaks_triggered = 0;      ///< Short-break overlays shown.
+  int long_breaks_triggered = 0;       ///< Long-break overlays shown.
+  int breaks_skipped = 0;              ///< Breaks the controller counted as skipped.
+  int breaks_snoozed = 0;              ///< Entries into the Snoozed state.
+  int notifications_shown = 0;         ///< Toasts shown through the notification manager.
+  int idle_pauses = 0;                 ///< Pauses because the user went idle.
+  int dnd_suppressions = 0;            ///< Breaks suppressed by DND or a full-screen app.
+  DurationMs total_break_time{0};      ///< Simulated time spent in the BreakActive state.
+  DurationMs total_simulated_time{0};  ///< Total simulated time.
+};
+
+/// @brief Runs the real AppController without a timer thread, an OS or a screen.
+///
+/// The controller gets mock platform services, a config file in a temporary folder and
+/// Slint's testing backend, so its windows stay off screen. AdvanceTime() calls
+/// AppController::Tick() and then runs the tasks the controller posted to the event loop,
+/// which is what the timer thread and the event loop do in the app.
+///
+/// @code
+/// TestHarness harness;
+/// harness.InitializeWithDefaults();
+/// harness.AdvanceTime(std::chrono::minutes(20));
+/// EXPECT_EQ(harness.GetCurrentState(), State::kBreakActive);
+/// @endcode
+class TestHarness
+{
+public:
+  TestHarness();
+  ~TestHarness();
+
+  // Non-copyable, non-movable
+  TestHarness(const TestHarness&) = delete;
+  TestHarness& operator=(const TestHarness&) = delete;
+  TestHarness(TestHarness&&) = delete;
+  TestHarness& operator=(TestHarness&&) = delete;
+
+  /// @brief Saves @p config, then creates, initializes and starts a new controller.
+  /// @details Fails the test if the controller rejects the configuration.
+  /// @param config The configuration to start with.
+  /// @param before_start Called once the mocks exist and before the controller is created,
+  ///        to set them up (for example a dual-monitor layout).
+  void Initialize(const AppConfig& config, const std::function<void()>& before_start = {});
+
+  /// @brief Initializes with DefaultTestConfig().
+  void InitializeWithDefaults();
+
+  /// @brief 20-minute short breaks (20 s), 60-minute long breaks (5 min), idle detection
+  ///        with resets after 20 minutes, notifications with a 30 s warning, auto-start.
+  [[nodiscard]] static AppConfig DefaultTestConfig();
+
+  // --- Time Simulation ---
+
+  /// @brief Advances simulated time in steps, ticking the controller after each one.
+  /// @param duration Amount of time to advance.
+  /// @param step_size Time per tick (the app ticks every 100 ms).
+  void AdvanceTime(DurationMs duration, DurationMs step_size = DurationMs(100));
+
+  /// @brief Advances to just past the next scheduled break.
+  /// @return The time advanced.
+  DurationMs AdvanceToNextEvent();
+
+  /// @brief Gets the simulated time since Initialize().
+  [[nodiscard]] DurationMs GetSimulatedTime() const { return simulated_time_; }
+
+  // --- User Simulation ---
+
+  /// @brief Reports @p idle_duration of user inactivity through the idle detector.
+  void SimulateIdle(DurationMs idle_duration);
+
+  /// @brief Reports user input through the idle detector.
+  void SimulateActivity();
+
+  /// @brief Clicks Skip on the break overlay, if it is shown and offers Skip.
+  void SimulateSkip();
+
+  /// @brief Clicks Snooze on the break overlay, if it is shown and offers Snooze.
+  void SimulateSnooze();
+
+  /// @brief Clicks the body of the pre-break toast.
+  void SimulateNotificationClick();
+
+  /// @brief Reports a toast action, as WinToast does from its own thread.
+  void SimulateNotificationAction(platform::NotificationAction action);
+
+  // --- System Simulation ---
+
+  /// @brief Turns DND (presentation mode) on or off.
+  void SetDndActive(bool active);
+
+  /// @brief Sets the DND detector's state.
+  void SetDndState(platform::DndState state);
+
+  /// @brief Reports a full-screen Direct3D app, or none.
+  void SetFullScreenActive(bool active);
+
+  /// @brief Replaces the monitor configuration.
+  void SimulateMonitorChange(std::vector<platform::MonitorInfo> monitors);
+
+  // --- State Queries ---
+
+  /// @brief Gets the controller's state.
+  [[nodiscard]] State GetCurrentState() const;
+
+  /// @brief Whether a break is active (its overlay is then shown).
+  [[nodiscard]] bool IsBreakActive() const;
+
+  /// @brief Whether the timers are paused.
+  [[nodiscard]] bool IsPaused() const;
+
+  /// @brief Whether the timers are paused because the user went idle.
+  [[nodiscard]] bool IsPausedByIdle() const;
+
+  /// @brief Whether the break overlay is shown.
+  [[nodiscard]] bool IsOverlayVisible() const;
+
+  /// @brief Gets the time until the next break.
+  [[nodiscard]] std::optional<Duration> GetTimeUntilBreak() const;
+
+  /// @brief Gets the type of the next break.
+  [[nodiscard]] BreakType GetNextBreakType() const;
+
+  /// @brief Gets the statistics.
+  [[nodiscard]] TestStats GetStats() const;
+
+  /// @brief Starts counting statistics from zero.
+  void ResetStats();
+
+  // --- Configuration ---
+
+  /// @brief Applies a configuration through AppController::UpdateConfig().
+  /// @details Fails the test if the controller rejects it.
+  void UpdateConfig(const AppConfig& config);
+
+  /// @brief Gets the controller's configuration.
+  [[nodiscard]] AppConfig GetConfig() const;
+
+  /// @brief Gets the config file the controller reads and writes.
+  [[nodiscard]] const std::filesystem::path& GetConfigPath() const { return config_path_; }
+
+  // --- Component Access ---
+
+  /// @brief Gets the controller.
+  [[nodiscard]] AppController& GetController() { return *controller_; }
+
+  /// @brief Gets the mock idle detector.
+  [[nodiscard]] MockIdleDetector& GetIdleDetector() { return *idle_detector_; }
+
+  /// @brief Gets the mock DND detector.
+  [[nodiscard]] MockDndDetector& GetDndDetector() { return *dnd_detector_; }
+
+  /// @brief Gets the mock notification manager.
+  [[nodiscard]] MockNotificationManager& GetNotificationManager() { return *notification_manager_; }
+
+  /// @brief Gets the mock monitor manager.
+  [[nodiscard]] MockMonitorManager& GetMonitorManager() { return *monitor_manager_; }
+
+  /// @brief Gets the mock tray icon.
+  [[nodiscard]] MockTrayIcon& GetTrayIcon() { return *tray_icon_; }
+
+  /// @brief Runs the tasks the controller posted to the event loop, then updates statistics.
+  void Pump();
+
+private:
+  /// @brief Hands out a mock the harness created, or a new one if the controller asks again.
+  template <typename Mock, typename Interface>
+  std::unique_ptr<Interface> TakeMock(std::unique_ptr<Mock>& pending, Mock*& current);
+
+  /// @brief Destroys the controller after draining its event loop tasks.
+  void DestroyController();
+
+  /// @brief Updates the statistics that count state changes.
+  void Observe();
+
+  std::filesystem::path temp_dir_;
+  std::filesystem::path config_path_;
+  DurationMs simulated_time_{0};
+
+  // Created per Initialize(); owned here until the controller asks for them.
+  std::unique_ptr<MockIdleDetector> pending_idle_detector_;
+  std::unique_ptr<MockDndDetector> pending_dnd_detector_;
+  std::unique_ptr<MockNotificationManager> pending_notification_manager_;
+  std::unique_ptr<MockMonitorManager> pending_monitor_manager_;
+  std::unique_ptr<MockTrayIcon> pending_tray_icon_;
+  MockIdleDetector* idle_detector_ = nullptr;
+  MockDndDetector* dnd_detector_ = nullptr;
+  MockNotificationManager* notification_manager_ = nullptr;
+  MockMonitorManager* monitor_manager_ = nullptr;
+  MockTrayIcon* tray_icon_ = nullptr;
+
+  std::unique_ptr<AppController> controller_;
+
+  // Statistics counted by the harness, and baselines for the controller's own counters.
+  TestStats counted_;
+  int skipped_baseline_ = 0;
+  int suppressed_baseline_ = 0;
+  State last_state_ = State::kIdle;
+  bool last_paused_by_idle_ = false;
+  bool last_overlay_visible_ = false;
+  int last_show_count_ = 0;
+  bool invariant_reported_ = false;
+};
+
+}  // namespace blinkbreak::testing
+
+#endif  // BLINKBREAK_TESTS_TEST_HARNESS_HPP

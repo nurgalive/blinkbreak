@@ -1,0 +1,543 @@
+/// @file test_app_controller.cpp
+/// @brief Tests for AppController with mock platform services on Slint's testing backend.
+
+#include <slint.h>
+
+#include <chrono>
+#include <filesystem>
+#include <string>
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+
+#include "core/config_manager.hpp"
+#include "main_window.h"
+#include "overlay.h"
+#include "test_harness.hpp"
+#include "ui/overlay_manager.hpp"
+
+namespace blinkbreak::testing
+{
+namespace
+{
+
+using namespace std::chrono_literals;
+using ::testing::Contains;
+
+std::string ToStdString(const slint::SharedString& value)
+{
+  return std::string(value.data(), value.size());
+}
+
+/// 60 s short breaks of 10 s, no long breaks, a 10 s warning and a 30 s snooze.
+AppConfig QuickConfig()
+{
+  AppConfig config = TestHarness::DefaultTestConfig();
+  config.short_break.interval = Duration(60);
+  config.short_break.duration = Duration(10);
+  config.long_break.enabled = false;
+  config.notification.warning_time = Duration(10);
+  config.overlay.snooze_duration = Duration(30);
+  return config;
+}
+
+class AppControllerTest : public ::testing::Test
+{
+protected:
+  [[nodiscard]] AppController& Controller() { return harness_.GetController(); }
+
+  [[nodiscard]] const slint::ComponentHandle<MainWindow>& Window()
+  {
+    return *Controller().GetMainWindow();
+  }
+
+  [[nodiscard]] bool WindowVisible() { return Window()->window().is_visible(); }
+
+  [[nodiscard]] std::vector<slint::ComponentHandle<BreakOverlay>> Overlays()
+  {
+    return Controller().GetOverlayManager()->GetWindows();
+  }
+
+  TestHarness harness_;
+};
+
+// --- Startup ---
+
+TEST_F(AppControllerTest, AutoStartRunsTheTimersAndShowsTrayAndWindow)
+{
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_TRUE(harness_.GetTrayIcon().IsVisible());
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Contains("Pause"));
+  EXPECT_TRUE(WindowVisible());
+  EXPECT_EQ(Controller().GetStatusText(), "Running");
+}
+
+TEST_F(AppControllerTest, WithoutAutoStartTheTrayStartsTheTimers)
+{
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kIdle);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Start"));
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Contains("Pause"));
+}
+
+TEST_F(AppControllerTest, StartMinimizedShowsOnlyTheTrayIcon)
+{
+  auto config = QuickConfig();
+  config.start_minimized = true;
+  harness_.Initialize(config);
+
+  EXPECT_TRUE(harness_.GetTrayIcon().IsVisible());
+  EXPECT_FALSE(WindowVisible());
+}
+
+TEST_F(AppControllerTest, StartMinimizedWithoutATrayIconShowsTheWindow)
+{
+  auto config = QuickConfig();
+  config.start_minimized = true;
+  harness_.Initialize(config, [this] { harness_.GetTrayIcon().SetShowSucceeds(false); });
+
+  EXPECT_TRUE(WindowVisible()) << "without a tray icon the window is the only way in";
+}
+
+// --- Breaks and the overlay ---
+
+TEST_F(AppControllerTest, BreakCoversEveryMonitorAndEndsOnItsOwn)
+{
+  harness_.Initialize(QuickConfig(), [this] { harness_.GetMonitorManager().SetDualMonitors(); });
+
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  const auto windows = Overlays();
+  ASSERT_EQ(windows.size(), 2u);
+  EXPECT_THAT(QuickConfig().short_break.messages, Contains(ToStdString(windows[0]->get_message())));
+  EXPECT_EQ(ToStdString(windows[0]->get_break_type()), "Short");
+  EXPECT_EQ(Controller().GetStatusText(), "Break active");
+
+  const auto at_start = ToStdString(windows[0]->get_time_remaining());
+  harness_.AdvanceTime(3s);
+  EXPECT_NE(ToStdString(windows[0]->get_time_remaining()), at_start) << "the countdown runs";
+
+  harness_.AdvanceTime(8s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+  EXPECT_EQ(Controller().GetShortBreakCount(), 1);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+TEST_F(AppControllerTest, SkipOnTheOverlayCountsASkippedBreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_TRUE(harness_.IsOverlayVisible());
+
+  harness_.SimulateSkip();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+  EXPECT_EQ(Controller().GetShortBreakCount(), 0);
+  ASSERT_TRUE(harness_.GetTimeUntilBreak().has_value());
+  EXPECT_GT(*harness_.GetTimeUntilBreak(), Duration(55)) << "the interval starts again";
+}
+
+TEST_F(AppControllerTest, SnoozeOnTheOverlayBringsTheBreakBack)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+
+  harness_.SimulateSnooze();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kSnoozed);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+
+  harness_.AdvanceTime(30s + 200ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+}
+
+TEST_F(AppControllerTest, OverlayOffersOnlyTheAllowedActions)
+{
+  auto config = QuickConfig();
+  config.overlay.allow_skip = false;
+  config.overlay.allow_snooze = false;
+  harness_.Initialize(config);
+  harness_.AdvanceTime(60s + 200ms);
+
+  const auto windows = Overlays();
+  ASSERT_FALSE(windows.empty());
+  EXPECT_FALSE(windows[0]->get_can_skip());
+  EXPECT_FALSE(windows[0]->get_can_snooze());
+}
+
+// --- Do Not Disturb ---
+
+TEST_F(AppControllerTest, DndSuppressesTheBreakAndRestartsTheTimers)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SetDndActive(true);
+
+  harness_.AdvanceTime(60s + 200ms);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+  EXPECT_EQ(Controller().GetSuppressedBreakCount(), 1);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0) << "a suppressed break is not a skip";
+  ASSERT_TRUE(harness_.GetTimeUntilBreak().has_value());
+  EXPECT_GT(*harness_.GetTimeUntilBreak(), Duration(55));
+}
+
+TEST_F(AppControllerTest, FullScreenAppIsIgnoredUnlessRespectFullscreenIsOn)
+{
+  auto config = QuickConfig();
+  config.notification.respect_fullscreen = false;
+  harness_.Initialize(config);
+  harness_.SetFullScreenActive(true);
+  harness_.AdvanceTime(60s + 200ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive) << "respect_dnd alone";
+
+  config.notification.respect_fullscreen = true;
+  harness_.Initialize(config);
+  harness_.SetFullScreenActive(true);
+  harness_.AdvanceTime(60s + 200ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetSuppressedBreakCount(), 1);
+}
+
+TEST_F(AppControllerTest, DndDetectorRunsOnlyWhileSomethingRespectsIt)
+{
+  auto config = QuickConfig();
+  config.notification.respect_dnd = false;
+  config.notification.respect_fullscreen = false;
+  harness_.Initialize(config);
+  EXPECT_FALSE(harness_.GetDndDetector().IsRunning());
+
+  config.notification.respect_dnd = true;
+  harness_.UpdateConfig(config);
+  EXPECT_TRUE(harness_.GetDndDetector().IsRunning());
+
+  config.notification.respect_dnd = false;
+  harness_.UpdateConfig(config);
+  EXPECT_FALSE(harness_.GetDndDetector().IsRunning());
+}
+
+// --- Toasts ---
+
+TEST_F(AppControllerTest, WarningShowsAToastThatTheBreakRemoves)
+{
+  harness_.Initialize(QuickConfig());
+
+  harness_.AdvanceTime(50s + 200ms);
+  auto& toasts = harness_.GetNotificationManager();
+  ASSERT_EQ(toasts.GetShowCount(), 1);
+  EXPECT_EQ(toasts.GetLastTitle(), "Short break in 10 seconds");
+  EXPECT_TRUE(toasts.IsVisible(1));
+
+  harness_.AdvanceTime(10s);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_FALSE(toasts.IsVisible(1));
+}
+
+TEST_F(AppControllerTest, DndSuppressesTheToast)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SetDndActive(true);
+
+  harness_.AdvanceTime(50s + 200ms);
+
+  EXPECT_EQ(harness_.GetNotificationManager().GetShowCount(), 0);
+}
+
+TEST_F(AppControllerTest, DisabledNotificationsShowNoToast)
+{
+  auto config = QuickConfig();
+  config.notification.enabled = false;
+  harness_.Initialize(config);
+
+  harness_.AdvanceTime(50s + 200ms);
+
+  EXPECT_EQ(harness_.GetNotificationManager().GetShowCount(), 0);
+}
+
+TEST_F(AppControllerTest, TurningNotificationsOffHidesTheShownToast)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+  ASSERT_TRUE(harness_.GetNotificationManager().IsVisible(1));
+
+  auto config = harness_.GetConfig();
+  config.notification.enabled = false;
+  harness_.UpdateConfig(config);
+
+  EXPECT_FALSE(harness_.GetNotificationManager().IsVisible(1));
+}
+
+TEST_F(AppControllerTest, ToastSkipBeforeTheBreakSkipsItWhenItIsDue)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+
+  harness_.SimulateNotificationAction(platform::NotificationAction::SkipBreak);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning) << "the break is not due yet";
+
+  harness_.AdvanceTime(10s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(harness_.GetStats().short_breaks_triggered, 0) << "no overlay was shown";
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+}
+
+TEST_F(AppControllerTest, ToastSnoozeBeforeTheBreakSnoozesItWhenItIsDue)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+
+  harness_.SimulateNotificationAction(platform::NotificationAction::SnoozeBreak);
+  harness_.AdvanceTime(10s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kSnoozed);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+}
+
+TEST_F(AppControllerTest, ToastDismissalCancelsAnEarlierAction)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+
+  harness_.SimulateNotificationAction(platform::NotificationAction::SkipBreak);
+  harness_.SimulateNotificationAction(platform::NotificationAction::Dismissed);
+  harness_.AdvanceTime(10s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+}
+
+TEST_F(AppControllerTest, ToastSkipDuringTheBreakEndsIt)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+
+  harness_.SimulateNotificationAction(platform::NotificationAction::SkipBreak);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+}
+
+TEST_F(AppControllerTest, ToastClickShowsTheMainWindow)
+{
+  auto config = QuickConfig();
+  config.start_minimized = true;
+  harness_.Initialize(config);
+  harness_.AdvanceTime(50s + 200ms);
+  ASSERT_FALSE(WindowVisible());
+
+  harness_.SimulateNotificationClick();
+
+  EXPECT_TRUE(WindowVisible());
+}
+
+// --- Idle detection ---
+
+TEST_F(AppControllerTest, IdlePausesAndActivityResumes)
+{
+  harness_.Initialize(QuickConfig());
+
+  harness_.SimulateIdle(5min + 1s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+  EXPECT_EQ(Controller().GetStatusText(), "Idle - Paused");
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Contains("Start"));
+
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_FALSE(harness_.IsPausedByIdle());
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Contains("Pause"));
+}
+
+TEST_F(AppControllerTest, ActivityDoesNotResumeAManualPause)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause"));
+  harness_.Pump();
+  ASSERT_EQ(harness_.GetCurrentState(), State::kPaused);
+
+  harness_.SimulateIdle(5min + 1s);
+  harness_.SimulateActivity();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+}
+
+TEST_F(AppControllerTest, LongIdleCountsBothBreaksAsTaken)
+{
+  auto config = TestHarness::DefaultTestConfig();
+  harness_.Initialize(config);
+
+  harness_.SimulateIdle(config.idle.reset_short_threshold + 1s);
+  harness_.AdvanceTime(200ms);
+
+  EXPECT_EQ(Controller().GetShortIdleSkippedCount(), 1);
+  EXPECT_EQ(Controller().GetLongIdleSkippedCount(), 1);
+  EXPECT_EQ(Controller().GetStatusText(), "Idle - Breaks reset");
+
+  // Once per idle period.
+  harness_.AdvanceTime(1s);
+  EXPECT_EQ(Controller().GetShortIdleSkippedCount(), 1);
+}
+
+TEST_F(AppControllerTest, TurningIdleDetectionOnStartsTheDetector)
+{
+  auto config = QuickConfig();
+  config.idle.enabled = false;
+  harness_.Initialize(config);
+  EXPECT_FALSE(harness_.GetIdleDetector().IsRunning());
+
+  config.idle.enabled = true;
+  harness_.UpdateConfig(config);
+
+  EXPECT_TRUE(harness_.GetIdleDetector().IsRunning());
+  harness_.SimulateIdle(5min + 1s);
+  EXPECT_TRUE(harness_.IsPausedByIdle()) << "the new detector's callbacks are wired";
+}
+
+// --- Configuration and the settings tab ---
+
+TEST_F(AppControllerTest, UpdateConfigSavesTheFileAndRestartsTheTimers)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(20s);
+
+  auto config = harness_.GetConfig();
+  config.short_break.interval = Duration(120);
+  EXPECT_TRUE(Controller().UpdateConfig(config).empty());
+
+  const auto saved = ConfigManager().Load(harness_.GetConfigPath());
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->short_break.interval, Duration(120));
+  ASSERT_TRUE(harness_.GetTimeUntilBreak().has_value());
+  EXPECT_GT(*harness_.GetTimeUntilBreak(), Duration(115));
+}
+
+TEST_F(AppControllerTest, UpdateConfigRejectsAnInvalidConfigAndKeepsTheFile)
+{
+  harness_.Initialize(QuickConfig());
+
+  auto config = harness_.GetConfig();
+  config.short_break.duration = Duration(600);  // longer than the interval
+  const auto errors = Controller().UpdateConfig(config);
+
+  ASSERT_FALSE(errors.empty());
+  EXPECT_THAT(errors, Contains(::testing::Field(&ConfigError::field, "short_break.duration")));
+  EXPECT_EQ(harness_.GetConfig().short_break.duration, Duration(10));
+  EXPECT_EQ(ConfigManager().Load(harness_.GetConfigPath())->short_break.duration, Duration(10));
+}
+
+TEST_F(AppControllerTest, UnchangedConfigIsNotSavedAgain)
+{
+  harness_.Initialize(QuickConfig());
+  std::filesystem::remove(harness_.GetConfigPath());
+
+  EXPECT_TRUE(Controller().UpdateConfig(harness_.GetConfig()).empty());
+
+  EXPECT_FALSE(std::filesystem::exists(harness_.GetConfigPath()));
+}
+
+TEST_F(AppControllerTest, SettingsTabShowsTheErrorNextToTheField)
+{
+  harness_.Initialize(QuickConfig());
+
+  Window()->set_short_interval_minutes("not a number");
+  Window()->invoke_settings_changed();
+
+  EXPECT_FALSE(ToStdString(Window()->get_short_interval_error()).empty());
+  EXPECT_EQ(harness_.GetConfig().short_break.interval, Duration(60));
+}
+
+TEST_F(AppControllerTest, SettingsTabSavesAnEditedField)
+{
+  harness_.Initialize(QuickConfig());
+
+  Window()->set_short_interval_minutes("2");
+  Window()->invoke_settings_changed();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetConfig().short_break.interval, Duration(120));
+  EXPECT_TRUE(ToStdString(Window()->get_validation_error()).empty());
+  EXPECT_EQ(ConfigManager().Load(harness_.GetConfigPath())->short_break.interval, Duration(120));
+}
+
+TEST_F(AppControllerTest, TraySettingsOpensTheSettingsTab)
+{
+  auto config = QuickConfig();
+  config.start_minimized = true;
+  harness_.Initialize(config);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Settings..."));
+  harness_.Pump();
+
+  EXPECT_EQ(Window()->get_current_tab(), 1);
+  EXPECT_TRUE(WindowVisible());
+}
+
+// --- Tray and main window ---
+
+TEST_F(AppControllerTest, TrayPauseAndStartToggleTheTimers)
+{
+  harness_.Initialize(QuickConfig());
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause"));
+  harness_.Pump();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_EQ(Controller().GetStatusText(), "Paused");
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Start"));
+  harness_.Pump();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+TEST_F(AppControllerTest, TrayTooltipCountsDownToTheNextBreak)
+{
+  harness_.Initialize(QuickConfig());
+
+  harness_.AdvanceTime(1s);
+
+  EXPECT_EQ(harness_.GetTrayIcon().GetTooltip(), "BlinkBreak - Short break in 00:59");
+}
+
+TEST_F(AppControllerTest, MainWindowButtonsStartAndPause)
+{
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+
+  Window()->invoke_start_clicked();
+  harness_.AdvanceTime(100ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_TRUE(Window()->get_is_running());
+
+  Window()->invoke_pause_clicked();
+  harness_.AdvanceTime(100ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_FALSE(Window()->get_is_running());
+}
+
+TEST_F(AppControllerTest, QuitHidesTheTrayIconAndTheOverlay)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_TRUE(harness_.IsOverlayVisible());
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Quit"));
+  harness_.Pump();
+
+  EXPECT_FALSE(harness_.GetTrayIcon().IsVisible());
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+  EXPECT_FALSE(WindowVisible());
+}
+
+}  // namespace
+}  // namespace blinkbreak::testing

@@ -41,9 +41,60 @@ blinkbreak_copy_runtime_dlls(blinkbreak_tests)
 # Register tests with CTest
 gtest_discover_tests(blinkbreak_tests DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST)
 
-# Integration tests
+# Support library for the tests that run AppController, OverlayManager and
+# TrayManager. It compiles the blinkbreak_ui sources again instead of linking
+# blinkbreak_ui, because debug presets build blinkbreak_ui with Slint live
+# preview, which reloads the .slint files at run time. The generated headers
+# keep the app's namespaces, which the UI sources name.
+add_library(blinkbreak_app_test_support STATIC
+    ${PROJECT_SOURCE_DIR}/src/ui/app_controller.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/overlay_manager.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/slint_generated_odr_guard.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/tray_manager.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/ui_thread.cpp
+    support/slint_test_backend.cpp
+    support/slint_test_backend.hpp
+    support/test_harness.cpp
+    support/test_harness.hpp
+    support/mock_platform.hpp
+)
+
+target_include_directories(blinkbreak_app_test_support
+    PUBLIC
+        ${PROJECT_SOURCE_DIR}/src
+        ${PROJECT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/support
+)
+
+target_link_libraries(blinkbreak_app_test_support
+    PUBLIC
+        blinkbreak_core
+        blinkbreak_platform
+        Slint::Slint
+        GTest::gtest
+        GTest::gmock
+)
+
+target_compile_definitions(blinkbreak_app_test_support
+    PUBLIC
+        _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
+)
+target_compile_options(blinkbreak_app_test_support
+    PUBLIC
+        /wd4624
+)
+
+slint_target_sources(blinkbreak_app_test_support
+    ${PROJECT_SOURCE_DIR}/ui/main_window.slint
+    NAMESPACE blinkbreak_main_window_ui
+)
+slint_target_sources(blinkbreak_app_test_support
+    ${PROJECT_SOURCE_DIR}/ui/overlay.slint
+    NAMESPACE blinkbreak_overlay_ui
+)
+
+# Integration tests: the real AppController with mock platform services
 add_executable(blinkbreak_integration_tests
-    integration/test_harness.cpp
     integration/test_full_workflow.cpp
     integration/test_idle_integration.cpp
     integration/test_dnd_integration.cpp
@@ -53,18 +104,8 @@ add_executable(blinkbreak_integration_tests
 
 target_link_libraries(blinkbreak_integration_tests
     PRIVATE
-        blinkbreak_core
-        blinkbreak_platform
-        GTest::gtest
+        blinkbreak_app_test_support
         GTest::gtest_main
-        GTest::gmock
-)
-
-target_include_directories(blinkbreak_integration_tests
-    PRIVATE
-        ${PROJECT_SOURCE_DIR}/src
-        ${PROJECT_SOURCE_DIR}/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/integration
 )
 
 blinkbreak_copy_runtime_dlls(blinkbreak_integration_tests)
@@ -74,6 +115,27 @@ gtest_discover_tests(blinkbreak_integration_tests
     DISCOVERY_TIMEOUT 60
     DISCOVERY_MODE PRE_TEST
     TEST_PREFIX "integration_"
+)
+
+# App tests: AppController, OverlayManager and TrayManager on their own
+add_executable(blinkbreak_app_tests
+    app/test_app_controller.cpp
+    app/test_overlay_manager.cpp
+    app/test_tray_manager.cpp
+)
+
+target_link_libraries(blinkbreak_app_tests
+    PRIVATE
+        blinkbreak_app_test_support
+        GTest::gtest_main
+)
+
+blinkbreak_copy_runtime_dlls(blinkbreak_app_tests)
+
+gtest_discover_tests(blinkbreak_app_tests
+    DISCOVERY_TIMEOUT 60
+    DISCOVERY_MODE PRE_TEST
+    TEST_PREFIX "app_"
 )
 
 # Performance tests

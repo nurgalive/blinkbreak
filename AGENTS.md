@@ -61,12 +61,14 @@ The state machine has the states Idle, Running, Paused, Snoozed and BreakActive.
 ```plain
 src/core/          core logic (blinkbreak_core)
 src/platform/      platform interfaces, windows/ backends, null_tray_icon.cpp
-src/ui/            AppController, OverlayManager, TrayManager, slint_generated_odr_guard.cpp
+src/ui/            AppController, OverlayManager, TrayManager, ui_thread (PostToUiThread), slint_generated_odr_guard.cpp
 src/main.cpp       entry point
 include/blinkbreak/  types.hpp, events.hpp, version.hpp
 ui/                main_window.slint, overlay.slint, components/ (settings dialog, timer display, typography)
 tests/unit/        blinkbreak_tests
-tests/integration/ blinkbreak_integration_tests: TestHarness, mock_platform.hpp, simulated time
+tests/app/         blinkbreak_app_tests: AppController, OverlayManager, TrayManager (prefix app_)
+tests/integration/ blinkbreak_integration_tests: cross-component flows through TestHarness
+tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, Slint testing backend
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
@@ -84,6 +86,7 @@ cmake --build --preset=debug
 ctest --preset=debug --output-on-failure  # all tests
 
 ctest --preset=debug -L ui                # Slint UI tests only (prefix ui_)
+ctest --preset=debug -R "^app_"           # AppController, OverlayManager, TrayManager
 ctest --preset=debug -R "^integration_"
 ctest --preset=debug -R "^perf_"
 build/debug/tests/Debug/blinkbreak_tests.exe --gtest_filter="BreakSchedulerTest.*"
@@ -95,7 +98,7 @@ python scripts/update_compile_commands.py                            # refresh c
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run passed 377 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 443 tests: 441 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -109,7 +112,7 @@ The last full run passed 377 tests. Check formatting with the clang-format comma
 
 ## Rules for Coding Agents
 
-1. Write tests with every behaviour change: unit tests for core logic, `tests/ui` for Slint properties and callbacks, `tests/integration` for cross-component flows. Run the full `ctest --preset=debug` before you call a change done, and report failures as they are.
+1. Write tests with every behaviour change: unit tests for core logic and platform backends, `tests/ui` for Slint properties and callbacks, `tests/app` for `AppController`, `OverlayManager` and `TrayManager`, `tests/integration` for cross-component flows. Run the full `ctest --preset=debug` before you call a change done, and report failures as they are.
 2. For anything that changes the running app (overlays, tray, toasts, DND, multi-monitor), also run it as described in [Running the App](#running-the-app) and check the log.
 3. Record progress in [docs/STAGES.md](docs/STAGES.md), in the same commit as the change. Keep entries short and follow its "How to Add an Entry" section: no code listings, test lists or checklists in the docs.
 4. Keep this file to durable guidance. Add a pitfall below when you learn one the hard way; put history in `docs/STAGES.md`.
@@ -171,5 +174,8 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
 - **UI tests** drive generated components without an event loop. Expose state the tests need as `out` properties and actions as callbacks (see [README.md](README.md#ui-test-hook-examples)).
-- **No test runs `AppController`.** No test target links `blinkbreak_ui`, so `AppController`, `OverlayManager` and `TrayManager` are checked only by running the app. The integration tests use `TestHarness`, a simplified copy of `AppController`'s break, idle and DND handling (it checks the mock's `IsDndActive()` and `IsFullScreenDetected()` instead of classifying `GetState()`). When that handling changes in `AppController`, change `TestHarness` to match, or the integration tests keep passing against the old behaviour.
+- **`TestHarness` runs the real `AppController`** with mock platform services (`AppControllerOptions::platform`), a config file in a temp folder, no timer thread (`run_timer_thread = false`; `AdvanceTime()` calls `Tick()`) and Slint's testing backend, so no window reaches the screen. After every step it drains the event loop with `PumpSlintEvents()`. (14)
+- **Post UI work with `PostToUiThread()`**, not `slint::invoke_from_event_loop`: `PumpSlintEvents()` drains until `PendingUiTaskCount()` is zero, and the harness fails a test that destroys the controller with tasks still queued, since they would run on a dead object. For the same reason `~OverlayManager` closes its windows at once instead of posting `Hide()`. (14)
+- **`blinkbreak_app_test_support` compiles the `src/ui` sources again** instead of linking `blinkbreak_ui`, whose debug build uses Slint live preview. Add a new `src/ui` source file to both targets. The Slint testing backend is installed through `slint::cbindgen_private::slint_testing_init_backend()`, because `slint::testing::init()` also needs `SLINT_FEATURE_EXPERIMENTAL`, and turning that on rebuilds Slint. (14)
+- **Test configs must pass `ConfigManager::Validate`.** `Save()` validates, and `AppController` falls back to the defaults when the file does not load, so an invalid config in `TestHarness::Initialize()` silently runs the defaults. A bare `AppConfig{}` is invalid (no messages, idle on with a zero threshold); start from `TestHarness::DefaultTestConfig()`. A break must be shorter than its interval. (14)
 - **Tests never show real toasts or start the DND probe by default.** `NotificationManagerWin` takes an `IToastBackend` and `DndDetectorWin` a state query, so unit tests use fakes. The two tests that use the real system skip unless `BLINKBREAK_SYSTEM_TESTS` is set (any non-empty value except `0`); the toast test points `APPDATA` at a temp folder first, so WinToast never writes a shortcut into the user's Start Menu. (14)

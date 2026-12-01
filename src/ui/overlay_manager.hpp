@@ -41,7 +41,7 @@ public:
   /// @brief Constructs an overlay manager.
   OverlayManager();
 
-  /// @brief Destructor.
+  /// @brief Destructor. Closes the overlay windows at once; call it on the UI thread.
   ~OverlayManager();
 
   // Non-copyable, non-movable
@@ -100,6 +100,10 @@ public:
   /// @brief Gets whether any overlay is currently visible.
   /// @return True if visible.
   [[nodiscard]] bool IsVisible() const;
+
+  /// @brief Gets the overlay windows, one per covered monitor. Call it on the UI thread.
+  /// @return Handles to the windows; empty while no overlay is shown.
+  [[nodiscard]] std::vector<slint::ComponentHandle<BreakOverlay>> GetWindows() const;
 
 private:
   /// @brief Holds one overlay window and the monitor it covers.

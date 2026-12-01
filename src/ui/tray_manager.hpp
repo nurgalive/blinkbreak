@@ -34,7 +34,10 @@ public:
 
   /// @brief Constructs a tray manager.
   /// @param callbacks The action callbacks.
-  explicit TrayManager(Callbacks callbacks);
+  /// @param tray_icon The icon to drive. Null picks the Windows tray icon, or the no-op icon
+  ///        when BLINKBREAK_DISABLE_TRAY is set.
+  explicit TrayManager(Callbacks callbacks,
+                       std::unique_ptr<platform::ITrayIcon> tray_icon = nullptr);
 
   /// @brief Destructor.
   ~TrayManager();

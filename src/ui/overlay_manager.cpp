@@ -15,6 +15,7 @@
 #include <spdlog/spdlog.h>
 
 #include "overlay.h"
+#include "ui_thread.hpp"
 
 namespace blinkbreak
 {
@@ -34,18 +35,20 @@ slint::SharedString ToSharedString(const std::string& value)
   return slint::SharedString(value);
 }
 
-void RunOnEventLoop(std::function<void()> task)
-{
-  slint::invoke_from_event_loop(std::move(task));
-}
-
 }  // namespace
 
 OverlayManager::OverlayManager() = default;
 
 OverlayManager::~OverlayManager()
 {
-  Hide();
+  // Not Hide(): a task posted to the event loop would run after this object is gone, if the
+  // loop runs again at all.
+  std::lock_guard lock(overlay_mutex_);
+  for (auto& instance : overlays_)
+  {
+    (*instance.handle)->hide();
+  }
+  overlays_.clear();
 }
 
 void OverlayManager::SetMonitorManager(std::shared_ptr<platform::IMonitorManager> monitor_manager)
@@ -88,7 +91,7 @@ void OverlayManager::Show(const BreakInfo& info)
     }
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         CreateOverlays();
@@ -112,7 +115,7 @@ void OverlayManager::Hide()
     pending_show_ = false;
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         {
@@ -138,7 +141,7 @@ void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining)
     }
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
@@ -161,7 +164,7 @@ void OverlayManager::UpdateMessage(const std::string& message)
     }
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
@@ -185,7 +188,7 @@ void OverlayManager::UpdateActions(bool can_skip, bool can_snooze)
     }
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
@@ -209,7 +212,7 @@ void OverlayManager::UpdateOpacity(float opacity)
     }
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
@@ -238,7 +241,7 @@ void OverlayManager::UpdateSnoozeLabel(const std::string& label)
     }
   }
 
-  RunOnEventLoop(
+  PostToUiThread(
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
@@ -270,6 +273,18 @@ bool OverlayManager::IsVisible() const
 {
   std::lock_guard lock(overlay_mutex_);
   return visible_;
+}
+
+std::vector<slint::ComponentHandle<BreakOverlay>> OverlayManager::GetWindows() const
+{
+  std::lock_guard lock(overlay_mutex_);
+  std::vector<slint::ComponentHandle<BreakOverlay>> windows;
+  windows.reserve(overlays_.size());
+  for (const auto& instance : overlays_)
+  {
+    windows.push_back(*instance.handle);
+  }
+  return windows;
 }
 
 void OverlayManager::CreateOverlays()

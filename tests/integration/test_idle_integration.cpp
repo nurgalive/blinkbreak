@@ -15,7 +15,7 @@ class IdleIntegrationTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    AppConfig config;
+    AppConfig config = TestHarness::DefaultTestConfig();
     config.short_break.enabled = true;
     config.short_break.interval = Duration(30);
     config.short_break.duration = Duration(5);
@@ -100,12 +100,12 @@ TEST_F(IdleIntegrationTest, TimerResetsOnIdleWhenConfigured)
 TEST_F(IdleIntegrationTest, IdleDuringBreakHandled)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 
   // Go idle during break - should not affect break

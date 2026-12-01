@@ -15,7 +15,7 @@ class DndIntegrationTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    AppConfig config;
+    AppConfig config = TestHarness::DefaultTestConfig();
     config.short_break.enabled = true;
     config.short_break.interval = Duration(10);
     config.short_break.duration = Duration(5);

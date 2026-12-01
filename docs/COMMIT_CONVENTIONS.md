@@ -111,7 +111,8 @@ Test changes normally use the scope of the component under test, for example `sc
 | ------------------- | ------------------------------------------------------------------------- |
 | `tests`             | `tests/CMakeLists.txt`, CTest registration, changes across test suites    |
 | `tests/ui`          | `tests/ui/CMakeLists.txt`, `tests/ui/ui_test_utils.hpp`                   |
-| `tests/integration` | `tests/integration/test_harness.*`, `tests/integration/mock_platform.hpp` |
+| `tests/integration` | `tests/integration/*`: cross-component flows                              |
+| `tests/support`     | `tests/support/*`: `TestHarness`, platform mocks, Slint testing backend   |
 | `tests/perf`        | `tests/performance/*`                                                     |
 
 ### Build, Tooling and Repository

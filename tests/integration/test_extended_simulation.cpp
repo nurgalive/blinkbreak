@@ -19,7 +19,7 @@ protected:
 // Test: Simulate 8-hour workday
 TEST_F(ExtendedSimulationTest, EightHourWorkday)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(20 * 60);  // 20 minutes
   config.short_break.duration = Duration(20);       // 20 seconds
@@ -53,7 +53,7 @@ TEST_F(ExtendedSimulationTest, EightHourWorkday)
 // Test: Intermittent idle periods during workday
 TEST_F(ExtendedSimulationTest, IntermittentIdlePeriods)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(5 * 60);  // 5 minutes
   config.short_break.duration = Duration(10);
@@ -84,7 +84,7 @@ TEST_F(ExtendedSimulationTest, IntermittentIdlePeriods)
 // Test: Multiple DND periods during workday
 TEST_F(ExtendedSimulationTest, MultipleDndPeriods)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(5 * 60);  // 5 minutes
   config.short_break.duration = Duration(10);
@@ -113,20 +113,20 @@ TEST_F(ExtendedSimulationTest, MultipleDndPeriods)
 // Test: State consistency after many cycles
 TEST_F(ExtendedSimulationTest, StateConsistencyAfterManyCycles)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
-  config.short_break.interval = Duration(1);  // 1 second
-  config.short_break.duration = Duration(1);  // 1 second (use 1s minimum)
+  config.short_break.interval = Duration(2);  // the shortest interval a 1 s break allows
+  config.short_break.duration = Duration(1);
   config.long_break.enabled = false;
   config.notification.enabled = false;
   config.auto_start = true;
   harness_.Initialize(config);
 
-  // Run 500 break cycles (faster than 1000 for test performance)
+  // About 330 break cycles of 3 seconds
   harness_.AdvanceTime(1000s, 100ms);
 
   auto stats = harness_.GetStats();
-  EXPECT_GE(stats.short_breaks_triggered, 400);
+  EXPECT_GE(stats.short_breaks_triggered, 300);
 
   // State should be valid
   auto state = harness_.GetCurrentState();
@@ -136,7 +136,7 @@ TEST_F(ExtendedSimulationTest, StateConsistencyAfterManyCycles)
 // Test: Skip and snooze patterns
 TEST_F(ExtendedSimulationTest, SkipAndSnoozePatterns)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(10);
   config.short_break.duration = Duration(5);
@@ -169,7 +169,7 @@ TEST_F(ExtendedSimulationTest, SkipAndSnoozePatterns)
 // Test: Mixed idle and DND scenarios
 TEST_F(ExtendedSimulationTest, MixedIdleAndDnd)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(30);
   config.short_break.duration = Duration(5);
@@ -209,7 +209,7 @@ TEST_F(ExtendedSimulationTest, MixedIdleAndDnd)
 // Test: Rapid config changes during operation
 TEST_F(ExtendedSimulationTest, RapidConfigChanges)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(20);
   config.short_break.duration = Duration(5);
@@ -237,7 +237,7 @@ TEST_F(ExtendedSimulationTest, RapidConfigChanges)
 // Test: Recovery from edge cases
 TEST_F(ExtendedSimulationTest, RecoveryFromEdgeCases)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(10);
   config.short_break.duration = Duration(5);
@@ -274,7 +274,7 @@ TEST_F(ExtendedSimulationTest, RecoveryFromEdgeCases)
 // Test: Long break correctly interleaves with short breaks
 TEST_F(ExtendedSimulationTest, LongBreakInterleavesCorrectly)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(5);
   config.short_break.duration = Duration(1);
@@ -296,7 +296,7 @@ TEST_F(ExtendedSimulationTest, LongBreakInterleavesCorrectly)
 // Test: Statistics accuracy over extended period
 TEST_F(ExtendedSimulationTest, StatisticsAccuracyOverTime)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
   config.short_break.interval = Duration(10);
   config.short_break.duration = Duration(2);
@@ -324,9 +324,9 @@ TEST_F(ExtendedSimulationTest, StatisticsAccuracyOverTime)
 // Test: Memory stability hint (no actual memory check, just runs)
 TEST_F(ExtendedSimulationTest, MemoryStabilityHint)
 {
-  AppConfig config;
+  AppConfig config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = true;
-  config.short_break.interval = Duration(1);
+  config.short_break.interval = Duration(2);
   config.short_break.duration = Duration(1);
   config.long_break.enabled = false;
   config.notification.enabled = false;
@@ -341,7 +341,8 @@ TEST_F(ExtendedSimulationTest, MemoryStabilityHint)
   }
 
   // If we get here without crashing, basic stability is OK
-  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  const auto state = harness_.GetCurrentState();
+  EXPECT_TRUE(state == State::kRunning || state == State::kBreakActive);
 }
 
 }  // namespace blinkbreak::testing

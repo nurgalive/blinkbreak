@@ -87,6 +87,7 @@ TEST_F(ConfigChangeTest, DisablingBreaksStopsScheduler)
 {
   AppConfig config = harness_.GetConfig();
   config.short_break.interval = Duration(10);
+  config.short_break.duration = Duration(3);
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
@@ -108,6 +109,7 @@ TEST_F(ConfigChangeTest, ReenablingBreaksRestartsScheduler)
 {
   AppConfig config = harness_.GetConfig();
   config.short_break.interval = Duration(10);
+  config.short_break.duration = Duration(3);
   config.short_break.enabled = false;
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
@@ -128,7 +130,7 @@ TEST_F(ConfigChangeTest, ReenablingBreaksRestartsScheduler)
 TEST_F(ConfigChangeTest, DurationChangeTakesEffectOnNextBreak)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(3);
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
@@ -138,7 +140,7 @@ TEST_F(ConfigChangeTest, DurationChangeTakesEffectOnNextBreak)
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_TRUE(harness_.IsBreakActive());
 
   // Break should last 10 seconds now
@@ -153,12 +155,12 @@ TEST_F(ConfigChangeTest, DurationChangeTakesEffectOnNextBreak)
 TEST_F(ConfigChangeTest, IntervalChangeDuringBreakEndsBreakNormally)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 
   config.short_break.interval = Duration(30);
@@ -182,14 +184,14 @@ TEST_F(ConfigChangeTest, IntervalChangeDuringBreakEndsBreakNormally)
 TEST_F(ConfigChangeTest, SkipPermissionChangeTakesEffectImmediately)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   config.overlay.allow_skip = false;
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_TRUE(harness_.IsBreakActive());
 
   // Try to skip - should not work
@@ -200,15 +202,17 @@ TEST_F(ConfigChangeTest, SkipPermissionChangeTakesEffectImmediately)
   config.overlay.allow_skip = true;
   harness_.UpdateConfig(config);
 
-  // Now skip should work (but break info needs to be updated)
-  // This test validates the config change mechanism
+  // The overlay offers Skip at once, and it works.
+  harness_.SimulateSkip();
+  EXPECT_FALSE(harness_.IsBreakActive());
+  EXPECT_EQ(harness_.GetStats().breaks_skipped, 1);
 }
 
 // Test: Changing snooze duration takes effect
 TEST_F(ConfigChangeTest, SnoozeDurationChangeTakesEffect)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   config.overlay.allow_snooze = true;
   config.overlay.snooze_duration = Duration(3);
@@ -216,7 +220,7 @@ TEST_F(ConfigChangeTest, SnoozeDurationChangeTakesEffect)
   harness_.UpdateConfig(config);
 
   // Trigger and snooze
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   harness_.SimulateSnooze();
   EXPECT_EQ(harness_.GetCurrentState(), State::kSnoozed);
 
@@ -292,6 +296,7 @@ TEST_F(ConfigChangeTest, MultipleChangesPreserveStateConsistency)
 {
   AppConfig config = harness_.GetConfig();
   config.short_break.interval = Duration(20);
+  config.short_break.duration = Duration(5);
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
@@ -317,6 +322,7 @@ TEST_F(ConfigChangeTest, DndSettingsChangeTakesEffect)
 {
   AppConfig config = harness_.GetConfig();
   config.short_break.interval = Duration(10);
+  config.short_break.duration = Duration(3);
   config.notification.respect_dnd = true;
   config.notification.enabled = false;
   harness_.UpdateConfig(config);

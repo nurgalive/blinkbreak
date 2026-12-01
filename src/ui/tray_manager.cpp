@@ -26,18 +26,19 @@ bool TrayDisabledByEnvironment()
 
 }  // namespace
 
-TrayManager::TrayManager(Callbacks callbacks)
-    : callbacks_(std::move(callbacks)),
+TrayManager::TrayManager(Callbacks callbacks, std::unique_ptr<platform::ITrayIcon> tray_icon)
+    : tray_icon_(std::move(tray_icon)),
+      callbacks_(std::move(callbacks)),
       is_running_(false),
       owner_thread_(std::this_thread::get_id())
 {
-  if (TrayDisabledByEnvironment())
+  if (!tray_icon_ && TrayDisabledByEnvironment())
   {
     tray_icon_ = platform::CreateNullTrayIcon();
     enabled_ = false;
     spdlog::info("Tray icon disabled via BLINKBREAK_DISABLE_TRAY");
   }
-  else
+  else if (!tray_icon_)
   {
     tray_icon_ = platform::CreateTrayIcon();
   }

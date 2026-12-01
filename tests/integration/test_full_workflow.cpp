@@ -120,14 +120,14 @@ TEST_F(FullWorkflowTest, LongBreakTriggers)
 TEST_F(FullWorkflowTest, SkipBreakWorks)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   config.overlay.allow_skip = true;
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 
   // Skip break
@@ -143,7 +143,7 @@ TEST_F(FullWorkflowTest, SkipBreakWorks)
 TEST_F(FullWorkflowTest, SnoozeBreakWorks)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   config.overlay.allow_snooze = true;
   config.overlay.snooze_duration = Duration(3);  // 3 seconds
@@ -151,7 +151,7 @@ TEST_F(FullWorkflowTest, SnoozeBreakWorks)
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 
   // Snooze break
@@ -170,14 +170,14 @@ TEST_F(FullWorkflowTest, SnoozeBreakWorks)
 TEST_F(FullWorkflowTest, SkipDisabledWhenNotAllowed)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);
   config.overlay.allow_skip = false;
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 
   // Try to skip - should not work
@@ -248,38 +248,44 @@ TEST_F(FullWorkflowTest, NotificationSnoozeAction)
   harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetNotificationManager().GetShowCount(), 1);
 
-  // Click snooze action on notification
+  // Click snooze action on notification. The break is snoozed when it comes due.
   harness_.SimulateNotificationAction(platform::NotificationAction::SnoozeBreak);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+
+  harness_.AdvanceTime(5s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kSnoozed);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
 
   auto stats = harness_.GetStats();
   EXPECT_EQ(stats.breaks_snoozed, 1);
+  EXPECT_EQ(stats.short_breaks_triggered, 0);
 }
 
 // Test: State consistency through multiple operations
 TEST_F(FullWorkflowTest, StateConsistencyThroughOperations)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);  // Longer duration to test individual actions
   config.overlay.allow_skip = true;
   config.overlay.allow_snooze = true;
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
-  // First break - complete normally
-  harness_.AdvanceTime(6s);
+  // First break (15 s to 25 s) - complete normally
+  harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   harness_.AdvanceTime(12s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
 
-  // Second break - skip
-  harness_.AdvanceTime(6s);
+  // Second break (from 40 s) - skip
+  harness_.AdvanceTime(13s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   harness_.SimulateSkip();
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
 
-  // Third break - complete normally
-  harness_.AdvanceTime(6s);
+  // Third break (56 s to 66 s) - complete normally
+  harness_.AdvanceTime(16s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   harness_.AdvanceTime(12s);
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
@@ -336,13 +342,13 @@ TEST_F(FullWorkflowTest, TimeUntilBreakAccuracy)
 TEST_F(FullWorkflowTest, BreakDurationRespected)
 {
   AppConfig config = harness_.GetConfig();
-  config.short_break.interval = Duration(5);
+  config.short_break.interval = Duration(15);
   config.short_break.duration = Duration(10);  // 10 seconds - long enough to test in steps
   config.notification.enabled = false;
   harness_.UpdateConfig(config);
 
   // Trigger break
-  harness_.AdvanceTime(6s);
+  harness_.AdvanceTime(16s);
   EXPECT_TRUE(harness_.IsBreakActive());
 
   // Advance less than break duration (5s < 10s)

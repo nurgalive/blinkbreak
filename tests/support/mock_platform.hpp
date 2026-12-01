@@ -1,5 +1,5 @@
 /// @file mock_platform.hpp
-/// @brief Mock platform components for integration testing.
+/// @brief Mock platform components for the integration and app tests.
 
 #ifndef BLINKBREAK_TESTS_MOCK_PLATFORM_HPP
 #define BLINKBREAK_TESTS_MOCK_PLATFORM_HPP
@@ -90,7 +90,8 @@ public:
       bool was_idle = simulated_idle_time_ >= threshold_;
       simulated_idle_time_ = duration;
       bool is_now_idle = simulated_idle_time_ >= threshold_;
-      if (!was_idle && is_now_idle && on_idle_)
+      // Like IdleDetectorWin, a stopped detector reports nothing.
+      if (running_ && !was_idle && is_now_idle && on_idle_)
       {
         callback = on_idle_;
       }
@@ -109,7 +110,7 @@ public:
       std::lock_guard<std::mutex> lock(mutex_);
       bool was_idle = simulated_idle_time_ >= threshold_;
       simulated_idle_time_ = std::chrono::milliseconds(0);
-      if (was_idle && on_active_)
+      if (running_ && was_idle && on_active_)
       {
         callback = on_active_;
       }
@@ -203,7 +204,8 @@ public:
   [[nodiscard]] bool IsFullScreenDetected() const override
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    return fullscreen_;
+    return state_ == DndState::Busy || state_ == DndState::FullScreenD3D ||
+           state_ == DndState::WindowsStoreApp;
   }
 
   void SetOnDndChange(std::function<void(bool)> callback) override
@@ -247,11 +249,11 @@ public:
     }
   }
 
-  /// @brief Sets the fullscreen detection state.
+  /// @brief Reports a full-screen Direct3D app, or no restriction.
+  /// @details Like DndDetectorWin, the mock has one state: a full-screen app replaces DND.
   void SetFullScreen(bool fullscreen)
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    fullscreen_ = fullscreen;
+    SetState(fullscreen ? DndState::FullScreenD3D : DndState::AcceptsNotifications);
   }
 
   /// @brief Convenience method to enable DND.
@@ -264,7 +266,6 @@ private:
   mutable std::mutex mutex_;
   bool running_ = false;
   DndState state_ = DndState::AcceptsNotifications;
-  bool fullscreen_ = false;
   std::chrono::milliseconds interval_{std::chrono::seconds(1)};
   std::function<void(bool)> on_change_;
 };
@@ -543,8 +544,8 @@ class MockTrayIcon : public ITrayIcon
 public:
   bool Show() override
   {
-    visible_ = true;
-    return true;
+    visible_ = show_succeeds_;
+    return show_succeeds_;
   }
 
   void Hide() override { visible_ = false; }
@@ -593,7 +594,45 @@ public:
     }
   }
 
+  /// @brief Clicks the menu item with @p text.
+  /// @return False if the menu has no such item.
+  bool ClickMenuItem(const std::string& text)
+  {
+    for (const auto& item : menu_items_)
+    {
+      if (!item.is_separator && item.text == text)
+      {
+        // Copy first: the callback can rebuild the menu.
+        const auto callback = item.callback;
+        if (callback)
+        {
+          callback();
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// @brief Gets the texts of the menu items, without separators.
+  [[nodiscard]] std::vector<std::string> GetMenuTexts() const
+  {
+    std::vector<std::string> texts;
+    for (const auto& item : menu_items_)
+    {
+      if (!item.is_separator)
+      {
+        texts.push_back(item.text);
+      }
+    }
+    return texts;
+  }
+
+  /// @brief Makes Show() fail, like a shell that refuses the icon.
+  void SetShowSucceeds(bool succeeds) { show_succeeds_ = succeeds; }
+
 private:
+  bool show_succeeds_ = true;
   bool visible_ = false;
   std::string tooltip_;
   std::vector<MenuItem> menu_items_;

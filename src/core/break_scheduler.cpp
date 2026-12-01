@@ -488,21 +488,27 @@ void BreakScheduler::UpdateConfig(const BreakConfig& short_break, const BreakCon
 
   if (timers_need_reset)
   {
-    // Interval durations changed: recreate timers from scratch.
+    // Interval durations changed: recreate the interval timers from scratch.
+    // An active break keeps running. The state machine and the overlays leave
+    // it only through OnBreakEnd, so clearing break_active_ here would leave
+    // the app in BreakActive. The break's end starts the new interval timers.
     const bool was_running = is_running_;
 
     is_running_ = false;
-    break_active_ = false;
     warning_sent_ = false;
-    active_break_type_ = BreakType::kShort;
 
     short_interval_total_ = short_break.interval;
     long_interval_total_ = long_break.interval;
 
     short_timer_ = std::make_unique<Timer>(short_break.interval);
     long_timer_ = std::make_unique<Timer>(long_break.interval);
-    break_timer_ = std::make_unique<Timer>(Duration::zero());
     snooze_timer_ = std::make_unique<Timer>(overlay.snooze_duration);
+    if (!break_active_)
+    {
+      active_break_type_ = BreakType::kShort;
+      break_timer_ = std::make_unique<Timer>(Duration::zero());
+      break_timer_->SetOnExpired([this]() { CompleteBreak(); });
+    }
 
     short_timer_->SetOnExpired(
         [this]()
@@ -522,12 +528,11 @@ void BreakScheduler::UpdateConfig(const BreakConfig& short_break, const BreakCon
           }
         });
 
-    break_timer_->SetOnExpired([this]() { CompleteBreak(); });
     snooze_timer_->SetOnExpired([this]() { TriggerBreak(active_break_type_); });
 
-    if (was_running)
+    is_running_ = was_running;
+    if (was_running && !break_active_)
     {
-      is_running_ = true;
       if (short_config_.enabled)
       {
         short_timer_->Start();
@@ -540,8 +545,9 @@ void BreakScheduler::UpdateConfig(const BreakConfig& short_break, const BreakCon
 
     spdlog::info(
         "BreakScheduler timers reset due to interval change: "
-        "short[interval={}s] long[interval={}s]",
-        short_break.interval.count(), long_break.interval.count());
+        "short[interval={}s] long[interval={}s]{}",
+        short_break.interval.count(), long_break.interval.count(),
+        break_active_ ? "; the active break continues" : "");
   }
   else if (snooze_duration_changed)
   {

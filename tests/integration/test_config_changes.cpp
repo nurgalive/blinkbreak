@@ -149,6 +149,35 @@ TEST_F(ConfigChangeTest, DurationChangeTakesEffectOnNextBreak)
   EXPECT_FALSE(harness_.IsBreakActive());
 }
 
+// Test: Changing an interval during a break does not leave the app in BreakActive
+TEST_F(ConfigChangeTest, IntervalChangeDuringBreakEndsBreakNormally)
+{
+  AppConfig config = harness_.GetConfig();
+  config.short_break.interval = Duration(5);
+  config.short_break.duration = Duration(10);
+  config.notification.enabled = false;
+  harness_.UpdateConfig(config);
+
+  harness_.AdvanceTime(6s);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+
+  config.short_break.interval = Duration(30);
+  harness_.UpdateConfig(config);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsBreakActive());
+
+  // The break runs to its end, and the state machine leaves BreakActive with it.
+  harness_.AdvanceTime(10s);
+  EXPECT_FALSE(harness_.IsBreakActive());
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+
+  // The next break comes after the new interval.
+  harness_.AdvanceTime(25s);
+  EXPECT_FALSE(harness_.IsBreakActive());
+  harness_.AdvanceTime(6s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+}
+
 // Test: Changing skip permission takes effect immediately
 TEST_F(ConfigChangeTest, SkipPermissionChangeTakesEffectImmediately)
 {

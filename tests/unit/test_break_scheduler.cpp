@@ -473,7 +473,7 @@ TEST_F(BreakSchedulerTest, UpdateConfigResetsTimersWhenShortIntervalChanges)
 TEST_F(BreakSchedulerTest, UpdateConfigResetsTimersWhenLongIntervalChanges)
 {
   scheduler_->Start();
-  scheduler_->Update(10s);  // 50s would remain on old 60s long timer
+  scheduler_->Update(5s);  // 55s would remain on old 60s long timer
 
   // Change long interval to 30s.
   long_config_.interval = 30s;
@@ -630,6 +630,38 @@ TEST_F(BreakSchedulerTest, LongBreakTriggersWhenShortBreaksAreSuppressed)
   EXPECT_EQ(short_breaks, 5);  // At 10, 20, 30, 40 and 50 s
   EXPECT_EQ(long_breaks, 1);   // At 60 s
   EXPECT_TRUE(scheduler_->IsBreakActive());
+}
+
+/// @test Changing an interval during a break keeps the break running until it ends.
+TEST_F(BreakSchedulerTest, IntervalChangeDuringBreakKeepsBreakActive)
+{
+  int break_ends = 0;
+  scheduler_->SetOnBreakEnd([&break_ends](const BreakInfo&) { ++break_ends; });
+
+  scheduler_->Start();
+  scheduler_->Update(10s);  // Trigger short break (2 s)
+  ASSERT_TRUE(scheduler_->IsBreakActive());
+
+  short_config_.interval = 20s;
+  long_config_.interval = 90s;
+  scheduler_->UpdateConfig(short_config_, long_config_, overlay_config_);
+
+  EXPECT_TRUE(scheduler_->IsBreakActive());
+  EXPECT_TRUE(scheduler_->IsRunning());
+  auto break_remaining = scheduler_->GetTimeUntilBreakEnds();
+  ASSERT_TRUE(break_remaining.has_value());
+  EXPECT_EQ(*break_remaining, 2s);
+
+  scheduler_->Update(2s);  // The break ends and starts the new interval timers
+
+  EXPECT_EQ(break_ends, 1);
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+  auto short_remaining = scheduler_->GetTimeUntilShortBreak();
+  ASSERT_TRUE(short_remaining.has_value());
+  EXPECT_EQ(*short_remaining, 20s);
+  auto long_remaining = scheduler_->GetTimeUntilLongBreak();
+  ASSERT_TRUE(long_remaining.has_value());
+  EXPECT_EQ(*long_remaining, 90s);
 }
 
 }  // namespace

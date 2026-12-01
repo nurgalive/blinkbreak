@@ -34,6 +34,7 @@ TrayManager::TrayManager(Callbacks callbacks)
   if (TrayDisabledByEnvironment())
   {
     tray_icon_ = platform::CreateNullTrayIcon();
+    enabled_ = false;
     spdlog::info("Tray icon disabled via BLINKBREAK_DISABLE_TRAY");
   }
   else

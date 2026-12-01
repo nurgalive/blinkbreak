@@ -46,6 +46,10 @@ public:
   /// @brief Hides the tray icon.
   void Hide();
 
+  /// @brief Whether a real tray icon is used.
+  /// @return False when BLINKBREAK_DISABLE_TRAY replaced it with the no-op icon.
+  [[nodiscard]] bool IsEnabled() const { return enabled_; }
+
   /// @brief Updates the tooltip with current status.
   /// @param is_running Whether the timer is running.
   /// @param time_until_break Time until next break.
@@ -64,6 +68,7 @@ private:
   std::unique_ptr<platform::ITrayIcon> tray_icon_;
   Callbacks callbacks_;
   bool is_running_;
+  bool enabled_ = true;           ///< False when the no-op tray icon is used.
   std::thread::id owner_thread_;  ///< The UI thread, which constructed this object.
 };
 

@@ -193,7 +193,7 @@ Config location:
 On Windows: `%APPDATA%\BlinkBreak\config.json`
 Example: `C:\Users\<your-username>\AppData\Roaming\BlinkBreak\config.json`
 
-BlinkBreak is a GUI app without a console window. It logs to `%APPDATA%\BlinkBreak\logs\blinkbreak.log` (rotated at 1 MB, three old files kept); follow it with `Get-Content -Wait`. The level is `info` in Release and `debug` in Debug builds; `--log-level <level>` or the `BLINKBREAK_LOG_LEVEL` environment variable change it (`trace`, `debug`, `info`, `warn`, `error`, `critical`, `off`).
+BlinkBreak is a GUI app without a console window. It logs to `%APPDATA%\BlinkBreak\logs\blinkbreak.log` (rotated at 1 MB, three old files kept); follow it with `Get-Content -Wait`. The level is `info` in Release and `debug` in Debug builds; `--log-level <level>` or the `BLINKBREAK_LOG_LEVEL` environment variable change it (`trace`, `debug`, `info`, `warn`, `error`, `critical`, `off`). Set `"start_minimized": true` in `config.json` to start with only the tray icon.
 
 ```bash
 # Debug build (Visual Studio generator)

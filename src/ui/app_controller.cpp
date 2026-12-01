@@ -473,16 +473,29 @@ int AppController::Run()
 
   spdlog::info("Application running...");
 
-  // Show the main window
-  if (main_window_)
+  // The tray owns its own window, so it does not wait for the main window's HWND.
+  bool tray_visible = false;
+  if (tray_manager_)
   {
-    (*main_window_)->show();
+    tray_visible = tray_manager_->Show() && tray_manager_->IsEnabled();
+    if (!tray_visible && tray_manager_->IsEnabled())
+    {
+      spdlog::warn("Tray icon could not be shown");
+    }
   }
 
-  // The tray owns its own window, so it does not wait for the main window's HWND.
-  if (tray_manager_ && !tray_manager_->Show())
+  // start_minimized leaves only the tray icon. Without one, the window is the only way in.
+  if (config_.start_minimized && tray_visible)
   {
-    spdlog::warn("Tray icon could not be shown");
+    spdlog::info("Starting minimized to the tray");
+  }
+  else if (main_window_)
+  {
+    if (config_.start_minimized)
+    {
+      spdlog::info("Ignoring start_minimized: no tray icon to restore the window from");
+    }
+    (*main_window_)->show();
   }
 
   // Run the event loop (keep running even if no windows are visible)

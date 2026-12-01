@@ -1,6 +1,6 @@
 # blinkbreak_copy_runtime_dlls(<target>)
 #
-# Copies the DLLs an executable loads at startup (spdlog, Slint, ...) next to
+# Copies the DLLs an executable loads at startup (slint_cpp.dll) next to
 # it after every build. Windows looks for them in the executable's directory,
 # so without the copy the executable exits with 0xC0000135 (DLL not found),
 # and gtest_discover_tests() fails because it runs the test executable.

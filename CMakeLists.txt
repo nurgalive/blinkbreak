@@ -23,6 +23,15 @@ option(BLINKBREAK_BUILD_DOCS "Build documentation" OFF)
 # Include FetchContent for dependencies
 include(FetchContent)
 
+# GoogleTest, glaze, spdlog and WinToast are built as static libraries, so the
+# app ships no DLL for them. A normal (non-cache) variable does this: it
+# shadows a BUILD_SHARED_LIBS cache entry, such as the ON that Slint's
+# option(BUILD_SHARED_LIBS) writes, and it is unset again before Slint.
+# Test targets must not define GTEST_LINKED_AS_SHARED_LIBRARY: it declares the
+# gtest API dllimport, and the linker then reports LNK4217/LNK4286 for every
+# gtest symbol.
+set(BUILD_SHARED_LIBS OFF)
+
 # Fetch Google Test
 if(BLINKBREAK_BUILD_TESTS)
     FetchContent_Declare(
@@ -31,18 +40,7 @@ if(BLINKBREAK_BUILD_TESTS)
         GIT_TAG v1.18.0
     )
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    # GoogleTest is always a static library. Test targets must not define
-    # GTEST_LINKED_AS_SHARED_LIBRARY: it declares the gtest API dllimport, and
-    # the linker then reports LNK4217/LNK4286 for every gtest symbol.
-    set(BUILD_SHARED_LIBS_SAVED ${BUILD_SHARED_LIBS})
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)
-    if(BUILD_SHARED_LIBS_SAVED)
-        set(BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS_SAVED} CACHE BOOL "" FORCE)
-    else()
-        set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
-    endif()
-    unset(BUILD_SHARED_LIBS_SAVED)
     enable_testing()
     include(GoogleTest)
 endif()
@@ -86,6 +84,9 @@ if(NOT TARGET WinToast::WinToast)
         )
     endif()
 endif()
+
+# Slint stays a shared library (slint_cpp.dll), its default.
+unset(BUILD_SHARED_LIBS)
 
 # Fetch Slint
 FetchContent_Declare(

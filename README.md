@@ -68,7 +68,7 @@ Run the tests from the Ninja build (there is no `ninja-debug` test preset):
 ctest --test-dir build/ninja-debug --output-on-failure
 ```
 
-Every executable gets the DLLs it needs (spdlog, Slint) copied next to it after each build, by `blinkbreak_copy_runtime_dlls()` in `cmake/BlinkBreakRuntimeDlls.cmake`.
+Every executable gets the DLLs it needs (Slint) copied next to it after each build, by `blinkbreak_copy_runtime_dlls()` in `cmake/BlinkBreakRuntimeDlls.cmake`.
 Add that call for any new executable target, or it fails to start with `0xC0000135` (DLL not found).
 
 Generate and patch compile commands:

@@ -23,10 +23,14 @@
 
 #include "core/command_line.hpp"
 #include "core/logging.hpp"
+#include "platform/platform_interface.hpp"
 #include "ui/app_controller.hpp"
 
 namespace
 {
+
+/// Name of the single-instance lock. A second copy asks the running one to show its window.
+constexpr const char* kSingleInstanceName = "BlinkBreak.SingleInstance";
 
 #ifdef _WIN32
 /// @brief Whether stdout goes somewhere: a file, a pipe or an attached console.
@@ -115,6 +119,14 @@ void ConfigureLogging(const blinkbreak::CommandLineOptions& options)
 
 int RunApp(const blinkbreak::CommandLineOptions& options)
 {
+  // Checked before logging starts, so a second copy never writes to the running one's log file.
+  auto single_instance = blinkbreak::platform::CreateSingleInstance(kSingleInstanceName);
+  if (!single_instance->IsPrimary())
+  {
+    single_instance->ActivatePrimary();
+    return 0;
+  }
+
   ConfigureLogging(options);
 
   // Create and run application
@@ -126,7 +138,10 @@ int RunApp(const blinkbreak::CommandLineOptions& options)
     return 1;
   }
 
-  return app.Run();
+  single_instance->SetOnActivate([&app] { app.ShowMainWindow(); });
+  const int exit_code = app.Run();
+  single_instance->SetOnActivate(nullptr);
+  return exit_code;
 }
 
 }  // namespace

@@ -43,12 +43,12 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 
 ## Architecture
 
-| Target                | Directory       | Contents                                                                                                                                                                                                 |
-| --------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`. No UI or Win32 code.                                                                 |
-| `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
-| `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                      |
-| `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, handles `--version`, runs `AppController`.                                                                                                                         |
+| Target                | Directory       | Contents                                                                                                                                                                                                                    |
+| --------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, command line, logger setup. No UI or Win32 code.                                                        |
+| `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`, `ISingleInstance`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
+| `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                                         |
+| `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, parses arguments, takes the single-instance lock, sets up logging, runs `AppController`.                                                                                              |
 
 Threads: the UI thread runs the Slint event loop. `AppController`'s timer thread advances the scheduler. The idle and DND detectors each poll on their own thread. Anything that touches Slint goes back to the UI thread through `slint::invoke_from_event_loop` (see [Slint](#slint)). So does anything that touches the tray: `TrayManager` and `ITrayIcon` are not thread-safe, and `TrayManager` logs an error (and asserts in debug builds) when called from another thread. The idle detector's callbacks are relayed to the UI thread for this reason.
 
@@ -95,12 +95,13 @@ python scripts/update_compile_commands.py                            # refresh c
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run passed 347 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run passed 377 tests. Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
 - Binaries: `build/debug/src/Debug/blinkbreak.exe`, `build/release/src/Release/blinkbreak.exe`. They are GUI-subsystem apps with no console. `--version` prints the version to the parent console and exits.
 - The log is `%APPDATA%\BlinkBreak\logs\blinkbreak.log`, next to the config, so a test `APPDATA` folder gets its own log. The level defaults to `debug` in Debug builds and `info` in Release; `--log-level <level>` or `BLINKBREAK_LOG_LEVEL` override it. stdout gets the log too when it is redirected.
+- Only one instance runs per logon session (mutex `Local\BlinkBreak.SingleInstance`). A second start asks the first to show its main window and exits with code 0 without logging, so quit a running copy (including your own everyday one) before a manual test.
 - The app reads and writes `%APPDATA%\BlinkBreak\config.json`. For manual tests, point `APPDATA` at a folder under `tmp/` with a short-interval config (for example `short_break.interval` 8 s, `duration` 4 s, `auto_start` true), so the user's real config is not touched. For toasts, also create `Microsoft\Windows\Start Menu\Programs` in that folder: WinToast saves its shortcut there and does not create the folder, so without it `WinToast: initialize failed` is logged and no toast is shown.
 - Exit through the tray menu's **Quit**. Closing the main window only hides it, and a `WM_QUIT` posted to the UI thread does not end the app.
 - Environment switches for diagnosis: `BLINKBREAK_LOG_LEVEL`, `BLINKBREAK_DISABLE_TRAY` and `BLINKBREAK_DISABLE_DND` (any non-empty value except `0`), and `SLINT_BACKEND` to override the default `winit-software` renderer.

@@ -22,6 +22,8 @@ if(WIN32)
             windows/notification_win.cpp
             windows/dnd_detector_win.hpp
             windows/dnd_detector_win.cpp
+            windows/single_instance_win.hpp
+            windows/single_instance_win.cpp
     )
 endif()
 

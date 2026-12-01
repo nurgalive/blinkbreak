@@ -78,6 +78,9 @@ public:
   /// @return Exit code.
   int Run();
 
+  /// @brief Shows the main window from the Slint event loop. Safe to call from any thread.
+  void ShowMainWindow();
+
   /// @brief Handles the start/resume action.
   void OnStart();
 
@@ -167,9 +170,6 @@ private:
 
   /// @brief Updates UI bindings (called from timer thread).
   void UpdateUI();
-
-  /// @brief Shows the main window from the Slint event loop.
-  void ShowMainWindow();
 
   /// @brief Handles the idle detector's idle event, relayed to the UI thread.
   void OnUserIdle();

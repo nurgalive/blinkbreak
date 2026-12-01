@@ -356,6 +356,39 @@ public:
 /// @return Unique pointer to the DND detector implementation.
 std::unique_ptr<IDndDetector> CreateDndDetector();
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Single Instance
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// @brief Keeps a second copy of the app from running in the same user session.
+///
+/// The first instance (the primary) holds a named lock until it is destroyed. A later instance
+/// sees the lock, asks the primary to show its window with ActivatePrimary(), and exits.
+/// Create and use it on the UI thread: the primary's activation callback runs there, from the
+/// thread's message loop.
+class ISingleInstance
+{
+public:
+  virtual ~ISingleInstance() = default;
+
+  /// @brief Whether this process holds the lock.
+  /// @return True for the first instance.
+  [[nodiscard]] virtual bool IsPrimary() const = 0;
+
+  /// @brief Asks the primary instance to run its activation callback.
+  /// @return True if the request was sent. Always false in the primary.
+  virtual bool ActivatePrimary() = 0;
+
+  /// @brief Sets what the primary does when another instance starts.
+  /// @param callback Called on the thread that created this object.
+  virtual void SetOnActivate(std::function<void()> callback) = 0;
+};
+
+/// @brief Takes the single-instance lock for `name`, or finds that another process holds it.
+/// @param name Lock name, unique to the app. Tests pass their own name.
+/// @return Unique pointer to the single-instance guard.
+std::unique_ptr<ISingleInstance> CreateSingleInstance(const std::string& name);
+
 }  // namespace platform
 }  // namespace blinkbreak
 

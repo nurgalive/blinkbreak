@@ -29,6 +29,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 12D: Glaze 9.1.0](#stage-12d-glaze-910)
   - [Stage 12E: CMake 3.31 Minimum](#stage-12e-cmake-331-minimum)
   - [Stage 12F: Settings Tab Saves Only User Input](#stage-12f-settings-tab-saves-only-user-input)
+  - [Stage 13: Packaging Basics](#stage-13-packaging-basics)
 
 ## How to Add an Entry
 
@@ -210,3 +211,10 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - The config structs have defaulted `operator==`.
 - **Validation:** the new UI tests failed before the fix (21 `settings-changed` calls from property writes alone, 2 while typing "25"). They drive the settings tab with key events headlessly, because Slint's `ElementHandle` testing API needs `SLINT_FEATURE_EXPERIMENTAL`. In debug runs with a 90 s / 0.85 config and an 8 s auto-start config, `config.json` kept its hash and timestamp, and the 8 s break started on time. 315/315 tests pass.
 - Follow-up (2026-11-27): minute fields no longer round. A value that is not a whole number of minutes shows as minutes:seconds, so 8 s reads "0:08" instead of "0" and 90 s reads "1:30", and the fields accept that format. A plain number still means minutes. Switching the unit label to "seconds" was rejected: typing "10" to get back to 10 minutes would then give a 10 s interval, which validation allows. Validation: 320/320 tests; the debug app showed "0:08", "1:30" and "0:45" for an 8 s / 90 s / 45 s config and did not rewrite `config.json`.
+
+## Stage 13: Packaging Basics
+
+- **Goal:** make the app behave like an installed tray app: no console window, a log file to diagnose from, `start_minimized` honoured, and one running copy.
+- **Changes:**
+  - `blinkbreak` is a `WIN32_EXECUTABLE` linked with `/ENTRY:mainCRTStartup`, so `main()` stays the entry point and no console opens. `--version` attaches to the parent console (or writes to redirected stdout).
+- **Validation:** debug and release build with no warnings. The PE subsystem is GUI, and `--version` prints through a pipe.

@@ -99,7 +99,7 @@ The last full run passed 347 tests. Check formatting with the clang-format comma
 
 ## Running the App
 
-- Binaries: `build/debug/src/Debug/blinkbreak.exe`, `build/release/src/Release/blinkbreak.exe`. `--version` prints the version and exits.
+- Binaries: `build/debug/src/Debug/blinkbreak.exe`, `build/release/src/Release/blinkbreak.exe`. They are GUI-subsystem apps with no console. `--version` prints the version to the parent console and exits.
 - The app reads and writes `%APPDATA%\BlinkBreak\config.json`. For manual tests, point `APPDATA` at a folder under `tmp/` with a short-interval config (for example `short_break.interval` 8 s, `duration` 4 s, `auto_start` true), so the user's real config is not touched. For toasts, also create `Microsoft\Windows\Start Menu\Programs` in that folder: WinToast saves its shortcut there and does not create the folder, so without it `WinToast: initialize failed` is logged and no toast is shown.
 - Exit through the tray menu's **Quit**. Closing the main window only hides it, and a `WM_QUIT` posted to the UI thread does not end the app.
 - Environment switches for diagnosis: `BLINKBREAK_DISABLE_TRAY` and `BLINKBREAK_DISABLE_DND` (any non-empty value except `0`), and `SLINT_BACKEND` to override the default `winit-software` renderer.

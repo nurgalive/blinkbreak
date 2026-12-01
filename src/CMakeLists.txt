@@ -143,5 +143,11 @@ if(NOT TARGET blinkbreak)
         PRIVATE
             _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
     )
+    # A GUI app: no console window. MSVC then expects WinMain, so keep main() as the entry point.
+    # --version attaches to the parent console in main.cpp.
+    set_target_properties(blinkbreak PROPERTIES WIN32_EXECUTABLE TRUE)
+    if(MSVC)
+        target_link_options(blinkbreak PRIVATE /ENTRY:mainCRTStartup)
+    endif()
     blinkbreak_copy_runtime_dlls(blinkbreak)
 endif()

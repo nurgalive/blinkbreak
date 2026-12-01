@@ -193,11 +193,13 @@ Config location:
 On Windows: `%APPDATA%\BlinkBreak\config.json`
 Example: `C:\Users\<your-username>\AppData\Roaming\BlinkBreak\config.json`
 
+BlinkBreak is a GUI app without a console window.
+
 ```bash
 # Debug build (Visual Studio generator)
 build/debug/src/Debug/blinkbreak.exe
 
-# With version flag
+# With version flag (prints to the console that started it)
 build/debug/src/Debug/blinkbreak.exe --version
 
 # Release version

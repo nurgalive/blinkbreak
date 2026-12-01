@@ -1,14 +1,57 @@
 /// @file main.cpp
 /// @brief Entry point for BlinkBreak application.
 
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
+
+#ifdef _WIN32
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <Windows.h>
+#endif
 
 #include <blinkbreak/version.hpp>
 #include <spdlog/spdlog.h>
 
 #include "ui/app_controller.hpp"
+
+namespace
+{
+
+#ifdef _WIN32
+/// @brief Whether stdout goes somewhere: a file, a pipe or an attached console.
+///
+/// BlinkBreak is a GUI-subsystem app, so it has no console of its own. Its stdout is only
+/// usable when the parent redirected it.
+bool HasUsableStdout()
+{
+  HANDLE handle = GetStdHandle(STD_OUTPUT_HANDLE);
+  return handle != nullptr && handle != INVALID_HANDLE_VALUE &&
+         GetFileType(handle) != FILE_TYPE_UNKNOWN;
+}
+
+/// @brief Connects stdout to the console of the shell that started the app, if there is one.
+void AttachToParentConsole()
+{
+  if (HasUsableStdout() || !AttachConsole(ATTACH_PARENT_PROCESS))
+  {
+    return;
+  }
+  FILE* stream = nullptr;
+  static_cast<void>(freopen_s(&stream, "CONOUT$", "w", stdout));
+  static_cast<void>(freopen_s(&stream, "CONOUT$", "w", stderr));
+  std::cout.clear();
+  std::cerr.clear();
+}
+#endif
+
+}  // namespace
 
 /// @brief Main entry point for the application.
 /// @param argc Argument count.
@@ -50,6 +93,9 @@ int main(int argc, char* argv[])
     std::string arg(argv[i]);
     if (arg == "--version" || arg == "-v")
     {
+#ifdef _WIN32
+      AttachToParentConsole();
+#endif
       std::cout << blinkbreak::kAppName << " version " << blinkbreak::kVersionString << std::endl;
       return 0;
     }

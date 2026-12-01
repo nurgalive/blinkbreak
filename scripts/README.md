@@ -4,50 +4,37 @@ This directory contains utility scripts that support the development and build p
 
 ## Icon Conversion
 
-The `convert_icons.py` script is used to convert vector SVG graphics into multi-resolution `.ico` files containing crisp rasterized bitmaps for use by Windows and the Slint UI framework.
+`convert_icons.py` converts the SVG logos in `resources/` into the multi-resolution `.ico` files that `resources/blinkbreak.rc` embeds in the executable.
+
+It is a manual step, not part of the build. The `.ico` files are tracked in git, and the build only reads them, so it writes nothing into the source tree and needs neither Node.js nor Python. After changing an SVG, run the script and commit the regenerated `.ico` files with it.
 
 ### Why not just use Pillow?
 
-Python's `Pillow` library has limitations when attempting to save multi-resolution ICO files, particularly issues relating to blurry downscaling or upscaling if not passed perfect frame inputs.
+Pillow's ICO writer downscales a single image to every frame size, which blurs the small tray icons. The script instead rasterizes the SVG with the Node.js **sharp** library at each target size and packs those PNG frames into the `.ico` by hand.
 
-To guarantee that the high-resolution taskbar and system tray icons remain completely crisp across all monitor DPI settings, the conversion script adopts a hybrid approach:
+### Prerequisites
 
-1. It automatically delegates the core SVG rasterization to a locally injected **Node.js** instance running the highly-optimized **sharp** library. `sharp` effectively calculates and renders exact pixel-perfect `icon_{size}.png` frames at the required target dimensions without applying destructive interpolations.
-2. The script then manually packages those individual high-resolution PNG chunks directly into a raw byte-compliant `.ico` structure.
+- Python 3.10+
+- Node.js 16+
+- sharp, installed once into `scripts/node_modules` (ignored by git) from `package-lock.json`:
+
+```powershell
+npm ci --prefix scripts
+```
+
+The script does not install anything itself; it stops with this command when sharp is missing.
 
 ### Usage
 
 ```powershell
-# Convert SVG resources into ICOs
-python convert_icons.py <input.svg> <output.ico>
+# Regenerate resources/bb_logo_blue.ico and resources/bb_logo_yellow.ico
+python scripts/convert_icons.py
 
-Example:
-
-```powershell
-python convert_icons.py ../resources/bb_logo_notext_blue.svg ../resources/bb_logo_blue.ico
+# Convert other files
+python scripts/convert_icons.py <input.svg> <output.ico> [<input2.svg> <output2.ico> ...]
 ```
 
-The script specifically packages the icons at standard geometric sizes `[256, 64, 48, 32, 24, 16]` for optimal Windows integration.
-
-### Prerequisites
-
-- **Python 3.10+**
-- **Node.js (>= 16)**
-- **Pillow** (`pip install Pillow`)
-
-### Manual Node Module Installation
-
-While the `convert_icons.py` script is designed to automatically bootstrap its own Node dependencies into an isolated `node_modules` folder, you can also install them manually if preferred:
-
-```powershell
-# Navigate to the scripts directory
-cd scripts
-
-# Install dependencies defined in package.json
-npm install
-```
-
-This will install the `sharp` library required for SVG rasterization.
+Each `.ico` holds the sizes `[256, 64, 48, 32, 24, 16]`. The output is deterministic: running it on unchanged SVGs leaves the tracked files byte-identical.
 
 ## Utilities
 

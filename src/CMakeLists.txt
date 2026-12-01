@@ -99,33 +99,19 @@ if(NOT TARGET blinkbreak_ui)
 endif()
 
 # ---------------------------------------------------------------------------
-# Icon conversion: SVG -> ICO (multi-resolution)
-# ---------------------------------------------------------------------------
-set(ICON_SCRIPT "${PROJECT_SOURCE_DIR}/scripts/convert_icons.py")
-set(ICON_SVG_BLUE   "${PROJECT_SOURCE_DIR}/resources/bb_logo_notext.svg")
-set(ICON_SVG_YELLOW "${PROJECT_SOURCE_DIR}/resources/bb_logo_notext_yellow.svg")
-set(ICON_ICO_BLUE   "${PROJECT_SOURCE_DIR}/resources/bb_logo_blue.ico")
-set(ICON_ICO_YELLOW "${PROJECT_SOURCE_DIR}/resources/bb_logo_yellow.ico")
-
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-
-add_custom_command(
-    OUTPUT  ${ICON_ICO_BLUE} ${ICON_ICO_YELLOW}
-    COMMAND ${Python3_EXECUTABLE} ${ICON_SCRIPT}
-            ${ICON_SVG_BLUE}   ${ICON_ICO_BLUE}
-            ${ICON_SVG_YELLOW} ${ICON_ICO_YELLOW}
-    DEPENDS ${ICON_SVG_BLUE} ${ICON_SVG_YELLOW} ${ICON_SCRIPT}
-    COMMENT "Converting SVG icons to ICO (16/32/48/256)"
-    VERBATIM
-)
-
-add_custom_target(blinkbreak_icons DEPENDS ${ICON_ICO_BLUE} ${ICON_ICO_YELLOW})
-
-# ---------------------------------------------------------------------------
 # Windows resource file (.rc) — embeds the ICO files into the executable
 # ---------------------------------------------------------------------------
+# The ICO files are tracked in resources/. The build only reads them; it never
+# regenerates them, so it writes nothing into the source tree and needs no
+# Node.js or Python. Regenerate them from the SVGs by hand with
+# scripts/convert_icons.py (see scripts/README.md) and commit the result.
 if(WIN32)
     set(BLINKBREAK_RC "${PROJECT_SOURCE_DIR}/resources/blinkbreak.rc")
+    # rc.exe dependency scanning does not follow ICON statements, so recompile
+    # the resources when an icon changes.
+    set_source_files_properties(${BLINKBREAK_RC} PROPERTIES
+        OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/resources/bb_logo_blue.ico;${PROJECT_SOURCE_DIR}/resources/bb_logo_yellow.ico"
+    )
 endif()
 
 # Main executable
@@ -134,7 +120,6 @@ if(NOT TARGET blinkbreak)
         main.cpp
         $<$<BOOL:${WIN32}>:${BLINKBREAK_RC}>
     )
-    add_dependencies(blinkbreak blinkbreak_icons)
     target_include_directories(blinkbreak
         PRIVATE
             ${PROJECT_SOURCE_DIR}/resources

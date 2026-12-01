@@ -3,15 +3,19 @@
 
 Strategy:
   1. Use Node.js + sharp to rasterize SVGs to PNG at multiple sizes
-  2. Use Pillow to pack the PNGs into a single ICO
+  2. Pack the PNGs into a single ICO by hand
 
-If sharp is not installed globally, the script installs it into a
-temporary node_modules directory under scripts/.
+This is a manual step, not part of the build: the ICO files in resources/
+are tracked, and the build only reads them. Run it after changing an SVG and
+commit the regenerated ICO files.
 
 Usage:
-    python convert_icons.py <in1.svg> <out1.ico> [<in2.svg> <out2.ico> ...]
+    python scripts/convert_icons.py
+        Regenerate resources/bb_logo_blue.ico and resources/bb_logo_yellow.ico.
+    python scripts/convert_icons.py <in1.svg> <out1.ico> [<in2.svg> <out2.ico> ...]
 
-Required: Node.js (>= 16), Python 3.10+, Pillow
+Required: Python 3.10+, Node.js (>= 16), and sharp installed once with
+    npm ci --prefix scripts
 """
 
 from __future__ import annotations
@@ -30,32 +34,16 @@ from pathlib import Path
 ICON_SIZES = [256, 64, 48, 32, 24, 16]
 
 
-def _ensure_pillow() -> None:
-    """Install Pillow if not already available."""
-    try:
-        from PIL import Image  # noqa: F401
-    except ImportError:
-        print("Installing Pillow...")
-        subprocess.check_call(
-            [sys.executable, "-m", "pip", "install", "--quiet", "Pillow"]
-        )
+# The tracked icons and their sources, relative to the repository root.
+DEFAULT_PAIRS = [
+    ("resources/bb_logo_notext.svg", "resources/bb_logo_blue.ico"),
+    ("resources/bb_logo_notext_yellow.svg", "resources/bb_logo_yellow.ico"),
+]
 
 
-def _ensure_sharp(scripts_dir: Path) -> Path:
-    """Ensure sharp is available and return the node_modules path."""
-    import shutil
-
-    node_modules = scripts_dir / "node_modules"
-    sharp_dir = node_modules / "sharp"
-    if not sharp_dir.exists():
-        print("Installing sharp (one-time)...")
-        npm_cmd = shutil.which("npm") or "npm"
-        subprocess.check_call(
-            [npm_cmd, "install", "--prefix", str(scripts_dir), "sharp"],
-            cwd=str(scripts_dir),
-            shell=(sys.platform == "win32"),
-        )
-    return node_modules
+def _has_sharp(scripts_dir: Path) -> bool:
+    """Return whether sharp is installed in scripts/node_modules."""
+    return (scripts_dir / "node_modules" / "sharp").is_dir()
 
 
 def rasterize_svg(svg_path: Path, sizes: list[int], scripts_dir: Path) -> list[bytes]:
@@ -63,8 +51,6 @@ def rasterize_svg(svg_path: Path, sizes: list[int], scripts_dir: Path) -> list[b
 
     Returns a list of PNG byte strings, one per requested size.
     """
-    _ensure_sharp(scripts_dir)
-
     # Build a small inline Node.js script
     js_code = """
 const sharp = require('sharp');
@@ -79,7 +65,7 @@ const path = require('path');
     const svgBuffer = fs.readFileSync(svgPath);
 
     for (const size of sizes) {
-        // The SVG is naturally 400+ points wide, so standard density (72) is more 
+        // The SVG is naturally 400+ points wide, so standard density (72) is more
         // than sufficient to yield a crisp 256x256 image after resizing down.
         const pngBuf = await sharp(svgBuffer)
             .resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
@@ -122,36 +108,36 @@ def pack_ico(png_buffers: list[bytes], ico_path: Path) -> None:
     # Build ICO header
     num_images = len(png_buffers)
     header = struct.pack("<hhh", 0, 1, num_images)
-    
+
     # Directory entries and data
     directory_entries = bytearray()
     image_data = bytearray()
-    
+
     # Offset starts after header (6 bytes) + directory entries (16 bytes each)
     current_offset = 6 + (16 * num_images)
-    
+
     for buf in png_buffers:
         # Read PNG dimensions
         if not buf.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError("Not a valid PNG buffer")
-        
+
         # Parse IHDR chunk
         width, height = struct.unpack(">II", buf[16:24])
-        
+
         # ICO restricts width/height to 0-255 with 0 meaning 256
         w = 0 if width >= 256 else width
         h = 0 if height >= 256 else height
-        
+
         size = len(buf)
-        
+
         # entry length: 16 bytes
         # width, height, colors (0=256+), reserved, planes (1), bpp (32), size, offset
         entry = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, size, current_offset)
         directory_entries.extend(entry)
-        
+
         image_data.extend(buf)
         current_offset += size
-        
+
     ico_path.parent.mkdir(parents=True, exist_ok=True)
     with open(ico_path, "wb") as f:
         f.write(header)
@@ -167,19 +153,28 @@ def convert_svg_to_ico(svg_path: Path, ico_path: Path, scripts_dir: Path) -> Non
 
 
 def main() -> int:
-    if len(sys.argv) < 3 or len(sys.argv) % 2 != 1:
+    args = sys.argv[1:]
+    if len(args) % 2 != 0:
         print(
-            f"Usage: {sys.argv[0]} <input1.svg> <output1.ico>"
-            " [<input2.svg> <output2.ico> ...]"
+            f"Usage: {sys.argv[0]} [<input1.svg> <output1.ico>"
+            " [<input2.svg> <output2.ico> ...]]"
         )
         return 1
 
-    _ensure_pillow()
-
     scripts_dir = Path(__file__).resolve().parent
+    if not _has_sharp(scripts_dir):
+        print(
+            "ERROR: sharp is not installed. Install it once with:\n"
+            f"    npm ci --prefix {scripts_dir}",
+            file=sys.stderr,
+        )
+        return 1
 
-    args = sys.argv[1:]
-    pairs = [(args[i], args[i + 1]) for i in range(0, len(args), 2)]
+    if args:
+        pairs = [(args[i], args[i + 1]) for i in range(0, len(args), 2)]
+    else:
+        repo_root = scripts_dir.parent
+        pairs = [(str(repo_root / svg), str(repo_root / ico)) for svg, ico in DEFAULT_PAIRS]
 
     print(f"Converting {len(pairs)} icon(s)...")
     for svg_str, ico_str in pairs:

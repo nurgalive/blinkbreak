@@ -1,7 +1,7 @@
 // blinkbreak.rc — Windows resource script for BlinkBreak icons.
 //
-// The ICO files are generated from SVG sources by scripts/convert_icons.py
-// during the CMake build (add_custom_command).
+// The ICO files are tracked and generated from the SVG sources by hand with
+// scripts/convert_icons.py; the build does not regenerate them.
 
 #include "resource.h"
 

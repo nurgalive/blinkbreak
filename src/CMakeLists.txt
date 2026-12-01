@@ -19,6 +19,10 @@ if(NOT TARGET blinkbreak_core)
             core/break_scheduler.hpp
             core/settings_form.cpp
             core/settings_form.hpp
+            core/command_line.cpp
+            core/command_line.hpp
+            core/logging.cpp
+            core/logging.hpp
     )
     target_include_directories(blinkbreak_core
         PUBLIC

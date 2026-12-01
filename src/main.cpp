@@ -1,10 +1,12 @@
 /// @file main.cpp
 /// @brief Entry point for BlinkBreak application.
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
   #ifndef WIN32_LEAN_AND_MEAN
@@ -19,6 +21,8 @@
 #include <blinkbreak/version.hpp>
 #include <spdlog/spdlog.h>
 
+#include "core/command_line.hpp"
+#include "core/logging.hpp"
 #include "ui/app_controller.hpp"
 
 namespace
@@ -51,6 +55,80 @@ void AttachToParentConsole()
 }
 #endif
 
+/// @brief Picks the log level: the command line, then BLINKBREAK_LOG_LEVEL, then the default.
+spdlog::level::level_enum ResolveLogLevel(const blinkbreak::CommandLineOptions& options,
+                                          std::string& environment_error)
+{
+  if (options.log_level)
+  {
+    return *options.log_level;
+  }
+  const char* value = std::getenv(blinkbreak::kLogLevelEnvironmentVariable);
+  if (value != nullptr && value[0] != '\0')
+  {
+    if (const auto level = blinkbreak::ParseLogLevel(value))
+    {
+      return *level;
+    }
+    environment_error = std::string("Ignoring invalid ") +
+                        blinkbreak::kLogLevelEnvironmentVariable + " value '" + value + "'";
+  }
+  return blinkbreak::DefaultLogLevel();
+}
+
+/// @brief Replaces spdlog's console logger with the app logger.
+void ConfigureLogging(const blinkbreak::CommandLineOptions& options)
+{
+  std::string environment_error;
+  blinkbreak::LogSettings settings;
+  settings.level = ResolveLogLevel(options, environment_error);
+  settings.file = blinkbreak::GetDefaultLogPath();
+#ifdef _WIN32
+  settings.console = HasUsableStdout();
+#else
+  settings.console = true;
+#endif
+
+  std::string file_error;
+  spdlog::set_default_logger(blinkbreak::CreateAppLogger(settings, &file_error));
+  spdlog::flush_every(std::chrono::seconds(2));
+
+  spdlog::info("{} v{}", blinkbreak::kAppName, blinkbreak::kVersionString);
+  if (file_error.empty())
+  {
+    spdlog::info("Logging to {} at level {}", settings.file.string(),
+                 spdlog::level::to_string_view(settings.level));
+  }
+  else
+  {
+    spdlog::warn("{}", file_error);
+  }
+  if (!environment_error.empty())
+  {
+    spdlog::warn("{}", environment_error);
+  }
+  for (const auto& error : options.errors)
+  {
+    spdlog::warn("{}", error);
+  }
+}
+
+int RunApp(const blinkbreak::CommandLineOptions& options)
+{
+  ConfigureLogging(options);
+
+  // Create and run application
+  blinkbreak::AppController app;
+
+  if (!app.Initialize())
+  {
+    spdlog::error("Failed to initialize application");
+    return 1;
+  }
+
+  return app.Run();
+}
+
 }  // namespace
 
 /// @brief Main entry point for the application.
@@ -82,33 +160,20 @@ int main(int argc, char* argv[])
 #else
   ::setenv("SLINT_BACKEND", "winit-software", 0);
 #endif
-  // Configure logging
-  spdlog::set_level(spdlog::level::debug);
 
-  spdlog::info("{} v{}", blinkbreak::kAppName, blinkbreak::kVersionString);
+  const std::vector<std::string> args(argv + (argc > 0 ? 1 : 0), argv + argc);
+  const auto options = blinkbreak::ParseCommandLine(args);
 
-  // Check for version flag
-  for (int i = 1; i < argc; ++i)
+  if (options.show_version)
   {
-    std::string arg(argv[i]);
-    if (arg == "--version" || arg == "-v")
-    {
 #ifdef _WIN32
-      AttachToParentConsole();
+    AttachToParentConsole();
 #endif
-      std::cout << blinkbreak::kAppName << " version " << blinkbreak::kVersionString << std::endl;
-      return 0;
-    }
+    std::cout << blinkbreak::kAppName << " version " << blinkbreak::kVersionString << std::endl;
+    return 0;
   }
 
-  // Create and run application
-  blinkbreak::AppController app;
-
-  if (!app.Initialize())
-  {
-    spdlog::error("Failed to initialize application");
-    return 1;
-  }
-
-  return app.Run();
+  const int exit_code = RunApp(options);
+  spdlog::shutdown();
+  return exit_code;
 }

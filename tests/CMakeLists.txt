@@ -28,6 +28,7 @@ target_link_libraries(blinkbreak_tests
 target_include_directories(blinkbreak_tests
     PRIVATE
         ${PROJECT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/support
 )
 
 blinkbreak_copy_runtime_dlls(blinkbreak_tests)

@@ -21,6 +21,9 @@ namespace blinkbreak::platform
 namespace
 {
 
+/// The app name WinToast registers. It also names the Start Menu shortcut, BlinkBreak.lnk.
+constexpr const wchar_t* kToastAppName = L"BlinkBreak";
+
 std::wstring Utf8ToWide(const std::string& input)
 {
 #ifdef _WIN32
@@ -46,7 +49,7 @@ std::wstring Utf8ToWide(const std::string& input)
 class BlinkBreakToastHandler : public WinToastLib::IWinToastHandler
 {
 public:
-  explicit BlinkBreakToastHandler(std::shared_ptr<std::function<void(NotificationAction)>> callback)
+  explicit BlinkBreakToastHandler(std::function<void(NotificationAction)> callback)
       : callback_(std::move(callback))
   {
   }
@@ -55,18 +58,7 @@ public:
 
   void toastActivated(int action_index) const override
   {
-    if (action_index == 0)
-    {
-      Dispatch(NotificationAction::SkipBreak);
-    }
-    else if (action_index == 1)
-    {
-      Dispatch(NotificationAction::SnoozeBreak);
-    }
-    else
-    {
-      Dispatch(NotificationAction::Clicked);
-    }
+    Dispatch(NotificationActionFromButton(action_index));
   }
 
   void toastActivated(std::wstring) const override { Dispatch(NotificationAction::Clicked); }
@@ -81,23 +73,80 @@ public:
 private:
   void Dispatch(NotificationAction action) const
   {
-    if (!callback_)
+    if (callback_)
     {
-      return;
-    }
-    auto callback_copy = callback_;
-    if (callback_copy && *callback_copy)
-    {
-      (*callback_copy)(action);
+      callback_(action);
     }
   }
 
-  std::shared_ptr<std::function<void(NotificationAction)>> callback_;
+  std::function<void(NotificationAction)> callback_;
+};
+
+/// @brief Shows toasts through WinToast.
+class WinToastBackend final : public IToastBackend
+{
+public:
+  [[nodiscard]] bool IsCompatible() const override { return WinToastLib::WinToast::isCompatible(); }
+
+  bool Initialize() override
+  {
+    auto* toast = WinToastLib::WinToast::instance();
+    toast->setAppName(kToastAppName);
+    const auto aumi = WinToastLib::WinToast::configureAUMI(L"BlinkBreak", L"BlinkBreak",
+                                                           L"BreakReminder", L"1.0");
+    toast->setAppUserModelId(aumi);
+
+    if (!toast->initialize())
+    {
+      spdlog::error("WinToast: initialize failed");
+      return false;
+    }
+    return true;
+  }
+
+  int64_t Show(const std::string& title, const std::string& message,
+               std::function<void(NotificationAction)> on_action) override
+  {
+    WinToastLib::WinToastTemplate templ(WinToastLib::WinToastTemplate::Text02);
+    templ.setTextField(Utf8ToWide(title), WinToastLib::WinToastTemplate::FirstLine);
+    templ.setTextField(Utf8ToWide(message), WinToastLib::WinToastTemplate::SecondLine);
+    templ.setDuration(WinToastLib::WinToastTemplate::Duration::Short);
+    templ.addAction(L"Skip break");
+    templ.addAction(L"Snooze break");
+
+    auto* handler = new BlinkBreakToastHandler(std::move(on_action));
+    WinToastLib::WinToast::WinToastError error;
+    const auto id = WinToastLib::WinToast::instance()->showToast(templ, handler, &error);
+    if (id < 0)
+    {
+      spdlog::error("WinToast: showToast failed (error={})", static_cast<int>(error));
+      return -1;
+    }
+    return static_cast<int64_t>(id);
+  }
+
+  void Hide(int64_t toast_id) override { WinToastLib::WinToast::instance()->hideToast(toast_id); }
 };
 
 }  // namespace
 
-NotificationManagerWin::NotificationManagerWin() = default;
+NotificationAction NotificationActionFromButton(int button_index)
+{
+  switch (button_index)
+  {
+    case 0:
+      return NotificationAction::SkipBreak;
+    case 1:
+      return NotificationAction::SnoozeBreak;
+    default:
+      return NotificationAction::Clicked;
+  }
+}
+
+NotificationManagerWin::NotificationManagerWin(std::unique_ptr<IToastBackend> backend)
+    : backend_(backend ? std::move(backend) : std::make_unique<WinToastBackend>())
+{
+}
 
 NotificationManagerWin::~NotificationManagerWin()
 {
@@ -193,24 +242,14 @@ bool NotificationManagerWin::Initialize()
           return;
         }
 
-        if (!WinToastLib::WinToast::isCompatible())
+        if (!backend_->IsCompatible())
         {
           spdlog::warn("WinToast: system not compatible");
           promise->set_value(false);
           return;
         }
 
-        auto* toast = WinToastLib::WinToast::instance();
-        toast->setAppName(L"BlinkBreak");
-        const auto aumi = WinToastLib::WinToast::configureAUMI(L"BlinkBreak", L"BlinkBreak",
-                                                               L"BreakReminder", L"1.0");
-        toast->setAppUserModelId(aumi);
-
-        initialized_ = toast->initialize();
-        if (!initialized_)
-        {
-          spdlog::error("WinToast: initialize failed");
-        }
+        initialized_ = backend_->Initialize();
         promise->set_value(initialized_);
       });
 
@@ -227,7 +266,7 @@ int64_t NotificationManagerWin::Show(const std::string& title, const std::string
   EnqueueTask(
       [this, title, message, promise]()
       {
-        std::shared_ptr<std::function<void(NotificationAction)>> callback;
+        std::function<void(NotificationAction)> callback;
         {
           std::lock_guard lock(mutex_);
           if (!initialized_)
@@ -236,28 +275,10 @@ int64_t NotificationManagerWin::Show(const std::string& title, const std::string
             promise->set_value(-1);
             return;
           }
-          callback = std::make_shared<std::function<void(NotificationAction)>>(on_action_);
+          callback = on_action_;
         }
 
-        WinToastLib::WinToastTemplate templ(WinToastLib::WinToastTemplate::Text02);
-        templ.setTextField(Utf8ToWide(title), WinToastLib::WinToastTemplate::FirstLine);
-        templ.setTextField(Utf8ToWide(message), WinToastLib::WinToastTemplate::SecondLine);
-        templ.setDuration(WinToastLib::WinToastTemplate::Duration::Short);
-        templ.addAction(L"Skip break");
-        templ.addAction(L"Snooze break");
-
-        auto* handler = new BlinkBreakToastHandler(callback);
-        WinToastLib::WinToast::WinToastError error;
-
-        const auto id = WinToastLib::WinToast::instance()->showToast(templ, handler, &error);
-        if (id < 0)
-        {
-          spdlog::error("WinToast: showToast failed (error={})", static_cast<int>(error));
-          promise->set_value(-1);
-          return;
-        }
-
-        promise->set_value(static_cast<int64_t>(id));
+        promise->set_value(backend_->Show(title, message, std::move(callback)));
       });
 
   return future.get();
@@ -270,8 +291,7 @@ void NotificationManagerWin::Hide(int64_t toast_id)
     return;
   }
 
-  EnqueueTask([toast_id]()
-              { WinToastLib::WinToast::instance()->hideToast(static_cast<int64_t>(toast_id)); });
+  EnqueueTask([this, toast_id]() { backend_->Hide(toast_id); });
 }
 
 void NotificationManagerWin::SetOnAction(std::function<void(NotificationAction)> callback)
@@ -282,7 +302,7 @@ void NotificationManagerWin::SetOnAction(std::function<void(NotificationAction)>
 
 bool NotificationManagerWin::IsSupported() const
 {
-  return WinToastLib::WinToast::isCompatible();
+  return backend_->IsCompatible();
 }
 
 std::unique_ptr<INotificationManager> CreateNotificationManager()

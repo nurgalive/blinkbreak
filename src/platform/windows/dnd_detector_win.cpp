@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstring>
 #include <string>
+#include <utility>
 
 #include <spdlog/spdlog.h>
 
@@ -217,7 +218,8 @@ void DndDetectorWin::HandleCloser::operator()(void* handle) const
   }
 }
 
-DndDetectorWin::DndDetectorWin() : stop_event_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
+DndDetectorWin::DndDetectorWin(StateQuery query)
+    : state_query_(std::move(query)), stop_event_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
 {
   // No OS query happens until the poll thread starts. That thread is the only one that
   // queries, so callers never block on a probe and never have COM initialized for them.
@@ -318,23 +320,27 @@ void DndDetectorWin::PollThread()
   spdlog::debug("DndDetectorWin: poll thread started");
 
   // FocusSessionManager needs COM. This thread has no message loop, so it joins the
-  // multithreaded apartment; a single-threaded apartment must pump messages.
+  // multithreaded apartment; a single-threaded apartment must pump messages. A replacement
+  // query (tests) needs neither.
   bool com_initialized = false;
-  try
+  if (!state_query_)
   {
-    winrt::init_apartment(winrt::apartment_type::multi_threaded);
-    com_initialized = true;
-  }
-  catch (const winrt::hresult_error& e)
-  {
-    spdlog::warn("DndDetectorWin: COM initialization failed: 0x{:08x}",
-                 static_cast<unsigned int>(e.code().value));
+    try
+    {
+      winrt::init_apartment(winrt::apartment_type::multi_threaded);
+      com_initialized = true;
+    }
+    catch (const winrt::hresult_error& e)
+    {
+      spdlog::warn("DndDetectorWin: COM initialization failed: 0x{:08x}",
+                   static_cast<unsigned int>(e.code().value));
+    }
   }
 
   bool first_poll = true;
   do
   {
-    const DndState new_state = QueryState();
+    const DndState new_state = state_query_ ? state_query_() : QueryState();
     const DndState old_state = current_state_.exchange(new_state);
 
     const bool new_dnd_active = (new_state != DndState::AcceptsNotifications);

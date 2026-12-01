@@ -3,12 +3,16 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
+#include <mutex>
 #include <thread>
+#include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "platform/platform_interface.hpp"
+#include "system_tests.hpp"
 
 #ifdef _WIN32
   #include "platform/windows/dnd_detector_win.hpp"
@@ -288,10 +292,20 @@ TEST_F(MockDndDetectorTest, IsFullScreenDetectedForEachState)
 
 #ifdef _WIN32
 
+/// Runs DndDetectorWin's poll thread with a fake state query, so the tests neither start the
+/// Quiet Hours probe nor depend on the machine's DND setting.
 class DndDetectorWinTest : public ::testing::Test
 {
 protected:
-  void SetUp() override { detector_ = CreateDndDetector(); }
+  void SetUp() override
+  {
+    detector_ = std::make_unique<DndDetectorWin>(
+        [this]
+        {
+          ++queries_;
+          return fake_state_.load();
+        });
+  }
 
   void TearDown() override
   {
@@ -301,6 +315,24 @@ protected:
     }
   }
 
+  /// Waits up to two seconds for @p condition.
+  template <typename Condition>
+  static bool WaitFor(Condition condition)
+  {
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (!condition())
+    {
+      if (std::chrono::steady_clock::now() > deadline)
+      {
+        return false;
+      }
+      std::this_thread::sleep_for(5ms);
+    }
+    return true;
+  }
+
+  std::atomic<DndState> fake_state_{DndState::AcceptsNotifications};
+  std::atomic<int> queries_{0};
   std::unique_ptr<IDndDetector> detector_;
 };
 
@@ -478,31 +510,93 @@ TEST_F(DndDetectorWinTest, StopWakesThePollThreadInsteadOfWaitingOutTheInterval)
   EXPECT_LT(elapsed, 1s);
 }
 
-TEST_F(DndDetectorWinTest, RestartsAfterStop)
+TEST_F(DndDetectorWinTest, StoppedDetectorReportsAcceptsNotifications)
 {
   ASSERT_NE(detector_, nullptr);
+  fake_state_ = DndState::FocusActive;
+
+  detector_->Start();
+  ASSERT_TRUE(WaitFor([this] { return detector_->IsDndActive(); }));
+  detector_->Stop();
+
+  EXPECT_EQ(detector_->GetState(), DndState::AcceptsNotifications);
+  EXPECT_FALSE(detector_->IsDndActive());
+}
+
+TEST_F(DndDetectorWinTest, PollThreadCachesTheQueriedState)
+{
+  fake_state_ = DndState::FullScreenD3D;
+  detector_->SetPollingInterval(10ms);
+
+  detector_->Start();
+
+  ASSERT_TRUE(WaitFor([this] { return detector_->GetState() == DndState::FullScreenD3D; }));
+  EXPECT_TRUE(detector_->IsDndActive());
+  EXPECT_TRUE(detector_->IsFullScreenDetected());
+}
+
+TEST_F(DndDetectorWinTest, CallbackReportsEachChangeOfTheActiveFlag)
+{
+  std::mutex mutex;
+  std::vector<bool> changes;
+  detector_->SetOnDndChange(
+      [&](bool active)
+      {
+        std::lock_guard lock(mutex);
+        changes.push_back(active);
+      });
+  const auto change_count = [&]
+  {
+    std::lock_guard lock(mutex);
+    return changes.size();
+  };
+  detector_->SetPollingInterval(10ms);
+  detector_->Start();
+  ASSERT_TRUE(WaitFor([this] { return queries_.load() > 0; }));
+
+  fake_state_ = DndState::QuietTime;
+  ASSERT_TRUE(WaitFor([&] { return change_count() == 1; }));
+  fake_state_ = DndState::PresentationMode;  // still active: no callback
+  const int queries = queries_.load();
+  ASSERT_TRUE(WaitFor([&] { return queries_.load() > queries + 2; }));
+  fake_state_ = DndState::AcceptsNotifications;
+  ASSERT_TRUE(WaitFor([&] { return change_count() == 2; }));
+
+  std::lock_guard lock(mutex);
+  EXPECT_THAT(changes, ::testing::ElementsAre(true, false));
+}
+
+TEST_F(DndDetectorWinTest, RestartedDetectorPollsAgain)
+{
+  detector_->SetPollingInterval(10ms);
+  detector_->Start();
+  ASSERT_TRUE(WaitFor([this] { return queries_.load() > 0; }));
+  detector_->Stop();
+
+  fake_state_ = DndState::FocusActive;
+  detector_->Start();
+
+  EXPECT_TRUE(WaitFor([this] { return detector_->GetState() == DndState::FocusActive; }));
+}
+
+TEST(DndDetectorWinSystemTest, RestartsAfterStopWithTheRealQueries)
+{
+  if (!testing::SystemTestsEnabled())
+  {
+    GTEST_SKIP() << "Starts the Quiet Hours probe; set " << testing::kSystemTestsVariable
+                 << "=1 to run it";
+  }
+  auto detector = CreateDndDetector();
 
   // Each poll thread enters and leaves the COM apartment; nothing from the first thread's
   // apartment may be used by the second (a cached WinRT factory crashed here once).
   for (int run = 0; run < 2; ++run)
   {
-    detector_->Start();
+    detector->Start();
     std::this_thread::sleep_for(300ms);
-    detector_->Stop();
-    EXPECT_FALSE(detector_->IsRunning());
+    detector->Stop();
+    EXPECT_FALSE(detector->IsRunning());
   }
-}
-
-TEST_F(DndDetectorWinTest, StoppedDetectorReportsAcceptsNotifications)
-{
-  ASSERT_NE(detector_, nullptr);
-
-  detector_->Start();
-  std::this_thread::sleep_for(300ms);
-  detector_->Stop();
-
-  EXPECT_EQ(detector_->GetState(), DndState::AcceptsNotifications);
-  EXPECT_FALSE(detector_->IsDndActive());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

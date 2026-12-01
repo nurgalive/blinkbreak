@@ -3,14 +3,27 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "platform/platform_interface.hpp"
+#include "system_tests.hpp"
+
+#ifdef _WIN32
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+
+  #include "platform/windows/notification_win.hpp"
+#endif
 
 namespace blinkbreak
 {
@@ -158,8 +171,233 @@ TEST(NotificationManagerTest, MockNotificationManagerSetActionCallbackOverwrite)
 }
 
 // ============================================================================
-// Platform Notification Manager Tests
+// NotificationManagerWin with a fake toast backend
 // ============================================================================
+
+#ifdef _WIN32
+
+/// Records the calls NotificationManagerWin makes and the threads it makes them on.
+struct FakeToastLog
+{
+  std::mutex mutex;
+  int initialize_calls = 0;
+  std::vector<std::string> shown;
+  std::vector<int64_t> hidden;
+  std::thread::id backend_thread;
+  std::function<void(platform::NotificationAction)> on_action;
+};
+
+class FakeToastBackend : public platform::IToastBackend
+{
+public:
+  FakeToastBackend(std::shared_ptr<FakeToastLog> log, bool compatible, bool initialize_result)
+      : log_(std::move(log)), compatible_(compatible), initialize_result_(initialize_result)
+  {
+  }
+
+  [[nodiscard]] bool IsCompatible() const override { return compatible_; }
+
+  bool Initialize() override
+  {
+    std::lock_guard lock(log_->mutex);
+    ++log_->initialize_calls;
+    log_->backend_thread = std::this_thread::get_id();
+    return initialize_result_;
+  }
+
+  int64_t Show(const std::string& title, const std::string& message,
+               std::function<void(platform::NotificationAction)> on_action) override
+  {
+    std::lock_guard lock(log_->mutex);
+    log_->shown.push_back(title + "|" + message);
+    log_->on_action = std::move(on_action);
+    return 40 + static_cast<int64_t>(log_->shown.size());
+  }
+
+  void Hide(int64_t toast_id) override
+  {
+    std::lock_guard lock(log_->mutex);
+    log_->hidden.push_back(toast_id);
+  }
+
+private:
+  std::shared_ptr<FakeToastLog> log_;
+  bool compatible_;
+  bool initialize_result_;
+};
+
+std::unique_ptr<platform::NotificationManagerWin> MakeManager(
+    const std::shared_ptr<FakeToastLog>& log, bool compatible = true, bool initialize_result = true)
+{
+  return std::make_unique<platform::NotificationManagerWin>(
+      std::make_unique<FakeToastBackend>(log, compatible, initialize_result));
+}
+
+TEST(NotificationManagerWinTest, InitializeRunsOnceOnTheWorkerThread)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log);
+
+  EXPECT_TRUE(manager->Initialize());
+  EXPECT_TRUE(manager->Initialize());
+
+  std::lock_guard lock(log->mutex);
+  EXPECT_EQ(log->initialize_calls, 1);
+  EXPECT_NE(log->backend_thread, std::this_thread::get_id());
+}
+
+TEST(NotificationManagerWinTest, IncompatibleSystemIsNotInitialized)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log, /*compatible=*/false);
+
+  EXPECT_FALSE(manager->IsSupported());
+  EXPECT_FALSE(manager->Initialize());
+
+  std::lock_guard lock(log->mutex);
+  EXPECT_EQ(log->initialize_calls, 0);
+}
+
+TEST(NotificationManagerWinTest, FailedInitializeIsTriedAgain)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log, true, /*initialize_result=*/false);
+
+  EXPECT_FALSE(manager->Initialize());
+  EXPECT_FALSE(manager->Initialize());
+  EXPECT_EQ(manager->Show("Title", "Body"), -1);
+
+  std::lock_guard lock(log->mutex);
+  EXPECT_EQ(log->initialize_calls, 2);
+  EXPECT_TRUE(log->shown.empty());
+}
+
+TEST(NotificationManagerWinTest, ShowBeforeInitializeShowsNothing)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log);
+
+  EXPECT_EQ(manager->Show("Title", "Body"), -1);
+
+  std::lock_guard lock(log->mutex);
+  EXPECT_TRUE(log->shown.empty());
+}
+
+TEST(NotificationManagerWinTest, ShowPassesTheTextAndReturnsTheBackendId)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log);
+  ASSERT_TRUE(manager->Initialize());
+
+  EXPECT_EQ(manager->Show("Short break in 30 seconds", "Blink"), 41);
+
+  std::lock_guard lock(log->mutex);
+  ASSERT_EQ(log->shown.size(), 1u);
+  EXPECT_EQ(log->shown[0], "Short break in 30 seconds|Blink");
+}
+
+TEST(NotificationManagerWinTest, ToastActionsReachTheCallback)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log);
+  std::vector<platform::NotificationAction> actions;
+  manager->SetOnAction([&actions](platform::NotificationAction action)
+                       { actions.push_back(action); });
+  ASSERT_TRUE(manager->Initialize());
+  ASSERT_GE(manager->Show("Title", "Body"), 0);
+
+  std::function<void(platform::NotificationAction)> on_action;
+  {
+    std::lock_guard lock(log->mutex);
+    on_action = log->on_action;
+  }
+  ASSERT_TRUE(on_action);
+  on_action(platform::NotificationAction::SkipBreak);
+
+  ASSERT_EQ(actions.size(), 1u);
+  EXPECT_EQ(actions[0], platform::NotificationAction::SkipBreak);
+}
+
+TEST(NotificationManagerWinTest, HideForwardsOnlyValidIds)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  {
+    auto manager = MakeManager(log);
+    ASSERT_TRUE(manager->Initialize());
+    manager->Hide(-1);
+    manager->Hide(41);
+  }  // The destructor drains the worker queue.
+
+  std::lock_guard lock(log->mutex);
+  ASSERT_EQ(log->hidden.size(), 1u);
+  EXPECT_EQ(log->hidden[0], 41);
+}
+
+TEST(NotificationManagerWinTest, ToastButtonsMapToSkipAndSnooze)
+{
+  EXPECT_EQ(platform::NotificationActionFromButton(0), platform::NotificationAction::SkipBreak);
+  EXPECT_EQ(platform::NotificationActionFromButton(1), platform::NotificationAction::SnoozeBreak);
+  EXPECT_EQ(platform::NotificationActionFromButton(2), platform::NotificationAction::Clicked);
+  EXPECT_EQ(platform::NotificationActionFromButton(-1), platform::NotificationAction::Clicked);
+}
+
+// ============================================================================
+// NotificationManagerWin with WinToast (opt-in: shows a real toast)
+// ============================================================================
+
+/// Points APPDATA at a temporary folder, so WinToast writes its Start Menu shortcut there and
+/// not into the user's Start Menu.
+class ScopedTestAppData
+{
+public:
+  ScopedTestAppData()
+      : dir_(std::filesystem::temp_directory_path() /
+             ("blinkbreak_appdata_" + std::to_string(GetCurrentProcessId())))
+  {
+    if (const char* old = std::getenv("APPDATA"))
+    {
+      old_value_ = old;
+    }
+    std::filesystem::create_directories(dir_ / "Microsoft" / "Windows" / "Start Menu" / "Programs");
+    _putenv_s("APPDATA", dir_.string().c_str());
+  }
+
+  ~ScopedTestAppData()
+  {
+    _putenv_s("APPDATA", old_value_.c_str());
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+  }
+
+  ScopedTestAppData(const ScopedTestAppData&) = delete;
+  ScopedTestAppData& operator=(const ScopedTestAppData&) = delete;
+
+private:
+  std::filesystem::path dir_;
+  std::string old_value_;
+};
+
+TEST(NotificationManagerWinSystemTest, ShowsAndHidesARealToast)
+{
+  if (!testing::SystemTestsEnabled())
+  {
+    GTEST_SKIP() << "Shows a real toast; set " << testing::kSystemTestsVariable << "=1 to run it";
+  }
+  auto manager = platform::CreateNotificationManager();
+  ASSERT_NE(manager, nullptr);
+  if (!manager->IsSupported())
+  {
+    GTEST_SKIP() << "System does not support toast notifications.";
+  }
+
+  ScopedTestAppData appdata;
+  ASSERT_TRUE(manager->Initialize());
+  const int64_t id = manager->Show("BlinkBreak", "Test notification");
+  EXPECT_GE(id, 0);
+  manager->Hide(id);
+}
+
+#endif  // _WIN32
 
 TEST(NotificationManagerTest, NotificationManagerWinCreate)
 {
@@ -172,43 +410,10 @@ TEST(NotificationManagerTest, NotificationManagerWinIsCompatible)
 #ifndef _WIN32
   GTEST_SKIP() << "WinToast only supported on Windows.";
 #else
+  // Checks the Windows version only; it shows nothing.
   auto manager = platform::CreateNotificationManager();
   ASSERT_NE(manager, nullptr);
   EXPECT_TRUE(manager->IsSupported());
-#endif
-}
-
-TEST(NotificationManagerTest, NotificationManagerWinInitializeSucceeds)
-{
-#ifndef _WIN32
-  GTEST_SKIP() << "WinToast only supported on Windows.";
-#else
-  auto manager = platform::CreateNotificationManager();
-  ASSERT_NE(manager, nullptr);
-  if (!manager->IsSupported())
-  {
-    GTEST_SKIP() << "System does not support toast notifications.";
-  }
-  EXPECT_TRUE(manager->Initialize());
-#endif
-}
-
-TEST(NotificationManagerTest, NotificationManagerWinShowAndHide)
-{
-#ifndef _WIN32
-  GTEST_SKIP() << "WinToast only supported on Windows.";
-#else
-  auto manager = platform::CreateNotificationManager();
-  ASSERT_NE(manager, nullptr);
-  if (!manager->IsSupported())
-  {
-    GTEST_SKIP() << "System does not support toast notifications.";
-  }
-  ASSERT_TRUE(manager->Initialize());
-
-  const int64_t id = manager->Show("BlinkBreak", "Test notification");
-  EXPECT_GE(id, 0);
-  manager->Hide(id);
 #endif
 }
 

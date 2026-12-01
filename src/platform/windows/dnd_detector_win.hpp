@@ -73,7 +73,13 @@ private:
 class DndDetectorWin : public IDndDetector
 {
 public:
-  DndDetectorWin();
+  /// @brief Returns the current state. Runs on the poll thread.
+  using StateQuery = std::function<DndState()>;
+
+  /// @brief Constructs the detector.
+  /// @param query Replaces the OS queries, for tests; empty queries the OS. With a replacement
+  ///        the poll thread neither joins a COM apartment nor starts the Quiet Hours probe.
+  explicit DndDetectorWin(StateQuery query = {});
   ~DndDetectorWin() override;
 
   // Non-copyable, non-movable
@@ -145,6 +151,7 @@ private:
   std::atomic<bool> last_dnd_active_{false};
   std::atomic<std::chrono::milliseconds> polling_interval_{std::chrono::milliseconds{1000}};
   std::function<void(bool)> on_dnd_change_;
+  StateQuery state_query_;  ///< Empty: QueryState(). Read only by the poll thread.
   std::thread poll_thread_;
   /// Manual-reset event set by Stop(); wakes the poll thread and cancels a running probe.
   UniqueHandle stop_event_;

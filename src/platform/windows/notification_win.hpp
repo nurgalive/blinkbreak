@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
@@ -18,11 +19,44 @@
 namespace blinkbreak::platform
 {
 
+/// @brief The toast calls NotificationManagerWin makes, always on its worker thread.
+///
+/// The default backend uses WinToast, which shows real toasts and writes a Start Menu shortcut.
+/// Tests pass a fake instead.
+class IToastBackend
+{
+public:
+  virtual ~IToastBackend() = default;
+
+  /// @brief Whether this Windows version supports toasts. Called from any thread.
+  [[nodiscard]] virtual bool IsCompatible() const = 0;
+
+  /// @brief Registers the app with the toast system.
+  /// @return True on success.
+  virtual bool Initialize() = 0;
+
+  /// @brief Shows a toast with Skip and Snooze buttons.
+  /// @param on_action Called with the user's action, on a thread the backend chooses.
+  /// @return The toast ID, or -1 on failure.
+  virtual int64_t Show(const std::string& title, const std::string& message,
+                       std::function<void(NotificationAction)> on_action) = 0;
+
+  /// @brief Removes a toast.
+  virtual void Hide(int64_t toast_id) = 0;
+};
+
+/// @brief Maps the index of a toast button to the action it stands for.
+/// @param button_index 0 for **Skip break**, 1 for **Snooze break**.
+/// @return SkipBreak, SnoozeBreak, or Clicked for any other index.
+[[nodiscard]] NotificationAction NotificationActionFromButton(int button_index);
+
 /// @brief Windows implementation of INotificationManager using WinToast.
 class NotificationManagerWin : public INotificationManager
 {
 public:
-  NotificationManagerWin();
+  /// @brief Constructs the manager.
+  /// @param backend The toast calls to use; null uses WinToast.
+  explicit NotificationManagerWin(std::unique_ptr<IToastBackend> backend = nullptr);
   ~NotificationManagerWin() override;
 
   // Non-copyable, non-movable
@@ -42,6 +76,7 @@ private:
   void StopWorker();
   void EnqueueTask(std::function<void()> task);
 
+  std::unique_ptr<IToastBackend> backend_;
   bool initialized_ = false;
   std::function<void(NotificationAction)> on_action_;
   mutable std::mutex mutex_;

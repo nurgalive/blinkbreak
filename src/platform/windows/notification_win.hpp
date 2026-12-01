@@ -7,6 +7,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -49,6 +50,18 @@ public:
 /// @param button_index 0 for **Skip break**, 1 for **Snooze break**.
 /// @return SkipBreak, SnoozeBreak, or Clicked for any other index.
 [[nodiscard]] NotificationAction NotificationActionFromButton(int button_index);
+
+/// @brief Deletes a shortcut that launches an executable other than @p executable.
+///
+/// WinToast needs a Start Menu shortcut carrying the app's AUMI. It accepts any existing
+/// shortcut with the right AUMI and never checks its target, so a shortcut written by another
+/// build (for example a debug build) would keep launching that build. Deleting it lets WinToast
+/// create a new one for the running executable. Initializes COM on the calling thread if needed.
+/// @param shortcut The `.lnk` file.
+/// @param executable The running executable.
+/// @return True if the shortcut existed, pointed elsewhere and was deleted.
+bool RemoveShortcutToOtherExecutable(const std::filesystem::path& shortcut,
+                                     const std::filesystem::path& executable);
 
 /// @brief Windows implementation of INotificationManager using WinToast.
 class NotificationManagerWin : public INotificationManager

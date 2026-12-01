@@ -1,13 +1,17 @@
 /// @file test_notification.cpp
 /// @brief Unit tests for notification manager interfaces.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <cwctype>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -20,7 +24,10 @@
   #ifndef NOMINMAX
     #define NOMINMAX
   #endif
+  #include <objbase.h>
+  #include <shlobj.h>
   #include <windows.h>
+  #include <wrl/client.h>
 
   #include "platform/windows/notification_win.hpp"
 #endif
@@ -339,6 +346,113 @@ TEST(NotificationManagerWinTest, ToastButtonsMapToSkipAndSnooze)
   EXPECT_EQ(platform::NotificationActionFromButton(1), platform::NotificationAction::SnoozeBreak);
   EXPECT_EQ(platform::NotificationActionFromButton(2), platform::NotificationAction::Clicked);
   EXPECT_EQ(platform::NotificationActionFromButton(-1), platform::NotificationAction::Clicked);
+}
+
+// ============================================================================
+// Start Menu shortcut repair
+// ============================================================================
+
+/// A temporary folder with two fake executables, removed at the end of the test.
+class ToastShortcutTest : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    // A folder per test: a virus scanner can still hold the previous test's files open.
+    static int counter = 0;
+    dir_ = std::filesystem::temp_directory_path() /
+           ("blinkbreak_shortcut_" + std::to_string(GetCurrentProcessId()) + "_" +
+            std::to_string(counter++));
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+    std::filesystem::create_directories(dir_);
+    old_exe_ = dir_ / "old" / "blinkbreak.exe";
+    new_exe_ = dir_ / "new" / "blinkbreak.exe";
+    for (const auto& exe : {old_exe_, new_exe_})
+    {
+      std::filesystem::create_directories(exe.parent_path());
+      std::ofstream(exe) << "fake";
+    }
+    shortcut_ = dir_ / "BlinkBreak.lnk";
+    com_ = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  }
+
+  void TearDown() override
+  {
+    if (SUCCEEDED(com_))
+    {
+      CoUninitialize();
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+  }
+
+  /// Writes shortcut_ pointing at @p target.
+  void WriteShortcut(const std::filesystem::path& target)
+  {
+    Microsoft::WRL::ComPtr<IShellLinkW> link;
+    ASSERT_HRESULT_SUCCEEDED(
+        CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link)));
+    ASSERT_HRESULT_SUCCEEDED(link->SetPath(target.c_str()));
+    Microsoft::WRL::ComPtr<IPersistFile> file;
+    ASSERT_HRESULT_SUCCEEDED(link.As(&file));
+    ASSERT_HRESULT_SUCCEEDED(file->Save(shortcut_.c_str(), TRUE));
+    ASSERT_TRUE(std::filesystem::exists(shortcut_));
+  }
+
+  std::filesystem::path dir_;
+  std::filesystem::path old_exe_;
+  std::filesystem::path new_exe_;
+  std::filesystem::path shortcut_;
+  HRESULT com_ = E_FAIL;
+};
+
+TEST_F(ToastShortcutTest, ShortcutToAnotherExecutableIsRemoved)
+{
+  WriteShortcut(old_exe_);
+
+  EXPECT_TRUE(platform::RemoveShortcutToOtherExecutable(shortcut_, new_exe_));
+  EXPECT_FALSE(std::filesystem::exists(shortcut_));
+}
+
+TEST_F(ToastShortcutTest, ShortcutToAMissingExecutableIsRemoved)
+{
+  WriteShortcut(old_exe_);
+  std::filesystem::remove(old_exe_);
+
+  EXPECT_TRUE(platform::RemoveShortcutToOtherExecutable(shortcut_, new_exe_));
+  EXPECT_FALSE(std::filesystem::exists(shortcut_));
+}
+
+TEST_F(ToastShortcutTest, ShortcutToThisExecutableIsKept)
+{
+  WriteShortcut(new_exe_);
+
+  EXPECT_FALSE(platform::RemoveShortcutToOtherExecutable(shortcut_, new_exe_));
+  EXPECT_TRUE(std::filesystem::exists(shortcut_));
+}
+
+TEST_F(ToastShortcutTest, PathComparisonIgnoresCase)
+{
+  WriteShortcut(new_exe_);
+
+  auto upper = new_exe_.wstring();
+  std::ranges::transform(upper, upper.begin(), [](wchar_t c) { return towupper(c); });
+  EXPECT_FALSE(platform::RemoveShortcutToOtherExecutable(shortcut_, upper));
+  EXPECT_TRUE(std::filesystem::exists(shortcut_));
+}
+
+TEST_F(ToastShortcutTest, MissingShortcutIsLeftAlone)
+{
+  EXPECT_FALSE(platform::RemoveShortcutToOtherExecutable(shortcut_, new_exe_));
+}
+
+TEST_F(ToastShortcutTest, UnreadableShortcutIsKept)
+{
+  std::ofstream(shortcut_) << "not a shortcut";
+
+  EXPECT_FALSE(platform::RemoveShortcutToOtherExecutable(shortcut_, new_exe_));
+  EXPECT_TRUE(std::filesystem::exists(shortcut_));
 }
 
 // ============================================================================

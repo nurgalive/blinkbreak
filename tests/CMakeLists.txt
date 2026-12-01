@@ -31,6 +31,11 @@ target_include_directories(blinkbreak_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/support
 )
 
+if(WIN32)
+    # The shortcut tests write .lnk files with IShellLinkW.
+    target_link_libraries(blinkbreak_tests PRIVATE ole32 shell32)
+endif()
+
 blinkbreak_copy_runtime_dlls(blinkbreak_tests)
 
 # Register tests with CTest

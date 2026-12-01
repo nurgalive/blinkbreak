@@ -44,6 +44,7 @@ if(WIN32)
     target_link_libraries(blinkbreak_platform
         PRIVATE
             shell32
+            ole32
             Shcore
             WinToast::WinToast
             runtimeobject

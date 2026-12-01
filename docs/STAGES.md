@@ -174,6 +174,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - `timer_display.slint` is no longer compiled into the app; only the UI tests use it.
 - Removed the +1 px resize "nudge" from `OverlayManager`. Measured over 16 cycles, the overlays painted in 331–510 ms with no flicker; with the nudge it was 385–680 ms and one flicker. A startup `request_redraw()` was tested and found redundant.
 - Validation: 3 Release cycles on 4 monitors (portrait at 144 DPI, mixed 192/240 DPI), screen captures confirming opaque overlays, and a toast-then-overlay run with notifications, idle and DND on. 293 tests.
+- Follow-up (2026-11-30): the stale main window after hide/show no longer reproduces on the current code (Slint 1.19.1), so destroying the window on hide (`SLINT_DESTROY_WINDOW_ON_HIDE`), named as the planned fix in the Stage 6 tray follow-up, is not needed. Validation: a debug run with an isolated `APPDATA` and a 10 s break; the main window was closed (hidden), shown again from a tray double-click three times, once across a break overlay on 3 monitors, and minimized and shown once. The window kept its HWND, and each `PrintWindow` capture showed the full timer tab at the same 1146x1191 size at 192 DPI, with its title bar icon and not minimized. Screen-region captures are unreliable for this check: the restored window can sit behind other windows.
 
 ## Stage 12C: Slint Live Preview and Dependency Updates
 

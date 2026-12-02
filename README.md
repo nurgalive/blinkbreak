@@ -161,7 +161,7 @@ Use simple, exported properties and callbacks so UI tests can drive logic withou
 
 ### Clangd support
 
-A `compile_commands.json` is required for clangd.
+A `compile_commands.json` is required for clangd. It holds absolute paths for one checkout, so it is not committed (`.gitignore` lists it); generate your own after cloning and after adding or removing source files.
 
 To generate it safely, run the ninja debug preset and our update script. The script copies the compilation database to the root folder, switches MSVC flags to clang-cl compatible flags, and formats the output properly.
 

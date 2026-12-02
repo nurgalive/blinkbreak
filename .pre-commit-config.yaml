@@ -35,7 +35,7 @@ repos:
     rev: v2.4.3
     hooks:
     -   id: codespell
-        args: ["--ignore-words", "cspell_words.txt", "--skip", "compile_commands.json"]
+        args: ["--ignore-words", "cspell_words.txt"]
 
 # Detect secrets: prevent committing secrets accidentally
 -   repo: https://github.com/Yelp/detect-secrets

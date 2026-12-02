@@ -197,6 +197,22 @@ TEST(SettingsFormTest, SubMinuteIntervalDoesNotBlockOtherChanges)
   EXPECT_TRUE(ConfigManager().Validate(*applied).empty());
 }
 
+/// Minutes are multiplied in Duration's 64-bit count, so the largest accepted number of minutes
+/// gives more seconds than an int holds without wrapping.
+TEST(SettingsFormTest, LargestMinuteValuesDoNotOverflow)
+{
+  const AppConfig config = ConfigManager::GetDefault();
+  SettingsForm form = MakeSettingsForm(config);
+  form.long_interval_minutes = "2147483647";
+  form.snooze_duration_minutes = "2147483647:59";
+
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_TRUE(applied.has_value());
+  EXPECT_EQ(applied->long_break.interval, Duration(2147483647LL * 60));
+  EXPECT_EQ(applied->overlay.snooze_duration, Duration(2147483647LL * 60 + 59));
+}
+
 TEST(SettingsFormTest, EditedFieldsAreConvertedToSeconds)
 {
   const AppConfig config = MakeOddConfig();

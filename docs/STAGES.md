@@ -44,7 +44,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 14 are done. The latest full run (`ctest --preset=debug`, Stage 14 of 2026-12-01) had 443 tests: 441 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 14 are done. The latest full run (`ctest --preset=debug`, the Stage 12 benchmark follow-up of 2026-12-02) had 443 tests: 441 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -167,6 +167,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - Follow-up (2026-11-26): the Stage 12 commit had `null_tray_icon.cpp` outside every CMake target, so `BLINKBREAK_DISABLE_TRAY` did nothing. It is now compiled into `blinkbreak_platform`, declared as `CreateNullTrayIcon()`, and covered by `tests/unit/test_tray_icon.cpp`.
 - 290 tests.
 - Follow-up (2026-11-30): the retry that assigns the tray host window captured a local `std::function` by reference in its `slint::Timer::single_shot` callback. The function was destroyed before the timer fired, so every retry, the case the code exists for, was undefined behaviour. The retry is now the member `AppController::AssignTrayHostWindow(attempt)`, and its timer captures only `this` and the attempt number; `Run()` blocks in the event loop, so the controller outlives every timer. No test covers it, because no test target links `blinkbreak_ui`. Validation: 320/320 tests; a debug build patched to report no HWND for the first two attempts assigned the host on attempt 3 and showed the tray icon.
+- Follow-up (2026-12-02): `perf_CpuBenchmark.StateMachineSingleTransitionPerformance` failed now and then in full runs. `StateMachine` logs every transition at info level, and the test binaries have spdlog's default stdout logger, so the three state machine benchmarks wrote about 600,000 lines and mostly timed how fast ctest read the pipe. `CpuBenchmark` now installs a null-sink logger at info level for each test and restores the old one afterwards: the messages are still formatted, as in the app, but nothing is written. The limits are unchanged. Validation: the single-transition test went from 0.6–0.75 s to 0.29–0.36 s against its 1 s limit, and the CPU benchmarks print 34 lines; `ctest --preset=debug` 443 tests, 441 passed and the 2 system tests skipped, serially and in three `-j 8` runs.
 
 ## Stage 12B: Slint 1.19 Upgrade and Overlay Crash Fix
 

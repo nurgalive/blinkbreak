@@ -173,6 +173,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 ### Tests
 
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
+- **Test binaries log to stdout** through spdlog's default logger, and the core logs at info level on every state transition. A benchmark that loops over logging code times the console unless it swaps in a null sink, as `CpuBenchmark` does. (12)
 - **UI tests** drive generated components without an event loop. Expose state the tests need as `out` properties and actions as callbacks (see [README.md](README.md#ui-test-hook-examples)).
 - **`TestHarness` runs the real `AppController`** with mock platform services (`AppControllerOptions::platform`), a config file in a temp folder, no timer thread (`run_timer_thread = false`; `AdvanceTime()` calls `Tick()`) and Slint's testing backend, so no window reaches the screen. After every step it drains the event loop with `PumpSlintEvents()`. (14)
 - **Post UI work with `PostToUiThread()`**, not `slint::invoke_from_event_loop`: `PumpSlintEvents()` drains until `PendingUiTaskCount()` is zero, and the harness fails a test that destroys the controller with tasks still queued, since they would run on a dead object. For the same reason `~OverlayManager` closes its windows at once instead of posting `Hide()`. (14)

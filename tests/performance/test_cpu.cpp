@@ -2,10 +2,14 @@
 /// @brief CPU usage benchmark tests for BlinkBreak core components.
 
 #include <chrono>
+#include <memory>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <spdlog/sinks/null_sink.h>
+#include <spdlog/spdlog.h>
 
 #include "core/break_scheduler.hpp"
 #include "core/config_manager.hpp"
@@ -60,6 +64,20 @@ std::chrono::microseconds MeasureTimeWithWarmup(Func&& func, int iterations = 10
 class CpuBenchmark : public ::testing::Test
 {
 protected:
+  /// The core logs every state transition at info level, and the default logger writes to stdout.
+  /// A null sink keeps the formatting the app pays for but leaves out the console, so the timings
+  /// do not depend on how fast the test runner reads hundreds of thousands of lines.
+  void SetUp() override
+  {
+    previous_logger_ = spdlog::default_logger();
+    auto logger = std::make_shared<spdlog::logger>("benchmark",
+                                                   std::make_shared<spdlog::sinks::null_sink_mt>());
+    logger->set_level(spdlog::level::info);
+    spdlog::set_default_logger(std::move(logger));
+  }
+
+  void TearDown() override { spdlog::set_default_logger(previous_logger_); }
+
   void RecordBenchmark(const std::string& name, std::chrono::microseconds duration, int iterations)
   {
     double per_op_ns = (duration.count() * 1000.0) / iterations;
@@ -67,6 +85,9 @@ protected:
     RecordProperty(name + "_PerOpNanoseconds", static_cast<int64_t>(per_op_ns));
     RecordProperty(name + "_Iterations", iterations);
   }
+
+private:
+  std::shared_ptr<spdlog::logger> previous_logger_;
 };
 
 // Benchmark: Timer creation and destruction
@@ -152,7 +173,7 @@ TEST_F(CpuBenchmark, StateMachineSingleTransitionPerformance)
       kIterations);
 
   // 100000 transition pairs should complete in < 1 second
-  // (Relaxed threshold to account for spdlog logging overhead in state machine)
+  // (Includes formatting the info log line for every transition)
   EXPECT_LT(duration.count(), 1000000) << "State machine transitions took " << duration.count()
                                        << " us for " << kIterations << " iterations";
 
@@ -178,7 +199,7 @@ TEST_F(CpuBenchmark, StateMachineFullCyclePerformance)
       kIterations);
 
   // 50000 full cycles should complete in < 2 seconds
-  // (Relaxed threshold to account for spdlog logging overhead in state machine)
+  // (Includes formatting the info log line for every transition)
   EXPECT_LT(duration.count(), 2000000) << "State machine full cycles took " << duration.count()
                                        << " us for " << kIterations << " iterations";
 
@@ -202,7 +223,7 @@ TEST_F(CpuBenchmark, StateMachineWithCallbackPerformance)
       },
       kIterations);
 
-  // Callback overhead should be minimal (relaxed threshold due to spdlog logging in transitions)
+  // Callback overhead should be minimal (includes formatting the transition log lines)
   EXPECT_LT(duration.count(), 1000000) << "State machine with callback took " << duration.count()
                                        << " us for " << kIterations << " iterations";
 

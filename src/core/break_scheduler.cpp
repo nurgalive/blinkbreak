@@ -475,15 +475,24 @@ void BreakScheduler::UpdateConfig(const BreakConfig& short_break, const BreakCon
   const bool short_enabled_changed = (short_break.enabled != short_config_.enabled);
   const bool long_enabled_changed = (long_break.enabled != long_config_.enabled);
   const bool timers_need_reset = short_interval_changed || long_interval_changed;
+  // SetMessages starts the rotation over (and reshuffles a random order), so a save that leaves
+  // the messages alone must not call it, or every settings change shows the first message again.
+  const bool short_messages_changed = (short_break.messages != short_config_.messages);
+  const bool long_messages_changed = (long_break.messages != long_config_.messages);
 
-  // Always update all config fields and messages.
   short_config_ = short_break;
   long_config_ = long_break;
   overlay_config_ = overlay;
 
-  short_messages_->SetMessages(short_break.messages);
+  if (short_messages_changed)
+  {
+    short_messages_->SetMessages(short_break.messages);
+  }
   short_messages_->SetRotate(short_break.rotate_messages);
-  long_messages_->SetMessages(long_break.messages);
+  if (long_messages_changed)
+  {
+    long_messages_->SetMessages(long_break.messages);
+  }
   long_messages_->SetRotate(long_break.rotate_messages);
 
   if (timers_need_reset)

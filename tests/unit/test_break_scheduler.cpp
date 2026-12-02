@@ -1,6 +1,9 @@
 /// @file test_break_scheduler.cpp
 /// @brief Unit tests for the BreakScheduler class.
 
+#include <string>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include "core/break_scheduler.hpp"
@@ -361,6 +364,28 @@ TEST_F(BreakSchedulerTest, UpdateConfigChangesMessages)
   scheduler_->Update(10s);
 
   EXPECT_EQ(received_info.message, "New message!");
+}
+
+/// @test UpdateConfig keeps the message rotation when the messages do not change, so saving an
+/// unrelated setting does not show the first message again.
+TEST_F(BreakSchedulerTest, UpdateConfigKeepsMessageRotationWhenMessagesUnchanged)
+{
+  short_config_.messages = {"First", "Second", "Third"};
+  scheduler_->UpdateConfig(short_config_, long_config_, overlay_config_);
+
+  std::vector<std::string> shown;
+  scheduler_->SetOnBreakStart([&shown](const BreakInfo& info) { shown.push_back(info.message); });
+  scheduler_->Start();
+  scheduler_->Update(10s);  // First break starts.
+  scheduler_->Update(2s);   // and ends.
+
+  overlay_config_.allow_skip = false;
+  scheduler_->UpdateConfig(short_config_, long_config_, overlay_config_);
+  scheduler_->Update(10s);
+
+  ASSERT_EQ(shown.size(), 2u);
+  EXPECT_EQ(shown[0], "First");
+  EXPECT_EQ(shown[1], "Second");
 }
 
 /// @test UpdateConfig does NOT reset timers when only messages change.

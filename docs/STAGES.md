@@ -31,6 +31,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 12F: Settings Tab Saves Only User Input](#stage-12f-settings-tab-saves-only-user-input)
   - [Stage 13: Packaging Basics](#stage-13-packaging-basics)
   - [Stage 14: Controller Tests and Test Isolation](#stage-14-controller-tests-and-test-isolation)
+  - [Stage 15: Review Fixes](#stage-15-review-fixes)
 
 ## How to Add an Entry
 
@@ -239,3 +240,9 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - `NotificationManagerWin` takes an `IToastBackend` and `DndDetectorWin` a state query; unit tests use fakes, which also let them cover the toast worker thread and the poll thread's state cache and change callback. The real toast and the real DND restart test skip unless `BLINKBREAK_SYSTEM_TESTS` is set, and the toast test redirects `APPDATA` first.
   - WinToast accepts any `BlinkBreak.lnk` with the right AUMI and never checks its target. The toast backend now deletes a shortcut that starts another executable before WinToast initializes, so WinToast writes one for the running app. The stale shortcut in the user's Start Menu was deleted by hand.
 - **Validation:** `ctest --preset=debug`: 443 tests, 441 passed, the 2 system tests skipped; with `BLINKBREAK_SYSTEM_TESTS=1` both pass, and the real Start Menu shortcut kept its timestamp. A parallel run (`-j 8`) failed three `perf_CpuBenchmark` timing tests, which passed in the serial run. The shortcut tests failed 1 run in 12 because a scanner held the new `.lnk` open; with the retry, 15 of 15 runs passed. Debug app with a scratch `APPDATA` holding a `BlinkBreak.lnk` that started the release build: the log shows the shortcut removed and recreated for the debug build, toast warnings, an overlay on all 4 monitors and the break ending on time, with no warnings or errors. The run was ended with `Stop-Process`, not the tray's Quit.
+
+## Stage 15: Review Fixes
+
+- **Goal:** act on five reported issues: an int overflow in minute fields, message rotation restarting on every save, config paths with characters outside the ANSI code page, non-atomic config writes, and an overlay that only a mouse could use.
+- **Changes:**
+  - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.

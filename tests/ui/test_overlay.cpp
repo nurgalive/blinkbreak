@@ -54,6 +54,86 @@ TEST(OverlayUiTest, SkipAndSnoozeCallbacksInvoke)
   EXPECT_EQ(snooze_spy.count, 1);
 }
 
+constexpr const char* kTabKey = "\t";
+constexpr const char* kReturnKey = "\n";
+constexpr const char* kSpaceKey = " ";
+
+/// Presses and releases a key in the overlay window.
+void PressKey(const slint::ComponentHandle<BreakOverlay>& overlay, const char* key)
+{
+  overlay->window().dispatch_key_press_event(key);
+  overlay->window().dispatch_key_release_event(key);
+}
+
+/// Counts the overlay's skip and snooze callbacks.
+struct ActionSpies
+{
+  explicit ActionSpies(const slint::ComponentHandle<BreakOverlay>& overlay)
+  {
+    overlay->on_skip_clicked([this]() { skip(); });
+    overlay->on_snooze_clicked([this]() { snooze(); });
+  }
+
+  CallbackSpy skip;
+  CallbackSpy snooze;
+};
+
+/// @test Tab reaches Skip, and Enter presses it.
+TEST(OverlayUiTest, TabThenEnterPressesSkip)
+{
+  auto overlay = BreakOverlay::create();
+  ActionSpies spies(overlay);
+
+  PressKey(overlay, kTabKey);
+  PressKey(overlay, kReturnKey);
+
+  EXPECT_EQ(spies.skip.count, 1);
+  EXPECT_EQ(spies.snooze.count, 0);
+}
+
+/// @test A second Tab reaches Snooze, and Space presses it.
+TEST(OverlayUiTest, SecondTabThenSpacePressesSnooze)
+{
+  auto overlay = BreakOverlay::create();
+  ActionSpies spies(overlay);
+
+  PressKey(overlay, kTabKey);
+  PressKey(overlay, kTabKey);
+  PressKey(overlay, kSpaceKey);
+
+  EXPECT_EQ(spies.skip.count, 0);
+  EXPECT_EQ(spies.snooze.count, 1);
+}
+
+/// @test Tab skips a hidden Skip button and goes to Snooze.
+TEST(OverlayUiTest, TabGoesToSnoozeWhenSkipIsNotAllowed)
+{
+  auto overlay = BreakOverlay::create();
+  overlay->set_can_skip(false);
+  ActionSpies spies(overlay);
+
+  PressKey(overlay, kTabKey);
+  PressKey(overlay, kReturnKey);
+
+  EXPECT_EQ(spies.skip.count, 0);
+  EXPECT_EQ(spies.snooze.count, 1);
+}
+
+/// @test Enter and Space before any Tab press nothing, so typing when a break starts does not
+/// skip or snooze it.
+TEST(OverlayUiTest, KeysPressNothingUntilTabFocusesAButton)
+{
+  auto overlay = BreakOverlay::create();
+  ActionSpies spies(overlay);
+
+  PressKey(overlay, kReturnKey);
+  PressKey(overlay, kSpaceKey);
+  PressKey(overlay, "s");
+
+  EXPECT_EQ(spies.skip.count, 0);
+  EXPECT_EQ(spies.snooze.count, 0);
+}
+
 /// @test Verifies overlay remains independent from app theme properties.
 TEST(OverlayUiTest, OverlayPropertiesRemainUnchangedByThemeWork)
 {

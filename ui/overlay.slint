@@ -3,6 +3,8 @@
 import { VerticalBox, HorizontalBox } from "std-widgets.slint";
 import { Fonts } from "components/typography.slint";
 
+// Reachable with Tab and pressed with Enter or Space. A click does not focus it, and the overlay
+// gives no button the focus when it opens, so keys typed as the break starts press nothing.
 component OverlayActionButton inherits Rectangle {
     in property <string> label: "";
     callback pressed();
@@ -10,9 +12,15 @@ component OverlayActionButton inherits Rectangle {
     min-width: 150px;
     min-height: 48px;
     border-radius: 24px;
-    border-width: 1px;
-    border-color: #FFFFFF66;
-    background: touch-area.has-hover ? #FFFFFF22 : #FFFFFF14;
+    border-width: focus-scope.has-focus ? 3px : 1px;
+    border-color: focus-scope.has-focus ? white : #FFFFFF66;
+    background: touch-area.has-hover || focus-scope.has-focus ? #FFFFFF22 : #FFFFFF14;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.pressed();
+    }
 
     Text {
         text: root.label;
@@ -23,9 +31,20 @@ component OverlayActionButton inherits Rectangle {
         vertical-alignment: center;
     }
 
-    touch-area := TouchArea {
-        clicked => {
-            root.pressed();
+    focus-scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.pressed();
+                return accept;
+            }
+            reject
+        }
+
+        touch-area := TouchArea {
+            clicked => {
+                root.pressed();
+            }
         }
     }
 }

@@ -32,9 +32,6 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 13: Packaging Basics](#stage-13-packaging-basics)
   - [Stage 14: Controller Tests and Test Isolation](#stage-14-controller-tests-and-test-isolation)
   - [Stage 15: Review Fixes](#stage-15-review-fixes)
-  - [Stage 15: Review Fixes](#stage-15-review-fixes)
-  - [Stage 15: Review Fixes](#stage-15-review-fixes)
-  - [Stage 15: Review Fixes](#stage-15-review-fixes)
 
 ## How to Add an Entry
 
@@ -48,7 +45,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 14 are done. The latest full run (`ctest --preset=debug`, the Stage 12 benchmark follow-up of 2026-12-02) had 443 tests: 441 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 15 are done. The latest full run (`ctest --preset=debug`, Stage 15 on 2026-12-02) had 454 tests: 452 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -248,28 +245,9 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 - **Goal:** act on five reported issues: an int overflow in minute fields, message rotation restarting on every save, config paths with characters outside the ANSI code page, non-atomic config writes, and an overlay that only a mouse could use.
 - **Changes:**
-  - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.
-
-## Stage 15: Review Fixes
-
-- **Goal:** act on five reported issues: an int overflow in minute fields, message rotation restarting on every save, config paths with characters outside the ANSI code page, non-atomic config writes, and an overlay that only a mouse could use.
-- **Changes:**
-  - Minute fields: no overflow. `ParsePositiveInt` caps at `INT_MAX`, and minutes are multiplied by `Duration` (`std::chrono::seconds`, 64-bit), so the product is 64-bit; `Timer` counts down by deltas and has no `time_point` to overflow. A test pins the largest value. The report's line number pointed at `UpdateConfig`, which has moved.
-  - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.
-
-## Stage 15: Review Fixes
-
-- **Goal:** act on five reported issues: an int overflow in minute fields, message rotation restarting on every save, config paths with characters outside the ANSI code page, non-atomic config writes, and an overlay that only a mouse could use.
-- **Changes:**
-  - Minute fields: no overflow. `ParsePositiveInt` caps at `INT_MAX`, and minutes are multiplied by `Duration` (`std::chrono::seconds`, 64-bit), so the product is 64-bit; `Timer` counts down by deltas and has no `time_point` to overflow. A test pins the largest value. The report's line number pointed at `UpdateConfig`, which has moved.
-  - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.
-  - `ConfigManager::Save` writes `config.json.tmp`, flushes it to the disk (`_commit` / `fsync`) and renames it over `config.json`, so a crash or power loss leaves the old file or the new one. A failed write removes the temporary file and leaves the old config alone.
-
-## Stage 15: Review Fixes
-
-- **Goal:** act on five reported issues: an int overflow in minute fields, message rotation restarting on every save, config paths with characters outside the ANSI code page, non-atomic config writes, and an overlay that only a mouse could use.
-- **Changes:**
   - Minute fields: no overflow. `ParsePositiveInt` caps at `INT_MAX`, and minutes are multiplied by `Duration` (`std::chrono::seconds`, 64-bit), so the product is 64-bit; `Timer` counts down by deltas and has no `time_point` to overflow. A test pins the largest value. The report's line number pointed at `UpdateConfig`, which has moved.
   - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.
   - Unicode paths: `GetDefaultPath` reads `APPDATA` with `_wdupenv_s`; `std::getenv` replaces characters outside the ANSI code page with `?`. `ConfigManager` reads and writes through UTF-16 paths instead of `glz::read_file_json` / `write_file_json`, which take narrow names. MSVC's `path::string()` throws `std::system_error` for such paths, and it was used in log calls, so log and error text now goes through `PathToUtf8()` (`include/blinkbreak/path_text.hpp`). spdlog is built with `SPDLOG_WCHAR_FILENAMES` on Windows, because it otherwise opens the log file through the ANSI code page.
   - `ConfigManager::Save` writes `config.json.tmp`, flushes it to the disk (`_commit` / `fsync`) and renames it over `config.json`, so a crash or power loss leaves the old file or the new one. A failed write removes the temporary file and leaves the old config alone.
+  - Overlay buttons are focusable: Tab and Shift+Tab move between Skip and Snooze, Enter or Space presses the focused one, and a white border shows the focus. No button has the focus when the overlay opens and a click does not focus one, so keys typed as a break starts press nothing. The buttons have the accessible role "button".
+- **Validation:** `ctest --preset=debug`: 454 tests, 452 passed and the 2 system tests skipped (11 new). Debug app with a scratch `APPDATA` folder named `manual_Ж日😀` (an emoji is in no ANSI code page), 8 s / 6 s short breaks: config and log loaded and written there, the toast shortcut created there, overlays on all 4 monitors, Tab then Enter sent to the overlay skipped the break 3 s in, the next break showed the second message, and the log had no warnings or errors. Ended with `Stop-Process`.

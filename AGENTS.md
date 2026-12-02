@@ -97,7 +97,7 @@ ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run had 443 tests: 441 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 454 tests: 452 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -140,6 +140,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Every `.slint` file needs its own `NAMESPACE`** in `slint_target_sources()`, in the app and in the UI tests. Slint generates classes like `SharedGlobals` in every header; without namespaces they collide (an ODR violation) and the overlay crashes with `0xc0000005` in Release. `src/ui/slint_generated_odr_guard.cpp` includes all generated headers so a missing namespace fails the build; add new generated headers to it. (12B)
 - **Never touch Slint objects off the UI thread.** Worker threads capture a `slint::ComponentWeakHandle` and plain `std::string`s and convert to Slint types inside `slint::invoke_from_event_loop`. (7B)
 - **Do not use std-widgets `Button` in `ui/overlay.slint`.** It crashed `slint_cpp.dll` in full-screen multi-monitor overlays; use the custom `OverlayActionButton`. Do not push per-tick action or opacity updates to an overlay that is already shown. (9B)
+- **Never give an overlay button the focus when the overlay opens.** People are often typing when a break starts, and an Enter or Space would skip or snooze it. `OverlayActionButton` is reached with Tab and has `focus-on-click: false`. (15)
 - **Multi-monitor overlays:** one window per monitor, placed with `set_position` and `set_size` in physical pixels from Win32 before `set_fullscreen(true)`. `set_fullscreen` alone only covers the primary monitor. (8)
 - **Renderer:** `main.cpp` defaults `SLINT_BACKEND` to `winit-software`, because the GPU renderers draw portrait monitors stretched or misrotated. (8)
 - **`changed` handlers run later, from the event loop**, not inside the C++ setter. A C++ flag set around property writes cannot suppress them, and they fire for writes from C++ as well as for user input. Trigger saves from user actions instead (`toggled`, `accepted`, focus loss); the settings tab does this. (12F)

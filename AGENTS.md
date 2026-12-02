@@ -164,6 +164,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 ### Configuration
 
+- **Paths can hold characters outside the ANSI code page** (a user folder named in another script). Never pass `path.string()` or a `char` path to a file API or a log call: MSVC's `path::string()` throws `std::system_error` for such a path, and `std::getenv` and narrow file APIs replace the characters with `?`. Use `PathToUtf8()` for text, wide or `std::filesystem::path` APIs for files, and `.native()` for spdlog file sinks, which are built with `SPDLOG_WCHAR_FILENAMES`. (15)
 - **Glaze 9 validates UTF-8.** A hand-edited `config.json` with invalid UTF-8 fails to load, and the app falls back to the defaults. (12D)
 - **Changing a break interval resets the timers**; other settings keep them running (`BreakScheduler::UpdateConfig`). (9)
 - **Adding a config field** means updating `config_types.hpp` (struct and `glz::meta`), the defaults and validation in `ConfigManager`, `resources/config/default_config.json`, `SettingsForm` and the settings dialog binding in `AppController` if it is shown, and the tests.

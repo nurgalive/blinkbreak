@@ -59,6 +59,12 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
     GIT_TAG v1.17.0
 )
+# Without wide file names spdlog opens its log file through the ANSI code page,
+# which cannot name a user folder with other characters. A normal variable, like
+# BUILD_SHARED_LIBS above, overrides spdlog's option() and its cached OFF.
+if(WIN32)
+    set(SPDLOG_WCHAR_FILENAMES ON)
+endif()
 FetchContent_MakeAvailable(spdlog)
 target_compile_definitions(spdlog PRIVATE _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING)
 

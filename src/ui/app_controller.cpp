@@ -17,6 +17,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "blinkbreak/path_text.hpp"
 #include "core/settings_form.hpp"
 #include "main_window.h"
 #include "platform/platform_interface.hpp"
@@ -123,7 +124,7 @@ bool AppController::Initialize()
   if (loaded)
   {
     config_ = loaded.value();
-    spdlog::info("Configuration loaded from {}", config_path_.string());
+    spdlog::info("Configuration loaded from {}", PathToUtf8(config_path_));
   }
   else
   {

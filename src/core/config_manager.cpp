@@ -3,6 +3,8 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -16,6 +18,8 @@
 
 #include <glaze/glaze.hpp>
 #include <spdlog/spdlog.h>
+
+#include "blinkbreak/path_text.hpp"
 
 namespace blinkbreak
 {
@@ -118,22 +122,31 @@ ConfigManager::~ConfigManager() = default;
 
 ConfigResult<AppConfig> ConfigManager::Load(const std::filesystem::path& path)
 {
-  spdlog::info("Loading configuration from: {}", path.string());
+  spdlog::info("Loading configuration from: {}", PathToUtf8(path));
 
   if (!std::filesystem::exists(path))
   {
     return std::unexpected(
-        ConfigError{.message = "Configuration file not found", .field = path.string()});
+        ConfigError{.message = "Configuration file not found", .field = PathToUtf8(path)});
   }
 
+  // std::ifstream takes the path as UTF-16 on Windows; glz::read_file_json would need a narrow
+  // name, which cannot hold every user folder name.
+  std::ifstream file(path, std::ios::binary);
+  if (!file)
+  {
+    return std::unexpected(
+        ConfigError{.message = "Cannot open configuration file", .field = PathToUtf8(path)});
+  }
+  const std::string buffer{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+
   AppConfig config = GetDefault();
-  std::string buffer;
-  auto error = glz::read_file_json(config, path.string(), buffer);
+  auto error = glz::read_json(config, buffer);
   if (error)
   {
     return std::unexpected(
         ConfigError{.message = "Failed to parse configuration: " + glz::format_error(error, buffer),
-                    .field = path.string()});
+                    .field = PathToUtf8(path)});
   }
 
   spdlog::debug("Configuration loaded successfully");
@@ -142,7 +155,7 @@ ConfigResult<AppConfig> ConfigManager::Load(const std::filesystem::path& path)
 
 ConfigResult<void> ConfigManager::Save(const AppConfig& config, const std::filesystem::path& path)
 {
-  spdlog::info("Saving configuration to: {}", path.string());
+  spdlog::info("Saving configuration to: {}", PathToUtf8(path));
 
   auto errors = Validate(config);
   if (!errors.empty())
@@ -160,7 +173,7 @@ ConfigResult<void> ConfigManager::Save(const AppConfig& config, const std::files
     if (ec)
     {
       return std::unexpected(ConfigError{.message = "Failed to create directory: " + ec.message(),
-                                         .field = parent.string()});
+                                         .field = PathToUtf8(parent)});
     }
   }
 
@@ -170,14 +183,14 @@ ConfigResult<void> ConfigManager::Save(const AppConfig& config, const std::files
   {
     return std::unexpected(ConfigError{.message = "Failed to save configuration (error code: " +
                                                   std::to_string(static_cast<int>(error.ec)) + ")",
-                                       .field = path.string()});
+                                       .field = PathToUtf8(path)});
   }
 
   if (const auto write_error = WriteFileAtomically(path, buffer))
   {
     return std::unexpected(
         ConfigError{.message = "Failed to save configuration: " + write_error.message(),
-                    .field = path.string()});
+                    .field = PathToUtf8(path)});
   }
 
   spdlog::debug("Configuration saved successfully");
@@ -310,10 +323,17 @@ AppConfig ConfigManager::GetDefault()
 std::filesystem::path ConfigManager::GetDefaultPath()
 {
 #ifdef _WIN32
-  const char* appdata = std::getenv("APPDATA");
-  if (appdata)
+  // The wide variable keeps characters outside the ANSI code page, which std::getenv replaces
+  // with '?' (a user folder named in Cyrillic or Chinese on a Western Windows, for example).
+  wchar_t* appdata = nullptr;
+  std::size_t length = 0;
+  if (_wdupenv_s(&appdata, &length, L"APPDATA") == 0 && appdata != nullptr)
   {
-    return std::filesystem::path(appdata) / "BlinkBreak" / "config.json";
+    const std::unique_ptr<wchar_t, decltype(&std::free)> owner(appdata, &std::free);
+    if (*appdata != L'\0')
+    {
+      return std::filesystem::path(appdata) / L"BlinkBreak" / L"config.json";
+    }
   }
   return std::filesystem::path("config.json");
 #else

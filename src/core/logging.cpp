@@ -8,12 +8,14 @@
 #include <cctype>
 #include <exception>
 #include <format>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
+#include "blinkbreak/path_text.hpp"
 #include "config_manager.hpp"
 
 namespace blinkbreak
@@ -72,14 +74,18 @@ std::shared_ptr<spdlog::logger> CreateAppLogger(const LogSettings& settings, std
       {
         std::filesystem::create_directories(settings.file.parent_path());
       }
+      // spdlog is built with SPDLOG_WCHAR_FILENAMES on Windows, so it takes the UTF-16 path and
+      // opens a file in any user folder. path::string() would go through the ANSI code page.
+      static_assert(std::is_same_v<spdlog::filename_t, std::filesystem::path::string_type>,
+                    "spdlog must take native file names (SPDLOG_WCHAR_FILENAMES on Windows)");
       sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-          settings.file.string(), kMaxLogFileSize, kMaxRotatedLogFiles));
+          settings.file.native(), kMaxLogFileSize, kMaxRotatedLogFiles));
     }
     catch (const std::exception& e)
     {
       if (error != nullptr)
       {
-        *error = std::format("Cannot open log file {}: {}", settings.file.string(), e.what());
+        *error = std::format("Cannot open log file {}: {}", PathToUtf8(settings.file), e.what());
       }
     }
   }

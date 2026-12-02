@@ -16,6 +16,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "blinkbreak/path_text.hpp"
+
 #ifdef _WIN32
   #include <objbase.h>
   #include <shlobj.h>
@@ -254,7 +256,7 @@ bool RemoveShortcutToOtherExecutable(const std::filesystem::path& shortcut,
 
   if (!target)
   {
-    spdlog::warn("WinToast: cannot read the target of {}", shortcut.string());
+    spdlog::warn("WinToast: cannot read the target of {}", PathToUtf8(shortcut));
     return false;
   }
   if (SameExecutable(*target, executable))
@@ -276,12 +278,12 @@ bool RemoveShortcutToOtherExecutable(const std::filesystem::path& shortcut,
   }
   if (!removed)
   {
-    spdlog::warn("WinToast: cannot remove {}, which starts {}: {}", shortcut.string(),
-                 target->string(), ec.message());
+    spdlog::warn("WinToast: cannot remove {}, which starts {}: {}", PathToUtf8(shortcut),
+                 PathToUtf8(*target), ec.message());
     return false;
   }
   spdlog::info("WinToast: removed {}, which started {}; it is created again for {}",
-               shortcut.string(), target->string(), executable.string());
+               PathToUtf8(shortcut), PathToUtf8(*target), PathToUtf8(executable));
   return true;
 #else
   static_cast<void>(shortcut);

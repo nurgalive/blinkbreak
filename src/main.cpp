@@ -21,6 +21,7 @@
 #include <blinkbreak/version.hpp>
 #include <spdlog/spdlog.h>
 
+#include "blinkbreak/path_text.hpp"
 #include "core/command_line.hpp"
 #include "core/logging.hpp"
 #include "platform/platform_interface.hpp"
@@ -100,7 +101,7 @@ void ConfigureLogging(const blinkbreak::CommandLineOptions& options)
   spdlog::info("{} v{}", blinkbreak::kAppName, blinkbreak::kVersionString);
   if (file_error.empty())
   {
-    spdlog::info("Logging to {} at level {}", settings.file.string(),
+    spdlog::info("Logging to {} at level {}", blinkbreak::PathToUtf8(settings.file),
                  spdlog::level::to_string_view(settings.level));
   }
   else

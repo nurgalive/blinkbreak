@@ -1,6 +1,7 @@
 /// @file test_config_manager.cpp
 /// @brief Unit tests for the ConfigManager class.
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -384,6 +385,41 @@ TEST_F(ConfigManagerTest, SaveKeepsTheOldFileWhenTheNewOneCannotBeWritten)
   ASSERT_TRUE(loaded.has_value());
   EXPECT_EQ(loaded->short_break.interval, 555s);
 }
+
+/// @test Save and Load work in a folder whose name no ANSI code page can hold.
+TEST_F(ConfigManagerTest, SaveAndLoadWorkInAFolderOutsideTheAnsiCodePage)
+{
+  const auto path =
+      test_dir_ / std::filesystem::path(u8"\u0416\u65E5\U0001F600") / "BlinkBreak" / "config.json";
+  auto original = ConfigManager::GetDefault();
+  original.short_break.interval = 999s;
+
+  const auto saved = config_manager_->Save(original, path);
+  ASSERT_TRUE(saved.has_value()) << saved.error().message;
+  auto loaded = config_manager_->Load(path);
+
+  ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+  EXPECT_EQ(loaded->short_break.interval, 999s);
+}
+
+#ifdef _WIN32
+/// @test GetDefaultPath keeps an APPDATA folder name that no ANSI code page can hold.
+TEST_F(ConfigManagerTest, GetDefaultPathKeepsAppDataOutsideTheAnsiCodePage)
+{
+  wchar_t* saved = nullptr;
+  std::size_t length = 0;
+  ASSERT_EQ(_wdupenv_s(&saved, &length, L"APPDATA"), 0);
+  const std::wstring old_value = saved != nullptr ? saved : L"";
+  std::free(saved);
+
+  const std::wstring appdata = L"C:\\Users\\\u0416\u65E5\U0001F600\\AppData\\Roaming";
+  ASSERT_EQ(_wputenv_s(L"APPDATA", appdata.c_str()), 0);
+  const auto path = ConfigManager::GetDefaultPath();
+  _wputenv_s(L"APPDATA", old_value.c_str());
+
+  EXPECT_EQ(path, std::filesystem::path(appdata) / L"BlinkBreak" / L"config.json");
+}
+#endif
 
 /// @test Load and Save roundtrip.
 TEST_F(ConfigManagerTest, LoadSaveRoundtrip)

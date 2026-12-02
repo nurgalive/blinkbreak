@@ -105,6 +105,20 @@ TEST_F(AppLoggerTest, CreatesFolderAndWritesMessagesAtOrAboveLevel)
   EXPECT_EQ(text.find("hidden debug line"), std::string::npos);
 }
 
+TEST_F(AppLoggerTest, WritesToAFolderOutsideTheAnsiCodePage)
+{
+  // No ANSI code page has the emoji, so a narrow file name could not reach this folder.
+  const auto file = test_dir_ / std::filesystem::path(u8"Ж日\U0001F600") / "blinkbreak.log";
+  std::string error;
+  {
+    auto logger = CreateAppLogger({.level = spdlog::level::info, .file = file}, &error);
+    logger->info("unicode folder line");
+    logger->flush();
+  }
+  EXPECT_TRUE(error.empty()) << error;
+  EXPECT_NE(ReadFile(file).find("unicode folder line"), std::string::npos);
+}
+
 TEST_F(AppLoggerTest, AppendsToAnExistingFile)
 {
   const auto file = test_dir_ / "blinkbreak.log";

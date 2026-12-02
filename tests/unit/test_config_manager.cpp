@@ -350,6 +350,41 @@ TEST_F(ConfigManagerTest, SaveRejectsInvalidConfig)
   EXPECT_FALSE(result.has_value());
 }
 
+/// @test Save replaces an existing file and leaves no temporary file behind.
+TEST_F(ConfigManagerTest, SaveReplacesExistingFileWithoutLeavingATempFile)
+{
+  auto path = CreateTestFile("{\"old\": true}", "config.json");
+  auto config = ConfigManager::GetDefault();
+  config.short_break.interval = 777s;
+
+  ASSERT_TRUE(config_manager_->Save(config, path));
+
+  auto loaded = config_manager_->Load(path);
+  ASSERT_TRUE(loaded.has_value());
+  EXPECT_EQ(loaded->short_break.interval, 777s);
+  EXPECT_FALSE(std::filesystem::exists(test_dir_ / "config.json.tmp"));
+}
+
+/// @test A save that cannot write the new file leaves the old file as it was.
+TEST_F(ConfigManagerTest, SaveKeepsTheOldFileWhenTheNewOneCannotBeWritten)
+{
+  auto original = ConfigManager::GetDefault();
+  original.short_break.interval = 555s;
+  const auto path = test_dir_ / "config.json";
+  ASSERT_TRUE(config_manager_->Save(original, path));
+  // A folder where the temporary file goes makes writing it fail.
+  std::filesystem::create_directories(test_dir_ / "config.json.tmp");
+
+  auto changed = original;
+  changed.short_break.interval = 444s;
+  const auto result = config_manager_->Save(changed, path);
+
+  EXPECT_FALSE(result.has_value());
+  auto loaded = config_manager_->Load(path);
+  ASSERT_TRUE(loaded.has_value());
+  EXPECT_EQ(loaded->short_break.interval, 555s);
+}
+
 /// @test Load and Save roundtrip.
 TEST_F(ConfigManagerTest, LoadSaveRoundtrip)
 {

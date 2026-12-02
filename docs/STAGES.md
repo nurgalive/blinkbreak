@@ -33,6 +33,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 14: Controller Tests and Test Isolation](#stage-14-controller-tests-and-test-isolation)
   - [Stage 15: Review Fixes](#stage-15-review-fixes)
   - [Stage 15: Review Fixes](#stage-15-review-fixes)
+  - [Stage 15: Review Fixes](#stage-15-review-fixes)
 
 ## How to Add an Entry
 
@@ -254,3 +255,11 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Changes:**
   - Minute fields: no overflow. `ParsePositiveInt` caps at `INT_MAX`, and minutes are multiplied by `Duration` (`std::chrono::seconds`, 64-bit), so the product is 64-bit; `Timer` counts down by deltas and has no `time_point` to overflow. A test pins the largest value. The report's line number pointed at `UpdateConfig`, which has moved.
   - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.
+
+## Stage 15: Review Fixes
+
+- **Goal:** act on five reported issues: an int overflow in minute fields, message rotation restarting on every save, config paths with characters outside the ANSI code page, non-atomic config writes, and an overlay that only a mouse could use.
+- **Changes:**
+  - Minute fields: no overflow. `ParsePositiveInt` caps at `INT_MAX`, and minutes are multiplied by `Duration` (`std::chrono::seconds`, 64-bit), so the product is 64-bit; `Timer` counts down by deltas and has no `time_point` to overflow. A test pins the largest value. The report's line number pointed at `UpdateConfig`, which has moved.
+  - `BreakScheduler::UpdateConfig` calls `MessageProvider::SetMessages` only when a message list changed. `SetMessages` restarts the rotation and reshuffles, so every settings save showed the first message again.
+  - `ConfigManager::Save` writes `config.json.tmp`, flushes it to the disk (`_commit` / `fsync`) and renames it over `config.json`, so a crash or power loss leaves the old file or the new one. A failed write removes the temporary file and leaves the old config alone.

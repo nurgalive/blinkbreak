@@ -1,7 +1,18 @@
 #include "config_manager.hpp"
 
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
+#include <string_view>
+#include <system_error>
+
+#ifdef _WIN32
+  #include <io.h>
+#else
+  #include <unistd.h>
+#endif
 
 #include <glaze/glaze.hpp>
 #include <spdlog/spdlog.h>
@@ -15,6 +26,85 @@ const AppConfig& DefaultConfig()
 {
   static const AppConfig kDefaultConfig = ConfigManager::GetDefault();
   return kDefaultConfig;
+}
+
+struct FileCloser
+{
+  void operator()(std::FILE* file) const { std::fclose(file); }
+};
+using UniqueFile = std::unique_ptr<std::FILE, FileCloser>;
+
+std::error_code LastCrtError()
+{
+  return {errno, std::generic_category()};
+}
+
+/// Opens @p path for binary writing. On Windows it passes the UTF-16 path, so any user folder
+/// name works, not only names in the ANSI code page.
+UniqueFile OpenForWriting(const std::filesystem::path& path)
+{
+#ifdef _WIN32
+  std::FILE* file = nullptr;
+  if (_wfopen_s(&file, path.c_str(), L"wb") != 0)
+  {
+    return nullptr;
+  }
+  return UniqueFile(file);
+#else
+  return UniqueFile(std::fopen(path.c_str(), "wb"));
+#endif
+}
+
+/// Writes the file's buffered data through to the disk.
+bool FlushToDisk(std::FILE* file)
+{
+  if (std::fflush(file) != 0)
+  {
+    return false;
+  }
+#ifdef _WIN32
+  return _commit(_fileno(file)) == 0;
+#else
+  return fsync(fileno(file)) == 0;
+#endif
+}
+
+/// Replaces @p path with @p text. The text goes to a temporary file next to it first, which is
+/// flushed to the disk and then renamed over @p path, so a crash or power loss during a save
+/// leaves the old file or the new one, never a truncated one.
+std::error_code WriteFileAtomically(const std::filesystem::path& path, std::string_view text)
+{
+  std::filesystem::path temp_path = path;
+  temp_path += ".tmp";
+
+  std::error_code ec;
+  {
+    UniqueFile file = OpenForWriting(temp_path);
+    if (!file)
+    {
+      return LastCrtError();
+    }
+    if (std::fwrite(text.data(), 1, text.size(), file.get()) != text.size() ||
+        !FlushToDisk(file.get()))
+    {
+      ec = LastCrtError();
+    }
+    if (std::fclose(file.release()) != 0 && !ec)
+    {
+      ec = LastCrtError();
+    }
+  }
+
+  if (!ec)
+  {
+    std::filesystem::rename(temp_path, path, ec);
+  }
+  if (ec)
+  {
+    std::error_code ignored;
+    std::filesystem::remove(temp_path, ignored);
+  }
+  return ec;
 }
 
 }  // namespace
@@ -75,12 +165,19 @@ ConfigResult<void> ConfigManager::Save(const AppConfig& config, const std::files
   }
 
   std::string buffer;
-  auto error = glz::write_file_json(config, path.string(), buffer);
+  auto error = glz::write_json(config, buffer);
   if (error)
   {
     return std::unexpected(ConfigError{.message = "Failed to save configuration (error code: " +
                                                   std::to_string(static_cast<int>(error.ec)) + ")",
                                        .field = path.string()});
+  }
+
+  if (const auto write_error = WriteFileAtomically(path, buffer))
+  {
+    return std::unexpected(
+        ConfigError{.message = "Failed to save configuration: " + write_error.message(),
+                    .field = path.string()});
   }
 
   spdlog::debug("Configuration saved successfully");

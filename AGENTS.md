@@ -73,7 +73,7 @@ tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
 cmake/             BlinkBreakRuntimeDlls.cmake
-scripts/           icon conversion, Dr. Memory runner, compile_commands.json helper
+scripts/           icon conversion, Dr. Memory runner
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -91,9 +91,8 @@ ctest --preset=debug -R "^integration_"
 ctest --preset=debug -R "^perf_"
 build/debug/tests/Debug/blinkbreak_tests.exe --gtest_filter="BreakSchedulerTest.*"
 
-cmake --preset ninja-debug; cmake --build --preset ninja-debug       # Ninja build for clangd
+cmake --preset ninja-debug; cmake --build --preset ninja-debug       # Ninja build; clangd reads its database
 ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-debug test preset
-python scripts/update_compile_commands.py                            # refresh compile_commands.json
 
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```

@@ -71,11 +71,7 @@ ctest --test-dir build/ninja-debug --output-on-failure
 Every executable gets the DLLs it needs (Slint) copied next to it after each build, by `blinkbreak_copy_runtime_dlls()` in `cmake/BlinkBreakRuntimeDlls.cmake`.
 Add that call for any new executable target, or it fails to start with `0xC0000135` (DLL not found).
 
-Generate and patch compile commands:
-
-```bash
-python scripts/update_compile_commands.py
-```
+The Ninja build also writes the compilation database for clangd (see [Clangd support](#clangd-support)).
 
 #### Debug dev build
 
@@ -161,17 +157,14 @@ Use simple, exported properties and callbacks so UI tests can drive logic withou
 
 ### Clangd support
 
-A `compile_commands.json` is required for clangd. It holds absolute paths for one checkout, so it is not committed (`.gitignore` lists it); generate your own after cloning and after adding or removing source files.
-
-To generate it safely, run the ninja debug preset and our update script. The script copies the compilation database to the root folder, switches MSVC flags to clang-cl compatible flags, and formats the output properly.
+clangd reads `build/ninja-debug/compile_commands.json`, which `.clangd` names as its `CompilationDatabase`. CMake writes it when it configures the ninja debug preset, and the build generates the Slint headers the sources include:
 
 ```bash
 cmake --preset ninja-debug
 cmake --build --preset ninja-debug
-python scripts/update_compile_commands.py
 ```
 
-Verify that `compile_commands.json` now exists at the root of the project.
+The database holds absolute paths for one checkout, so it is not committed. CMake rewrites it on every configure, including the automatic one after a `CMakeLists.txt` change, so it stays in step with the source list.
 
 ### Clang-Format
 

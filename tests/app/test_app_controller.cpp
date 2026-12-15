@@ -328,6 +328,51 @@ TEST_F(AppControllerTest, ToastSkipDuringTheBreakEndsIt)
   EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
 }
 
+TEST_F(AppControllerTest, ToastOffersOnlyTheAllowedActions)
+{
+  auto config = QuickConfig();
+  config.overlay.allow_skip = false;
+  harness_.Initialize(config);
+  harness_.AdvanceTime(50s + 200ms);
+
+  auto& toasts = harness_.GetNotificationManager();
+  ASSERT_EQ(toasts.GetShowCount(), 1);
+  EXPECT_FALSE(toasts.GetLastActions().skip);
+  EXPECT_TRUE(toasts.GetLastActions().snooze);
+}
+
+TEST_F(AppControllerTest, ToastSkipIsIgnoredOnceSkippingIsNotAllowed)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+  ASSERT_TRUE(harness_.GetNotificationManager().GetLastActions().skip);
+
+  // The toast with a Skip button is still on screen when the user turns skipping off.
+  auto config = harness_.GetConfig();
+  config.overlay.allow_skip = false;
+  harness_.UpdateConfig(config);
+  harness_.SimulateNotificationAction(platform::NotificationAction::SkipBreak);
+  harness_.AdvanceTime(10s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+TEST_F(AppControllerTest, ToastSnoozeDuringTheBreakIsIgnoredOnceSnoozingIsNotAllowed)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+
+  auto config = harness_.GetConfig();
+  config.overlay.allow_snooze = false;
+  harness_.UpdateConfig(config);
+  harness_.SimulateNotificationAction(platform::NotificationAction::SnoozeBreak);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+}
+
 TEST_F(AppControllerTest, ToastClickShowsTheMainWindow)
 {
   auto config = QuickConfig();

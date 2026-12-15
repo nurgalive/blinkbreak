@@ -46,10 +46,12 @@ public:
     return true;
   }
 
-  int64_t Show(const std::string& title, const std::string& message) override
+  int64_t Show(const std::string& title, const std::string& message,
+               const platform::ToastActions& actions) override
   {
     (void)title;
     (void)message;
+    (void)actions;
     if (!initialized_)
     {
       return -1;
@@ -102,7 +104,7 @@ TEST(NotificationManagerTest, MockNotificationManagerShowReturnsId)
   MockNotificationManager manager;
   manager.Initialize();
 
-  const int64_t id = manager.Show("Title", "Body");
+  const int64_t id = manager.Show("Title", "Body", {});
   EXPECT_GE(id, 0);
 }
 
@@ -140,17 +142,17 @@ TEST(NotificationManagerTest, MockNotificationManagerShowWithEmptyStrings)
   MockNotificationManager manager;
   manager.Initialize();
 
-  const int64_t id = manager.Show("", "");
+  const int64_t id = manager.Show("", "", {});
   EXPECT_GE(id, 0);
 }
 
 TEST(NotificationManagerTest, MockNotificationManagerShowAfterInitialize)
 {
   MockNotificationManager manager;
-  EXPECT_EQ(manager.Show("Title", "Body"), -1);
+  EXPECT_EQ(manager.Show("Title", "Body", {}), -1);
 
   manager.Initialize();
-  EXPECT_GE(manager.Show("Title", "Body"), 0);
+  EXPECT_GE(manager.Show("Title", "Body", {}), 0);
 }
 
 TEST(NotificationManagerTest, MockNotificationManagerMultipleShowCalls)
@@ -158,8 +160,8 @@ TEST(NotificationManagerTest, MockNotificationManagerMultipleShowCalls)
   MockNotificationManager manager;
   manager.Initialize();
 
-  const int64_t id1 = manager.Show("Title1", "Body1");
-  const int64_t id2 = manager.Show("Title2", "Body2");
+  const int64_t id1 = manager.Show("Title1", "Body1", {});
+  const int64_t id2 = manager.Show("Title2", "Body2", {});
   EXPECT_NE(id1, id2);
 }
 
@@ -189,6 +191,7 @@ struct FakeToastLog
   std::mutex mutex;
   int initialize_calls = 0;
   std::vector<std::string> shown;
+  std::vector<platform::ToastActions> shown_actions;
   std::vector<int64_t> hidden;
   std::thread::id backend_thread;
   std::function<void(platform::NotificationAction)> on_action;
@@ -213,10 +216,12 @@ public:
   }
 
   int64_t Show(const std::string& title, const std::string& message,
+               const platform::ToastActions& actions,
                std::function<void(platform::NotificationAction)> on_action) override
   {
     std::lock_guard lock(log_->mutex);
     log_->shown.push_back(title + "|" + message);
+    log_->shown_actions.push_back(actions);
     log_->on_action = std::move(on_action);
     return 40 + static_cast<int64_t>(log_->shown.size());
   }
@@ -272,7 +277,7 @@ TEST(NotificationManagerWinTest, FailedInitializeIsTriedAgain)
 
   EXPECT_FALSE(manager->Initialize());
   EXPECT_FALSE(manager->Initialize());
-  EXPECT_EQ(manager->Show("Title", "Body"), -1);
+  EXPECT_EQ(manager->Show("Title", "Body", {}), -1);
 
   std::lock_guard lock(log->mutex);
   EXPECT_EQ(log->initialize_calls, 2);
@@ -284,7 +289,7 @@ TEST(NotificationManagerWinTest, ShowBeforeInitializeShowsNothing)
   auto log = std::make_shared<FakeToastLog>();
   auto manager = MakeManager(log);
 
-  EXPECT_EQ(manager->Show("Title", "Body"), -1);
+  EXPECT_EQ(manager->Show("Title", "Body", {}), -1);
 
   std::lock_guard lock(log->mutex);
   EXPECT_TRUE(log->shown.empty());
@@ -296,7 +301,7 @@ TEST(NotificationManagerWinTest, ShowPassesTheTextAndReturnsTheBackendId)
   auto manager = MakeManager(log);
   ASSERT_TRUE(manager->Initialize());
 
-  EXPECT_EQ(manager->Show("Short break in 30 seconds", "Blink"), 41);
+  EXPECT_EQ(manager->Show("Short break in 30 seconds", "Blink", {}), 41);
 
   std::lock_guard lock(log->mutex);
   ASSERT_EQ(log->shown.size(), 1u);
@@ -311,7 +316,7 @@ TEST(NotificationManagerWinTest, ToastActionsReachTheCallback)
   manager->SetOnAction([&actions](platform::NotificationAction action)
                        { actions.push_back(action); });
   ASSERT_TRUE(manager->Initialize());
-  ASSERT_GE(manager->Show("Title", "Body"), 0);
+  ASSERT_GE(manager->Show("Title", "Body", {}), 0);
 
   std::function<void(platform::NotificationAction)> on_action;
   {
@@ -340,12 +345,45 @@ TEST(NotificationManagerWinTest, HideForwardsOnlyValidIds)
   EXPECT_EQ(log->hidden[0], 41);
 }
 
+TEST(NotificationManagerWinTest, ShowPassesTheButtonsToTheBackend)
+{
+  auto log = std::make_shared<FakeToastLog>();
+  auto manager = MakeManager(log);
+  ASSERT_TRUE(manager->Initialize());
+
+  ASSERT_GE(manager->Show("Title", "Body", {.skip = false, .snooze = true}), 0);
+
+  std::lock_guard lock(log->mutex);
+  ASSERT_EQ(log->shown_actions.size(), 1u);
+  EXPECT_FALSE(log->shown_actions[0].skip);
+  EXPECT_TRUE(log->shown_actions[0].snooze);
+}
+
 TEST(NotificationManagerWinTest, ToastButtonsMapToSkipAndSnooze)
 {
-  EXPECT_EQ(platform::NotificationActionFromButton(0), platform::NotificationAction::SkipBreak);
-  EXPECT_EQ(platform::NotificationActionFromButton(1), platform::NotificationAction::SnoozeBreak);
-  EXPECT_EQ(platform::NotificationActionFromButton(2), platform::NotificationAction::Clicked);
-  EXPECT_EQ(platform::NotificationActionFromButton(-1), platform::NotificationAction::Clicked);
+  using platform::NotificationAction;
+  using platform::NotificationActionFromButton;
+  const platform::ToastActions both{.skip = true, .snooze = true};
+
+  EXPECT_EQ(NotificationActionFromButton(0, both), NotificationAction::SkipBreak);
+  EXPECT_EQ(NotificationActionFromButton(1, both), NotificationAction::SnoozeBreak);
+  EXPECT_EQ(NotificationActionFromButton(2, both), NotificationAction::Clicked);
+  EXPECT_EQ(NotificationActionFromButton(-1, both), NotificationAction::Clicked);
+}
+
+TEST(NotificationManagerWinTest, ToastButtonsLeftOutDoNotShiftTheOthers)
+{
+  using platform::NotificationAction;
+  using platform::NotificationActionFromButton;
+  const platform::ToastActions snooze_only{.skip = false, .snooze = true};
+  const platform::ToastActions skip_only{.skip = true, .snooze = false};
+  const platform::ToastActions none{.skip = false, .snooze = false};
+
+  EXPECT_EQ(NotificationActionFromButton(0, snooze_only), NotificationAction::SnoozeBreak);
+  EXPECT_EQ(NotificationActionFromButton(1, snooze_only), NotificationAction::Clicked);
+  EXPECT_EQ(NotificationActionFromButton(0, skip_only), NotificationAction::SkipBreak);
+  EXPECT_EQ(NotificationActionFromButton(1, skip_only), NotificationAction::Clicked);
+  EXPECT_EQ(NotificationActionFromButton(0, none), NotificationAction::Clicked);
 }
 
 // ============================================================================
@@ -506,7 +544,7 @@ TEST(NotificationManagerWinSystemTest, ShowsAndHidesARealToast)
 
   ScopedTestAppData appdata;
   ASSERT_TRUE(manager->Initialize());
-  const int64_t id = manager->Show("BlinkBreak", "Test notification");
+  const int64_t id = manager->Show("BlinkBreak", "Test notification", {});
   EXPECT_GE(id, 0);
   manager->Hide(id);
 }

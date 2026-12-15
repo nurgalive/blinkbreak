@@ -214,6 +214,13 @@ enum class NotificationAction
   SnoozeBreak  ///< User clicked the "Snooze break" action button.
 };
 
+/// @brief The action buttons a toast offers.
+struct ToastActions
+{
+  bool skip = true;    ///< A "Skip break" button.
+  bool snooze = true;  ///< A "Snooze break" button.
+};
+
 /// @brief Interface for managing OS toast notifications.
 class INotificationManager
 {
@@ -228,8 +235,10 @@ public:
   /// @brief Shows a toast notification with action buttons.
   /// @param title The notification title (first line).
   /// @param message The notification body text (second line).
+  /// @param actions The buttons to show.
   /// @return A non-negative toast ID on success, or -1 on failure.
-  virtual int64_t Show(const std::string& title, const std::string& message) = 0;
+  virtual int64_t Show(const std::string& title, const std::string& message,
+                       const ToastActions& actions) = 0;
 
   /// @brief Hides (dismisses) a previously shown notification.
   /// @param toast_id The ID returned by Show().

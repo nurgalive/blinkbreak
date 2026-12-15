@@ -36,10 +36,11 @@ public:
   /// @return True on success.
   virtual bool Initialize() = 0;
 
-  /// @brief Shows a toast with Skip and Snooze buttons.
+  /// @brief Shows a toast with the Skip and Snooze buttons that @p actions asks for.
   /// @param on_action Called with the user's action, on a thread the backend chooses.
   /// @return The toast ID, or -1 on failure.
   virtual int64_t Show(const std::string& title, const std::string& message,
+                       const ToastActions& actions,
                        std::function<void(NotificationAction)> on_action) = 0;
 
   /// @brief Removes a toast.
@@ -47,9 +48,12 @@ public:
 };
 
 /// @brief Maps the index of a toast button to the action it stands for.
-/// @param button_index 0 for **Skip break**, 1 for **Snooze break**.
+/// @param button_index The button's position: **Skip break** comes first, then **Snooze break**,
+/// leaving out the buttons the toast does not show.
+/// @param actions The buttons the toast shows.
 /// @return SkipBreak, SnoozeBreak, or Clicked for any other index.
-[[nodiscard]] NotificationAction NotificationActionFromButton(int button_index);
+[[nodiscard]] NotificationAction NotificationActionFromButton(int button_index,
+                                                              const ToastActions& actions);
 
 /// @brief Deletes a shortcut that launches an executable other than @p executable.
 ///
@@ -79,7 +83,8 @@ public:
   NotificationManagerWin& operator=(NotificationManagerWin&&) = delete;
 
   bool Initialize() override;
-  int64_t Show(const std::string& title, const std::string& message) override;
+  int64_t Show(const std::string& title, const std::string& message,
+               const ToastActions& actions) override;
   void Hide(int64_t toast_id) override;
   void SetOnAction(std::function<void(NotificationAction)> callback) override;
   [[nodiscard]] bool IsSupported() const override;

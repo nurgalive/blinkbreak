@@ -1552,6 +1552,19 @@ void AppController::OnNotificationAction(platform::NotificationAction action)
 {
   spdlog::info("Notification action: {}", static_cast<int>(action));
 
+  // A toast shown before skipping or snoozing was turned off still has the button.
+  bool allowed = true;
+  {
+    std::lock_guard lock(mutex_);
+    allowed = (action != platform::NotificationAction::SkipBreak || config_.overlay.allow_skip) &&
+              (action != platform::NotificationAction::SnoozeBreak || config_.overlay.allow_snooze);
+  }
+  if (!allowed)
+  {
+    spdlog::info("Ignoring the toast button: the settings no longer allow it");
+    action = platform::NotificationAction::Dismissed;
+  }
+
   if (action == platform::NotificationAction::Clicked)
   {
     ShowMainWindow();
@@ -1602,9 +1615,11 @@ void AppController::OnNotificationAction(platform::NotificationAction action)
 void AppController::ShowPreBreakNotification(BreakType type, Duration time_until)
 {
   NotificationConfig notification_config;
+  platform::ToastActions actions;
   {
     std::lock_guard lock(mutex_);
     notification_config = config_.notification;
+    actions = {.skip = config_.overlay.allow_skip, .snooze = config_.overlay.allow_snooze};
     pending_notification_break_ = type;
     pending_notification_action_.reset();
   }
@@ -1644,7 +1659,7 @@ void AppController::ShowPreBreakNotification(BreakType type, Duration time_until
 
   const std::string title =
       std::format("{} break in {} seconds", BreakTypeToString(type), time_until.count());
-  const auto toast_id = notification_manager_->Show(title, message);
+  const auto toast_id = notification_manager_->Show(title, message, actions);
   {
     std::lock_guard lock(mutex_);
     active_toast_id_ = toast_id;

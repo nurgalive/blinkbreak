@@ -33,6 +33,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 14: Controller Tests and Test Isolation](#stage-14-controller-tests-and-test-isolation)
   - [Stage 15: Review Fixes](#stage-15-review-fixes)
   - [Stage 16: Settings Tab Layout](#stage-16-settings-tab-layout)
+  - [Stage 17: Hidden Settings and Start with Windows](#stage-17-hidden-settings-and-start-with-windows)
 
 ## How to Add an Entry
 
@@ -264,3 +265,10 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - An error shows as a tinted note under its row; one that belongs to no field shows at the top of the page instead of below the last row. In the first version the note covered the next row, because a `min-height` on the row's `Rectangle` replaced the height its layout asked for.
   - Switches and number fields take their row's label as accessible label; before, they had none.
 - **Validation:** `ctest --preset=debug`: 459 tests, 457 passed and the 2 system tests skipped (5 new). The three tests for disabled rows fail when the `enabled` bindings are removed. Debug app with a scratch `APPDATA`, captured with `PrintWindow` in light and dark: rows and controls line up. Driven through UI Automation: a long-break length of 4 saved 240 s; turning notifications off saved and disabled the warning field at once; choosing Dark saved `follow_system: false, dark_mode: true` and turned the window dark; an invalid interval showed the note and pushed the rows below it down. Ended with `Stop-Process`.
+
+## Stage 17: Hidden Settings and Start with Windows
+
+- **Goal:** show the settings that only existed in `config.json`, add Start with Windows, and replace the opaque switch with a dimming slider.
+- **Changes:**
+  - Toasts offer only the actions the settings allow. `INotificationManager::Show` takes `ToastActions`, the WinToast backend leaves out a button that is not allowed, and `NotificationActionFromButton` maps a button index against the buttons the toast shows. Before, every toast had **Skip break** and **Snooze break**, and pressing one skipped or snoozed the break even with `allow_skip` or `allow_snooze` off. A toast shown before the setting changed still has the button, so `AppController` treats a press that is no longer allowed as a dismissal.
+- **Validation:** `ctest --preset=debug` after the toast change: 464 tests, 462 passed and the 2 system tests skipped (5 new).

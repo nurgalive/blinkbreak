@@ -289,7 +289,8 @@ public:
     return true;
   }
 
-  int64_t Show(const std::string& title, const std::string& body) override
+  int64_t Show(const std::string& title, const std::string& body,
+               const ToastActions& actions) override
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_)
@@ -299,6 +300,7 @@ public:
     ++show_count_;
     last_title_ = title;
     last_body_ = body;
+    last_actions_ = actions;
     notifications_.push_back({next_id_, title, body, true});
     return next_id_++;
   }
@@ -366,6 +368,13 @@ public:
     return last_body_;
   }
 
+  /// @brief Gets the buttons the last notification offered.
+  [[nodiscard]] ToastActions GetLastActions() const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return last_actions_;
+  }
+
   /// @brief Checks if a notification is currently visible.
   [[nodiscard]] bool IsVisible(int64_t id) const
   {
@@ -387,6 +396,7 @@ public:
     show_count_ = 0;
     last_title_.clear();
     last_body_.clear();
+    last_actions_ = {};
     notifications_.clear();
     next_id_ = 1;
   }
@@ -407,6 +417,7 @@ private:
   int show_count_ = 0;
   std::string last_title_;
   std::string last_body_;
+  ToastActions last_actions_;
   std::vector<NotificationRecord> notifications_;
   std::function<void(NotificationAction)> on_action_;
 };

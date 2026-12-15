@@ -58,8 +58,9 @@ std::wstring Utf8ToWide(const std::string& input)
 class BlinkBreakToastHandler : public WinToastLib::IWinToastHandler
 {
 public:
-  explicit BlinkBreakToastHandler(std::function<void(NotificationAction)> callback)
-      : callback_(std::move(callback))
+  BlinkBreakToastHandler(const ToastActions& actions,
+                         std::function<void(NotificationAction)> callback)
+      : actions_(actions), callback_(std::move(callback))
   {
   }
 
@@ -67,7 +68,7 @@ public:
 
   void toastActivated(int action_index) const override
   {
-    Dispatch(NotificationActionFromButton(action_index));
+    Dispatch(NotificationActionFromButton(action_index, actions_));
   }
 
   void toastActivated(std::wstring) const override { Dispatch(NotificationAction::Clicked); }
@@ -88,6 +89,7 @@ private:
     }
   }
 
+  ToastActions actions_;
   std::function<void(NotificationAction)> callback_;
 };
 
@@ -198,17 +200,24 @@ public:
     return true;
   }
 
-  int64_t Show(const std::string& title, const std::string& message,
+  int64_t Show(const std::string& title, const std::string& message, const ToastActions& actions,
                std::function<void(NotificationAction)> on_action) override
   {
     WinToastLib::WinToastTemplate templ(WinToastLib::WinToastTemplate::Text02);
     templ.setTextField(Utf8ToWide(title), WinToastLib::WinToastTemplate::FirstLine);
     templ.setTextField(Utf8ToWide(message), WinToastLib::WinToastTemplate::SecondLine);
     templ.setDuration(WinToastLib::WinToastTemplate::Duration::Short);
-    templ.addAction(L"Skip break");
-    templ.addAction(L"Snooze break");
+    // NotificationActionFromButton relies on this order.
+    if (actions.skip)
+    {
+      templ.addAction(L"Skip break");
+    }
+    if (actions.snooze)
+    {
+      templ.addAction(L"Snooze break");
+    }
 
-    auto* handler = new BlinkBreakToastHandler(std::move(on_action));
+    auto* handler = new BlinkBreakToastHandler(actions, std::move(on_action));
     WinToastLib::WinToast::WinToastError error;
     const auto id = WinToastLib::WinToast::instance()->showToast(templ, handler, &error);
     if (id < 0)
@@ -224,17 +233,21 @@ public:
 
 }  // namespace
 
-NotificationAction NotificationActionFromButton(int button_index)
+NotificationAction NotificationActionFromButton(int button_index, const ToastActions& actions)
 {
-  switch (button_index)
+  if (actions.skip)
   {
-    case 0:
+    if (button_index == 0)
+    {
       return NotificationAction::SkipBreak;
-    case 1:
-      return NotificationAction::SnoozeBreak;
-    default:
-      return NotificationAction::Clicked;
+    }
+    --button_index;
   }
+  if (actions.snooze && button_index == 0)
+  {
+    return NotificationAction::SnoozeBreak;
+  }
+  return NotificationAction::Clicked;
 }
 
 bool RemoveShortcutToOtherExecutable(const std::filesystem::path& shortcut,
@@ -405,7 +418,8 @@ bool NotificationManagerWin::Initialize()
   return future.get();
 }
 
-int64_t NotificationManagerWin::Show(const std::string& title, const std::string& message)
+int64_t NotificationManagerWin::Show(const std::string& title, const std::string& message,
+                                     const ToastActions& actions)
 {
   EnsureWorker();
 
@@ -413,7 +427,7 @@ int64_t NotificationManagerWin::Show(const std::string& title, const std::string
   auto future = promise->get_future();
 
   EnqueueTask(
-      [this, title, message, promise]()
+      [this, title, message, actions, promise]()
       {
         std::function<void(NotificationAction)> callback;
         {
@@ -427,7 +441,7 @@ int64_t NotificationManagerWin::Show(const std::string& title, const std::string
           callback = on_action_;
         }
 
-        promise->set_value(backend_->Show(title, message, std::move(callback)));
+        promise->set_value(backend_->Show(title, message, actions, std::move(callback)));
       });
 
   return future.get();

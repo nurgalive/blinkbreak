@@ -2,141 +2,35 @@
 
 import {
     VerticalBox,
-    HorizontalBox,
     Button,
     Palette,
-    ProgressIndicator,
     TabWidget,
 } from "std-widgets.slint";
 
+import { AppColors } from "components/colors.slint";
 import { SettingsView } from "components/settings_dialog.slint";
+import { TimerRing } from "components/timer_display.slint";
 import { Fonts } from "components/typography.slint";
 
-component TimerDisplay inherits Rectangle {
-    in property <int> short_break_count: 0;
-    in property <int> long_break_count: 0;
-    in property <int> short_skipped_count: 0;
-    in property <int> long_skipped_count: 0;
-    in property <int> short_idle_skipped_count: 0;
-    in property <int> long_idle_skipped_count: 0;
-    in property <string> tracked_time: "00:00";
-    width: 220px;
-    height: 220px;
-    border-radius: self.width / 2;
-    background: Palette.alternate-background;
-    border-width: 2px;
-    border-color: Palette.border;
+// One figure in the Timer tab's statistics row.
+component StatTile inherits VerticalLayout {
+    in property <string> value;
+    in property <string> label;
+    spacing: 2px;
 
-    VerticalLayout {
-        alignment: center;
-        spacing: 2px;
+    Text {
+        text: root.value;
+        font-size: Fonts.title;
+        font-weight: Fonts.header-weight;
+        horizontal-alignment: center;
+        color: Palette.foreground;
+    }
 
-        Text {
-            text: "Time tracked";
-            font-size: Fonts.small;
-            font-weight: Fonts.small-weight;
-            horizontal-alignment: center;
-            color: Palette.foreground;
-        }
-
-        Text {
-            text: root.tracked_time;
-            font-size: Fonts.overlay-message;
-            font-weight: 800;
-            horizontal-alignment: center;
-            color: Palette.accent-background;
-        }
-
-        Rectangle {
-            height: 6px;
-        }
-
-        Text {
-            text: "Breaks";
-            font-size: Fonts.header;
-            font-weight: Fonts.header-weight;
-            horizontal-alignment: center;
-            color: Palette.foreground;
-        }
-
-        HorizontalLayout {
-            alignment: center;
-            spacing: 12px;
-
-            Text {
-                text: "Short: " + root.short_break_count;
-                font-size: Fonts.small;
-                font-weight: Fonts.small-weight;
-                horizontal-alignment: center;
-                color: Palette.foreground;
-            }
-
-            Text {
-                text: "Long: " + root.long_break_count;
-                font-size: Fonts.small;
-                font-weight: Fonts.small-weight;
-                horizontal-alignment: center;
-                color: Palette.foreground;
-            }
-        }
-
-        Text {
-            text: "Skipped";
-            font-size: Fonts.header;
-            font-weight: Fonts.header-weight;
-            horizontal-alignment: center;
-            color: Palette.foreground;
-        }
-
-        HorizontalLayout {
-            alignment: center;
-            spacing: 12px;
-
-            Text {
-                text: "Short: " + root.short_skipped_count;
-                font-size: Fonts.small;
-                font-weight: Fonts.small-weight;
-                horizontal-alignment: center;
-                color: Palette.foreground;
-            }
-
-            Text {
-                text: "Long: " + root.long_skipped_count;
-                font-size: Fonts.small;
-                font-weight: Fonts.small-weight;
-                horizontal-alignment: center;
-                color: Palette.foreground;
-            }
-        }
-
-        Text {
-            text: "Idle Skipped";
-            font-size: Fonts.header;
-            font-weight: Fonts.header-weight;
-            horizontal-alignment: center;
-            color: Palette.foreground;
-        }
-
-        HorizontalLayout {
-            alignment: center;
-            spacing: 12px;
-
-            Text {
-                text: "Short: " + root.short_idle_skipped_count;
-                font-size: Fonts.small;
-                font-weight: Fonts.small-weight;
-                horizontal-alignment: center;
-                color: Palette.foreground;
-            }
-
-            Text {
-                text: "Long: " + root.long_idle_skipped_count;
-                font-size: Fonts.small;
-                font-weight: Fonts.small-weight;
-                horizontal-alignment: center;
-                color: Palette.foreground;
-            }
-        }
+    Text {
+        text: root.label;
+        font-size: Fonts.hint;
+        horizontal-alignment: center;
+        color: AppColors.secondary-text;
     }
 }
 
@@ -152,6 +46,7 @@ export component MainWindow inherits Window {
 
     callback start-clicked();
     callback pause-clicked();
+    callback break-now-clicked();
     callback settings-changed();
     callback start-with-windows-changed();
 
@@ -164,15 +59,28 @@ export component MainWindow inherits Window {
     // Set from the saved config. A break type that is off has no countdown.
     in property <bool> short-breaks-off: false;
     in property <bool> long-breaks-off: false;
-    out property <string> short-countdown-text: root.short-breaks-off ? "Short breaks are off" : "Short break in: " + root.time-until-short;
-    out property <string> long-countdown-text: root.long-breaks-off ? "Long breaks are off" : "Long break in: " + root.time-until-long;
+    out property <string> short-countdown-text: root.short-breaks-off ? "Short breaks are off" : "Short break in " + root.time-until-short;
+    out property <string> long-countdown-text: root.long-breaks-off ? "Long breaks are off" : "Long break in " + root.time-until-long;
+    // The break the ring counts down to, from the scheduler.
+    in property <bool> next-break-long: false;
+    out property <bool> all-breaks-off: root.short-breaks-off && root.long-breaks-off;
+    out property <string> ring-time: root.all-breaks-off ? "--:--" : root.next-break-long ? root.time-until-long : root.time-until-short;
+    out property <string> ring-caption: root.all-breaks-off ? "Breaks are off" : root.next-break-long ? "until the long break" : "until the short break";
+    out property <float> ring-progress: root.all-breaks-off ? 0 : root.next-break-long ? root.long-progress : root.short-progress;
+    // The other break type, on one line under the ring.
+    out property <string> other-countdown-text: root.all-breaks-off ? "" : root.next-break-long ? root.short-countdown-text : root.long-countdown-text;
     in property <int> short-break-count: 0;
     in property <int> long-break-count: 0;
     in property <int> short-skipped-count: 0;
     in property <int> long-skipped-count: 0;
     in property <int> short-idle-skipped-count: 0;
     in property <int> long-idle-skipped-count: 0;
+    out property <int> breaks-taken: root.short-break-count + root.long-break-count;
+    out property <int> breaks-skipped: root.short-skipped-count + root.long-skipped-count;
     in property <bool> is-running: false;
+    // True while the timers run or a break is snoozed.
+    in property <bool> can-break-now: false;
+    out property <bool> break-now-enabled: root.can-break-now && !root.all-breaks-off;
     in property <bool> show-idle-timer: false;
     in property <string> idle-time: "00:00";
     in property <bool> theme-follow-system: true;
@@ -238,10 +146,10 @@ export component MainWindow inherits Window {
         Tab {
             title: "Timer";
 
-            VerticalBox {
+            VerticalLayout {
                 alignment: center;
-                padding: 20px;
-                spacing: 15px;
+                padding: 24px;
+                spacing: 14px;
 
                 Text {
                     text: root.status-text;
@@ -251,70 +159,95 @@ export component MainWindow inherits Window {
                     color: Palette.foreground;
                 }
 
-                HorizontalBox {
+                HorizontalLayout {
                     alignment: center;
 
-                    TimerDisplay {
-                        tracked_time: root.tracked-time;
-                        short_break_count: root.short-break-count;
-                        long_break_count: root.long-break-count;
-                        short_skipped_count: root.short-skipped-count;
-                        long_skipped_count: root.long-skipped-count;
-                        short_idle_skipped_count: root.short-idle-skipped-count;
-                        long_idle_skipped_count: root.long-idle-skipped-count;
+                    TimerRing {
+                        time: root.ring-time;
+                        caption: root.ring-caption;
+                        progress: root.ring-progress;
+                        running: root.is-running;
                     }
                 }
 
-                VerticalBox {
-                    width: 100%;
-                    spacing: 6px;
+                VerticalLayout {
+                    spacing: 4px;
 
                     Text {
-                        text: root.short-countdown-text;
+                        text: root.other-countdown-text;
                         font-size: Fonts.body;
-                        color: Palette.foreground;
-                        horizontal-alignment: left;
-                    }
-
-                    ProgressIndicator {
-                        width: 100%;
-                        height: 8px;
-                        progress: root.short-breaks-off ? 0 : root.short-progress;
-                    }
-
-                    Text {
-                        text: root.long-countdown-text;
-                        font-size: Fonts.body;
-                        color: Palette.foreground;
-                        horizontal-alignment: left;
-                    }
-
-                    ProgressIndicator {
-                        width: 100%;
-                        height: 8px;
-                        progress: root.long-breaks-off ? 0 : root.long-progress;
+                        horizontal-alignment: center;
+                        color: AppColors.secondary-text;
                     }
 
                     if (root.show-idle-timer): Text {
                         text: "Idle time: " + root.idle-time;
                         font-size: Fonts.body;
-                        color: Palette.foreground;
-                        horizontal-alignment: left;
+                        horizontal-alignment: center;
+                        color: AppColors.secondary-text;
                     }
                 }
 
-                HorizontalBox {
+                HorizontalLayout {
                     alignment: center;
-                    spacing: 10px;
+                    spacing: 12px;
 
                     Button {
                         text: root.start-button-label;
+                        primary: true;
+                        min-width: 110px;
                         clicked => {
                             if (root.is-running) {
                                 root.pause-clicked();
                             } else {
                                 root.start-clicked();
                             }
+                        }
+                    }
+
+                    Button {
+                        text: "Break now";
+                        min-width: 110px;
+                        enabled: root.break-now-enabled;
+                        clicked => {
+                            root.break-now-clicked();
+                        }
+                    }
+                }
+
+                // Counts since the app started.
+                Rectangle {
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: AppColors.card-border;
+                    background: AppColors.card-background;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            StatTile {
+                                value: root.breaks-taken;
+                                label: "Breaks taken";
+                            }
+
+                            StatTile {
+                                value: root.breaks-skipped;
+                                label: "Skipped";
+                            }
+
+                            StatTile {
+                                value: root.tracked-time;
+                                label: "Time tracked";
+                            }
+                        }
+
+                        Text {
+                            text: "Since BlinkBreak started";
+                            font-size: Fonts.hint;
+                            horizontal-alignment: center;
+                            color: AppColors.secondary-text;
                         }
                     }
                 }

@@ -147,6 +147,11 @@ public:
   /// @brief Handles the reset action.
   void OnReset();
 
+  /// @brief Starts the next break now, from the Timer tab's Break now button.
+  /// @details Only while the timers run or a break is snoozed. Do Not Disturb does not hold back a
+  /// break the user asked for.
+  void OnBreakNow();
+
   /// @brief Switches the main window to the settings tab.
   void OnOpenSettings();
 
@@ -344,6 +349,7 @@ private:
   int long_idle_skipped_count_;
   int suppressed_break_count_;
   bool skip_in_progress_;
+  bool break_requested_ = false;  ///< Set while OnBreakNow() starts a break.
   std::optional<BreakType> pending_notification_break_;
   std::optional<platform::NotificationAction> pending_notification_action_;
   int64_t active_toast_id_;

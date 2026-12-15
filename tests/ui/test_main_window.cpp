@@ -99,15 +99,93 @@ TEST(MainWindowUiTest, CountdownTextSaysWhenABreakTypeIsOff)
   window->set_time_until_short("05:00");
   window->set_time_until_long("25:00");
 
-  EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short break in: 05:00");
-  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in: 25:00");
+  EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short break in 05:00");
+  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in 25:00");
 
   window->set_short_breaks_off(true);
   EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short breaks are off");
-  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in: 25:00");
+  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in 25:00");
 
   window->set_long_breaks_off(true);
   EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long breaks are off");
+}
+
+/// @test The ring counts down to the next break, and the line under it names the other one.
+TEST(MainWindowUiTest, RingCountsDownToTheNextBreak)
+{
+  auto window = MainWindow::create();
+  window->set_time_until_short("05:00");
+  window->set_time_until_long("25:00");
+  window->set_short_progress(0.5f);
+  window->set_long_progress(0.1f);
+
+  EXPECT_EQ(ToStdString(window->get_ring_time()), "05:00");
+  EXPECT_EQ(ToStdString(window->get_ring_caption()), "until the short break");
+  EXPECT_FLOAT_EQ(window->get_ring_progress(), 0.5f);
+  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "Long break in 25:00");
+
+  window->set_next_break_long(true);
+  EXPECT_EQ(ToStdString(window->get_ring_time()), "25:00");
+  EXPECT_EQ(ToStdString(window->get_ring_caption()), "until the long break");
+  EXPECT_FLOAT_EQ(window->get_ring_progress(), 0.1f);
+  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "Short break in 05:00");
+}
+
+/// @test With short breaks off the ring shows the long break, and the line says short ones are off.
+TEST(MainWindowUiTest, RingShowsTheLongBreakWhenShortBreaksAreOff)
+{
+  auto window = MainWindow::create();
+  window->set_time_until_long("25:00");
+  window->set_short_breaks_off(true);
+  window->set_next_break_long(true);
+
+  EXPECT_EQ(ToStdString(window->get_ring_time()), "25:00");
+  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "Short breaks are off");
+}
+
+/// @test With both break types off there is nothing to count down to, and no break to start.
+TEST(MainWindowUiTest, RingSaysWhenAllBreaksAreOff)
+{
+  auto window = MainWindow::create();
+  window->set_short_progress(0.5f);
+  window->set_can_break_now(true);
+  window->set_short_breaks_off(true);
+  window->set_long_breaks_off(true);
+
+  EXPECT_EQ(ToStdString(window->get_ring_time()), "--:--");
+  EXPECT_EQ(ToStdString(window->get_ring_caption()), "Breaks are off");
+  EXPECT_FLOAT_EQ(window->get_ring_progress(), 0.0f);
+  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "");
+  EXPECT_FALSE(window->get_break_now_enabled());
+}
+
+/// @test Break now is available only when the app says a break can start, and reports a press.
+TEST(MainWindowUiTest, BreakNowFollowsCanBreakNow)
+{
+  auto window = MainWindow::create();
+  CallbackSpy break_now_spy;
+  window->on_break_now_clicked([&break_now_spy]() { break_now_spy(); });
+
+  EXPECT_FALSE(window->get_break_now_enabled());
+
+  window->set_can_break_now(true);
+  EXPECT_TRUE(window->get_break_now_enabled());
+
+  window->invoke_break_now_clicked();
+  EXPECT_EQ(break_now_spy.count, 1);
+}
+
+/// @test The statistics row adds up short and long breaks.
+TEST(MainWindowUiTest, StatisticsRowAddsUpBothBreakTypes)
+{
+  auto window = MainWindow::create();
+  window->set_short_break_count(3);
+  window->set_long_break_count(1);
+  window->set_short_skipped_count(2);
+  window->set_long_skipped_count(1);
+
+  EXPECT_EQ(window->get_breaks_taken(), 4);
+  EXPECT_EQ(window->get_breaks_skipped(), 3);
 }
 
 /// @test Verifies theme properties round-trip on the main window.

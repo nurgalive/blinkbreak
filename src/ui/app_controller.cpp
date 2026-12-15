@@ -209,14 +209,18 @@ bool AppController::Initialize()
         // Check DND suppression FIRST - before any state transitions
         bool respect_dnd = false;
         bool respect_fullscreen = false;
+        bool requested = false;
         {
           std::lock_guard lock(mutex_);
           respect_dnd = config_.notification.respect_dnd;
           respect_fullscreen = config_.notification.respect_fullscreen;
+          requested = break_requested_;
         }
 
+        // A break the user asked for with Break now is shown even in Do Not Disturb.
         const auto [dnd_state, should_suppress] =
-            EvaluateDndSuppression(respect_dnd, respect_fullscreen);
+            requested ? std::pair{platform::DndState::AcceptsNotifications, false}
+                      : EvaluateDndSuppression(respect_dnd, respect_fullscreen);
 
         if (should_suppress)
         {
@@ -273,8 +277,14 @@ bool AppController::Initialize()
         std::optional<platform::NotificationAction> pending_action;
         {
           std::lock_guard lock(mutex_);
-          if (pending_notification_action_ && pending_notification_break_ &&
-              *pending_notification_break_ == info.type)
+          if (requested)
+          {
+            // Break now comes after any toast button the user pressed for this break.
+            pending_notification_action_.reset();
+            pending_notification_break_.reset();
+          }
+          else if (pending_notification_action_ && pending_notification_break_ &&
+                   *pending_notification_break_ == info.type)
           {
             pending_action = pending_notification_action_;
             pending_notification_action_.reset();
@@ -361,7 +371,7 @@ bool AppController::Initialize()
   tracked_duration_ = Duration::zero();
   tracked_duration_ms_ = DurationMs::zero();
   tracked_time_ = FormatDuration(tracked_duration_);
-  status_text_ = "Ready - Click Start";
+  status_text_ = "Not started";
   short_progress_ = 0.0f;
   long_progress_ = 0.0f;
   short_break_count_ = 0;
@@ -381,6 +391,7 @@ bool AppController::Initialize()
 
   ui->on_start_clicked([this] { OnStart(); });
   ui->on_pause_clicked([this] { OnPause(); });
+  ui->on_break_now_clicked([this] { OnBreakNow(); });
   ui->on_settings_changed([this] { OnSaveSettings(); });
   ui->on_start_with_windows_changed([this] { OnStartWithWindowsChanged(); });
 
@@ -408,6 +419,7 @@ bool AppController::Initialize()
   ui->set_short_idle_skipped_count(short_idle_skipped_count_);
   ui->set_long_idle_skipped_count(long_idle_skipped_count_);
   ui->set_is_running(is_running_);
+  ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
   ui->set_show_idle_timer(show_idle_timer_);
   ui->set_idle_time(slint::SharedString(idle_time_));
   ApplyThemeProperties(*main_window_, config_.theme);
@@ -695,9 +707,30 @@ void AppController::OnReset()
     overlay_manager_->Hide();
   }
   std::lock_guard lock(mutex_);
-  status_text_ = "Ready - Click Start";
+  status_text_ = "Not started";
   short_progress_ = 0.0f;
   long_progress_ = 0.0f;
+}
+
+void AppController::OnBreakNow()
+{
+  spdlog::debug("OnBreakNow called");
+
+  // Under scheduler_mutex_, so the timer thread cannot start a break between the check and the
+  // call. The break start callback runs inside StartBreakNow(), on this thread.
+  std::lock_guard scheduler_lock(scheduler_mutex_);
+  const auto state = GetCurrentStateSnapshot();
+  if (state != State::kRunning && state != State::kSnoozed)
+  {
+    return;
+  }
+  {
+    std::lock_guard lock(mutex_);
+    break_requested_ = true;
+  }
+  static_cast<void>(scheduler_->StartBreakNow(scheduler_->GetNextBreakType()));
+  std::lock_guard lock(mutex_);
+  break_requested_ = false;
 }
 
 void AppController::OnOpenSettings()
@@ -985,7 +1018,7 @@ void AppController::ApplyConfig(const AppConfig& updated)
     time_until_long_ = FormatDuration(updated.long_break.interval);
     short_progress_ = 0.0f;
     long_progress_ = 0.0f;
-    status_text_ = "Ready - Click Start";
+    status_text_ = "Not started";
   }
 
   BreakType next_break_type = BreakType::kShort;
@@ -1286,6 +1319,7 @@ void AppController::UpdateUI()
   int short_idle_skipped_count = 0;
   int long_idle_skipped_count = 0;
   bool is_running = false;
+  bool can_break_now = false;
   bool show_idle_timer = false;
   std::string idle_time = "00:00";
   bool overlay_active = false;
@@ -1437,6 +1471,7 @@ void AppController::UpdateUI()
     short_idle_skipped_count = short_idle_skipped_count_;
     long_idle_skipped_count = long_idle_skipped_count_;
     is_running = is_running_;
+    can_break_now = current_state_ == State::kRunning || current_state_ == State::kSnoozed;
 
     show_idle_timer = show_idle_timer_;
     idle_time = idle_time_;
@@ -1481,6 +1516,8 @@ void AppController::UpdateUI()
   ui->set_short_idle_skipped_count(short_idle_skipped_count);
   ui->set_long_idle_skipped_count(long_idle_skipped_count);
   ui->set_is_running(is_running);
+  ui->set_can_break_now(can_break_now);
+  ui->set_next_break_long(next_break_type == BreakType::kLong);
   ui->set_show_idle_timer(show_idle_timer);
   ui->set_idle_time(slint::SharedString(idle_time));
 }

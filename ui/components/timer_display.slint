@@ -1,14 +1,81 @@
-// Minimal TimerDisplay component for BlinkBreak.
-// Empty shell to keep headless UI tests stable.
-export component TimerDisplayWindow inherits Window {
-    in property <string> time: "00:00";
-    in property <string> secondary-time: "00:00";
-    in property <float> progress: 0.0;
-    in property <int> short_break_count: 0;
-    in property <int> long_break_count: 0;
-    in property <int> short_skipped_count: 0;
-    in property <int> long_skipped_count: 0;
+// The Timer tab's progress ring, with the time until the next break in the middle.
+//
+// The ring is a circle filled with a conic gradient and a smaller circle in the window's background
+// color on top. The software renderer draws both; it does not draw a Path without an extra
+// Slint feature.
 
-    width: 160px;
-    height: 160px;
+import { Palette } from "std-widgets.slint";
+
+import { AppColors } from "colors.slint";
+import { Fonts } from "typography.slint";
+
+// Fills clockwise from the top as progress goes from 0 to 1.
+export component TimerRing inherits Rectangle {
+    in property <string> time: "00:00";
+    // What the time counts down to, such as "until the short break".
+    in property <string> caption: "";
+    in property <float> progress: 0.0;
+    // Grey while the timers are not running.
+    in property <bool> running: true;
+    in property <length> thickness: 10px;
+    // The filled part of the ring.
+    out property <angle> sweep: max(0, min(1, root.progress)) * 360deg;
+    out property <color> fill-color: root.running ? Palette.accent-background : AppColors.disabled-text;
+
+    private property <color> track-color: AppColors.card-border;
+
+    width: 216px;
+    height: self.width;
+    accessible-role: progress-indicator;
+    accessible-label: root.caption;
+    accessible-value: root.time;
+
+    Rectangle {
+        border-radius: self.width / 2;
+        background: @conic-gradient(root.fill-color 0deg, root.fill-color root.sweep, root.track-color root.sweep, root.track-color 360deg);
+    }
+
+    Rectangle {
+        x: root.thickness;
+        y: root.thickness;
+        width: root.width - 2 * root.thickness;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Palette.background;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        Text {
+            text: root.time;
+            font-size: Fonts.hero;
+            font-weight: Fonts.header-weight;
+            horizontal-alignment: center;
+            color: Palette.foreground;
+        }
+
+        Text {
+            text: root.caption;
+            font-size: Fonts.body;
+            horizontal-alignment: center;
+            color: AppColors.secondary-text;
+        }
+    }
+}
+
+// Lets the UI tests create the ring on its own.
+export component TimerDisplayWindow inherits Window {
+    in property <string> time <=> ring.time;
+    in property <string> caption <=> ring.caption;
+    in property <float> progress <=> ring.progress;
+    in property <bool> running <=> ring.running;
+    out property <angle> sweep: ring.sweep;
+    out property <color> fill-color: ring.fill-color;
+
+    width: 240px;
+    height: 240px;
+
+    ring := TimerRing { }
 }

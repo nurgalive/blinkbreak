@@ -1,5 +1,5 @@
 /// @file test_timer_display.cpp
-/// @brief UI tests for TimerDisplay Slint component.
+/// @brief UI tests for the Timer tab's progress ring (TimerRing).
 
 #include <gtest/gtest.h>
 
@@ -12,82 +12,63 @@ namespace
 {
 using ui_test_timer_display::TimerDisplayWindow;
 
-/// @test Verifies default TimerDisplay property values.
-/// @details Confirms the component initializes with expected time strings,
-/// progress, and break counts without relying on the event loop.
-TEST(TimerDisplayUiTest, DefaultValuesAreAvailable)
+/// @test The ring starts empty, with a zero countdown and no caption.
+TEST(TimerRingUiTest, DefaultValues)
 {
-  auto display = TimerDisplayWindow::create();
+  auto ring = TimerDisplayWindow::create();
 
-  EXPECT_EQ(ToStdString(display->get_time()), "00:00");
-  EXPECT_EQ(ToStdString(display->get_secondary_time()), "00:00");
-  EXPECT_FLOAT_EQ(display->get_progress(), 0.0f);
-  EXPECT_EQ(display->get_short_break_count(), 0);
-  EXPECT_EQ(display->get_long_break_count(), 0);
-  EXPECT_EQ(display->get_short_skipped_count(), 0);
-  EXPECT_EQ(display->get_long_skipped_count(), 0);
+  EXPECT_EQ(ToStdString(ring->get_time()), "00:00");
+  EXPECT_EQ(ToStdString(ring->get_caption()), "");
+  EXPECT_FLOAT_EQ(ring->get_progress(), 0.0f);
+  EXPECT_TRUE(ring->get_running());
+  EXPECT_FLOAT_EQ(ring->get_sweep(), 0.0f);
 }
 
-/// @test Verifies property round-trips for TimerDisplay.
-/// @details Sets time strings, progress, and break counts, then asserts the
-/// getters return the same values.
-TEST(TimerDisplayUiTest, PropertiesRoundTrip)
+/// @test The filled part of the ring follows the progress, clockwise from the top.
+TEST(TimerRingUiTest, SweepFollowsTheProgress)
 {
-  auto display = TimerDisplayWindow::create();
+  auto ring = TimerDisplayWindow::create();
 
-  display->set_time("05:30");
-  display->set_secondary_time("25:00");
-  display->set_progress(0.75f);
-  display->set_short_break_count(3);
-  display->set_long_break_count(1);
-  display->set_short_skipped_count(2);
-  display->set_long_skipped_count(4);
+  ring->set_progress(0.25f);
+  EXPECT_FLOAT_EQ(ring->get_sweep(), 90.0f);
 
-  EXPECT_EQ(ToStdString(display->get_time()), "05:30");
-  EXPECT_EQ(ToStdString(display->get_secondary_time()), "25:00");
-  EXPECT_FLOAT_EQ(display->get_progress(), 0.75f);
-  EXPECT_EQ(display->get_short_break_count(), 3);
-  EXPECT_EQ(display->get_long_break_count(), 1);
-  EXPECT_EQ(display->get_short_skipped_count(), 2);
-  EXPECT_EQ(display->get_long_skipped_count(), 4);
+  ring->set_progress(1.0f);
+  EXPECT_FLOAT_EQ(ring->get_sweep(), 360.0f);
 }
 
-/// @test Verifies progress accepts boundary values.
-/// @details Ensures progress can be set to 0.0 and 1.0 without clamping.
-TEST(TimerDisplayUiTest, ProgressAcceptsBoundaryValues)
+/// @test Progress outside 0 to 1 neither empties the ring backwards nor wraps it around.
+TEST(TimerRingUiTest, SweepStaysWithinOneTurn)
 {
-  auto display = TimerDisplayWindow::create();
+  auto ring = TimerDisplayWindow::create();
 
-  display->set_progress(0.0f);
-  EXPECT_FLOAT_EQ(display->get_progress(), 0.0f);
+  ring->set_progress(-0.5f);
+  EXPECT_FLOAT_EQ(ring->get_sweep(), 0.0f);
 
-  display->set_progress(1.0f);
-  EXPECT_FLOAT_EQ(display->get_progress(), 1.0f);
+  ring->set_progress(1.5f);
+  EXPECT_FLOAT_EQ(ring->get_sweep(), 360.0f);
 }
 
-/// @test Verifies break counts accept edge values.
-/// @details Confirms both zero and larger counts are stored correctly.
-TEST(TimerDisplayUiTest, BreakCountsAcceptEdgeValues)
+/// @test The ring turns grey while the timers are not running.
+TEST(TimerRingUiTest, RingIsGreyWhileNotRunning)
 {
-  auto display = TimerDisplayWindow::create();
+  auto ring = TimerDisplayWindow::create();
+  const auto running_color = ring->get_fill_color();
 
-  display->set_short_break_count(0);
-  display->set_long_break_count(0);
-  display->set_short_skipped_count(0);
-  display->set_long_skipped_count(0);
-  EXPECT_EQ(display->get_short_break_count(), 0);
-  EXPECT_EQ(display->get_long_break_count(), 0);
-  EXPECT_EQ(display->get_short_skipped_count(), 0);
-  EXPECT_EQ(display->get_long_skipped_count(), 0);
+  ring->set_running(false);
 
-  display->set_short_break_count(42);
-  display->set_long_break_count(7);
-  display->set_short_skipped_count(5);
-  display->set_long_skipped_count(9);
-  EXPECT_EQ(display->get_short_break_count(), 42);
-  EXPECT_EQ(display->get_long_break_count(), 7);
-  EXPECT_EQ(display->get_short_skipped_count(), 5);
-  EXPECT_EQ(display->get_long_skipped_count(), 9);
+  EXPECT_NE(ring->get_fill_color(), running_color);
+}
+
+/// @test The countdown and its caption show as set.
+TEST(TimerRingUiTest, ShowsTheCountdownAndCaption)
+{
+  auto ring = TimerDisplayWindow::create();
+
+  ring->set_time("07:42");
+  ring->set_caption("until the short break");
+
+  EXPECT_EQ(ToStdString(ring->get_time()), "07:42");
+  EXPECT_EQ(ToStdString(ring->get_caption()), "until the short break");
 }
 
 }  // namespace

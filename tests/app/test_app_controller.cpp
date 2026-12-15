@@ -592,6 +592,108 @@ TEST_F(AppControllerTest, StartWithWindowsSwitchFlipsBackWhenWindowsRefuses)
   EXPECT_FALSE(ToStdString(Window()->get_start_with_windows_error()).empty());
 }
 
+// --- Break now ---
+
+TEST_F(AppControllerTest, BreakNowStartsTheNextBreakAtOnce)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(5s);
+  ASSERT_TRUE(Window()->get_can_break_now());
+
+  Window()->invoke_break_now_clicked();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  ASSERT_TRUE(harness_.IsOverlayVisible());
+  EXPECT_EQ(ToStdString(Overlays()[0]->get_break_type()), "Short");
+
+  harness_.AdvanceTime(10s + 200ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetShortBreakCount(), 1);
+  // 55 s were left when the break started; the interval starts over after it.
+  const auto next = Controller().GetTimeUntilNextBreak();
+  ASSERT_TRUE(next.has_value());
+  EXPECT_GE(*next, Duration(59));
+}
+
+TEST_F(AppControllerTest, BreakNowDoesNothingUntilTheTimersRun)
+{
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+  EXPECT_FALSE(Window()->get_can_break_now());
+
+  Controller().OnBreakNow();
+  harness_.Pump();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kIdle);
+
+  Controller().OnStart();
+  Controller().OnPause();
+  harness_.AdvanceTime(1s);
+  EXPECT_FALSE(Window()->get_can_break_now());
+
+  Controller().OnBreakNow();
+  harness_.Pump();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+}
+
+TEST_F(AppControllerTest, BreakNowDuringASnoozeStartsTheBreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  Controller().OnSnooze();
+  harness_.AdvanceTime(1s);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kSnoozed);
+  ASSERT_TRUE(Window()->get_can_break_now());
+
+  Window()->invoke_break_now_clicked();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+}
+
+// Do Not Disturb holds back breaks that come on their own, not one the user asks for.
+TEST_F(AppControllerTest, BreakNowShowsTheBreakDuringDoNotDisturb)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SetDndState(platform::DndState::DoNotDisturbActive);
+
+  Window()->invoke_break_now_clicked();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+  EXPECT_EQ(Controller().GetSuppressedBreakCount(), 0);
+}
+
+TEST_F(AppControllerTest, BreakNowIsNotUndoneByAnEarlierToastSkip)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+  harness_.SimulateNotificationAction(platform::NotificationAction::SkipBreak);
+
+  Window()->invoke_break_now_clicked();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+TEST_F(AppControllerTest, TimerTabRingCountsDownToTheLongBreakWhenShortBreaksAreOff)
+{
+  auto config = TestHarness::DefaultTestConfig();
+  config.short_break.enabled = false;
+  harness_.Initialize(config);
+  EXPECT_TRUE(Window()->get_next_break_long());
+
+  harness_.AdvanceTime(1s);
+  EXPECT_TRUE(Window()->get_next_break_long());
+  EXPECT_EQ(ToStdString(Window()->get_other_countdown_text()), "Short breaks are off");
+}
+
 TEST_F(AppControllerTest, TimerTabSaysWhichBreakTypesAreOff)
 {
   harness_.Initialize(QuickConfig());

@@ -82,6 +82,9 @@ component SettingsSection inherits VerticalLayout {
 // One setting: label and hint on the left, the control given as children on the right.
 component SettingRow inherits Rectangle {
     in property <string> label;
+    // What a screen reader calls the control. Indented rows have short labels ("Every"), so they
+    // name their parent here ("Short break every").
+    in property <string> spoken-label: root.label;
     in property <string> hint;
     in property <string> error;
     in property <bool> enabled: true;
@@ -160,7 +163,7 @@ component SwitchRow inherits SettingRow {
     Switch {
         checked <=> root.checked;
         enabled: root.enabled;
-        accessible-label: root.label;
+        accessible-label: root.spoken-label;
         toggled => {
             root.toggled();
         }
@@ -180,7 +183,7 @@ component NumberRow inherits SettingRow {
         text <=> root.value;
         enabled: root.enabled;
         horizontal-alignment: right;
-        accessible-label: root.label;
+        accessible-label: root.spoken-label;
         accepted => {
             root.committed();
         }
@@ -279,13 +282,19 @@ export component SettingsView inherits Rectangle {
 
     callback settings-changed();
 
+    in-out property <bool> short-enabled: true;
     in-out property <string> short-interval-minutes: "10";
     in-out property <string> short-duration-seconds: "20";
+    in-out property <bool> long-enabled: true;
     in-out property <string> long-interval-minutes: "60";
     in-out property <string> long-duration-minutes: "5";
-    in-out property <string> snooze-duration-minutes: "5";
     in-out property <bool> overlay-all-monitors: true;
     in-out property <bool> overlay-opaque: false;
+    in-out property <bool> overlay-allow-skip: true;
+    in-out property <bool> overlay-allow-snooze: true;
+    in-out property <string> snooze-duration-minutes: "5";
+    in-out property <bool> start-minimized: false;
+    in-out property <bool> auto-start: false;
     in-out property <bool> theme-follow-system: true;
     in-out property <bool> theme-dark-mode: false;
 
@@ -332,9 +341,20 @@ export component SettingsView inherits Rectangle {
             SettingsSection {
                 title: "Breaks";
 
-                NumberRow {
+                SwitchRow {
                     first: true;
-                    label: "Short break every";
+                    label: "Short breaks";
+                    checked <=> root.short-enabled;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                NumberRow {
+                    level: 1;
+                    enabled: root.short-enabled;
+                    label: "Every";
+                    spoken-label: "Short break every";
                     unit: "min";
                     value <=> root.short-interval-minutes;
                     error: root.short-interval-error;
@@ -344,7 +364,10 @@ export component SettingsView inherits Rectangle {
                 }
 
                 NumberRow {
-                    label: "Short break length";
+                    level: 1;
+                    enabled: root.short-enabled;
+                    label: "Length";
+                    spoken-label: "Short break length";
                     unit: "sec";
                     value <=> root.short-duration-seconds;
                     error: root.short-duration-error;
@@ -353,8 +376,19 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
+                SwitchRow {
+                    label: "Long breaks";
+                    checked <=> root.long-enabled;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
+
                 NumberRow {
-                    label: "Long break every";
+                    level: 1;
+                    enabled: root.long-enabled;
+                    label: "Every";
+                    spoken-label: "Long break every";
                     unit: "min";
                     value <=> root.long-interval-minutes;
                     error: root.long-interval-error;
@@ -364,21 +398,13 @@ export component SettingsView inherits Rectangle {
                 }
 
                 NumberRow {
-                    label: "Long break length";
+                    level: 1;
+                    enabled: root.long-enabled;
+                    label: "Length";
+                    spoken-label: "Long break length";
                     unit: "min";
                     value <=> root.long-duration-minutes;
                     error: root.long-duration-error;
-                    committed => {
-                        root.settings-changed();
-                    }
-                }
-
-                NumberRow {
-                    label: "Snooze length";
-                    hint: "How long Snooze puts a break off";
-                    unit: "min";
-                    value <=> root.snooze-duration-minutes;
-                    error: root.snooze-duration-error;
                     committed => {
                         root.settings-changed();
                     }
@@ -403,6 +429,36 @@ export component SettingsView inherits Rectangle {
                     hint: "Hide the screen completely during a break";
                     checked <=> root.overlay-opaque;
                     toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                SwitchRow {
+                    label: "Allow skipping";
+                    hint: "A Skip button on the break screen and the notification";
+                    checked <=> root.overlay-allow-skip;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                SwitchRow {
+                    label: "Allow snoozing";
+                    hint: "A Snooze button that puts the break off";
+                    checked <=> root.overlay-allow-snooze;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                NumberRow {
+                    level: 1;
+                    enabled: root.overlay-allow-snooze;
+                    label: "Snooze length";
+                    unit: "min";
+                    value <=> root.snooze-duration-minutes;
+                    error: root.snooze-duration-error;
+                    committed => {
                         root.settings-changed();
                     }
                 }
@@ -547,10 +603,28 @@ export component SettingsView inherits Rectangle {
             }
 
             SettingsSection {
-                title: "Appearance";
+                title: "General";
+
+                SwitchRow {
+                    first: true;
+                    label: "Start in the tray";
+                    hint: "Only the tray icon shows when BlinkBreak starts";
+                    checked <=> root.start-minimized;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                SwitchRow {
+                    label: "Start breaks automatically";
+                    hint: "Otherwise press Start on the Timer tab";
+                    checked <=> root.auto-start;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
 
                 SettingRow {
-                    first: true;
                     label: "Theme";
 
                     SegmentedControl {

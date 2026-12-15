@@ -13,11 +13,13 @@ namespace
 
 using namespace std::chrono_literals;
 
-/// A valid config with durations that are not whole minutes and an opacity the "opaque" switch
-/// cannot show exactly.
+/// A valid config with durations that are not whole minutes, an opacity the "opaque" switch
+/// cannot show exactly, and switches that differ from the defaults.
 AppConfig MakeOddConfig()
 {
   AppConfig config = ConfigManager::GetDefault();
+  config.overlay.allow_skip = false;
+  config.start_minimized = true;
   config.short_break.interval = 90s;
   config.short_break.duration = 20s;
   config.long_break.interval = 150s;
@@ -233,6 +235,38 @@ TEST(SettingsFormTest, EditedFieldsAreConvertedToSeconds)
   EXPECT_EQ(applied->idle.threshold, 180s);
   EXPECT_EQ(applied->long_break.interval, 150s);
   EXPECT_EQ(applied->idle.reset_long_threshold, 610s);
+}
+
+TEST(SettingsFormTest, ShowsAndAppliesTheBreakTypeActionAndStartupSwitches)
+{
+  AppConfig config = ConfigManager::GetDefault();
+  config.long_break.enabled = false;
+  config.overlay.allow_snooze = false;
+  config.start_minimized = true;
+
+  SettingsForm form = MakeSettingsForm(config);
+  EXPECT_TRUE(form.short_enabled);
+  EXPECT_FALSE(form.long_enabled);
+  EXPECT_TRUE(form.overlay_allow_skip);
+  EXPECT_FALSE(form.overlay_allow_snooze);
+  EXPECT_TRUE(form.start_minimized);
+  EXPECT_FALSE(form.auto_start);
+
+  form.short_enabled = false;
+  form.long_enabled = true;
+  form.overlay_allow_skip = false;
+  form.overlay_allow_snooze = true;
+  form.start_minimized = false;
+  form.auto_start = true;
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_TRUE(applied.has_value());
+  EXPECT_FALSE(applied->short_break.enabled);
+  EXPECT_TRUE(applied->long_break.enabled);
+  EXPECT_FALSE(applied->overlay.allow_skip);
+  EXPECT_TRUE(applied->overlay.allow_snooze);
+  EXPECT_FALSE(applied->start_minimized);
+  EXPECT_TRUE(applied->auto_start);
 }
 
 TEST(SettingsFormTest, OpacityChangesOnlyWhenTheSwitchIsFlipped)

@@ -136,13 +136,17 @@ Duration ReadDuration(const std::string& text, Duration current, Duration unit, 
 SettingsForm MakeSettingsForm(const AppConfig& config)
 {
   return {
+      .short_enabled = config.short_break.enabled,
       .short_interval_minutes = FormatDuration(config.short_break.interval, kMinute),
       .short_duration_seconds = FormatDuration(config.short_break.duration, kSecond),
+      .long_enabled = config.long_break.enabled,
       .long_interval_minutes = FormatDuration(config.long_break.interval, kMinute),
       .long_duration_minutes = FormatDuration(config.long_break.duration, kMinute),
       .snooze_duration_minutes = FormatDuration(config.overlay.snooze_duration, kMinute),
       .overlay_all_monitors = config.overlay.show_on_all_monitors,
       .overlay_opaque = IsOpaque(config.overlay.opacity),
+      .overlay_allow_skip = config.overlay.allow_skip,
+      .overlay_allow_snooze = config.overlay.allow_snooze,
       .theme_follow_system = config.theme.follow_system,
       .theme_dark_mode = config.theme.dark_mode,
       .notification_enabled = config.notification.enabled,
@@ -159,6 +163,8 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
       .idle_reset_long_on_idle = config.idle.reset_long_on_idle,
       .idle_reset_long_threshold_minutes =
           FormatDuration(config.idle.reset_long_threshold, kMinute),
+      .start_minimized = config.start_minimized,
+      .auto_start = config.auto_start,
   };
 }
 
@@ -210,7 +216,11 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
     updated.overlay.opacity = form.overlay_opaque ? kOpaqueOpacity : kTranslucentOpacity;
   }
 
+  updated.short_break.enabled = form.short_enabled;
+  updated.long_break.enabled = form.long_enabled;
   updated.overlay.show_on_all_monitors = form.overlay_all_monitors;
+  updated.overlay.allow_skip = form.overlay_allow_skip;
+  updated.overlay.allow_snooze = form.overlay_allow_snooze;
   updated.theme.follow_system = form.theme_follow_system;
   updated.theme.dark_mode = form.theme_dark_mode;
   updated.notification.enabled = form.notification_enabled;
@@ -221,6 +231,8 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
   updated.idle.show_timer = form.idle_show_timer;
   updated.idle.reset_short_on_idle = form.idle_reset_short_on_idle;
   updated.idle.reset_long_on_idle = form.idle_reset_long_on_idle;
+  updated.start_minimized = form.start_minimized;
+  updated.auto_start = form.auto_start;
 
   if (!errors.empty())
   {

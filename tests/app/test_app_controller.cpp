@@ -515,6 +515,44 @@ TEST_F(AppControllerTest, SettingsTabSavesAnEditedField)
   EXPECT_EQ(ConfigManager().Load(harness_.GetConfigPath())->short_break.interval, Duration(120));
 }
 
+TEST_F(AppControllerTest, SettingsTabShowsAndSavesTheBreakTypeActionAndStartupSwitches)
+{
+  harness_.Initialize(QuickConfig());
+  EXPECT_TRUE(Window()->get_short_enabled());
+  EXPECT_FALSE(Window()->get_long_enabled());
+  EXPECT_TRUE(Window()->get_overlay_allow_skip());
+  EXPECT_TRUE(Window()->get_auto_start());
+
+  Window()->set_overlay_allow_skip(false);
+  Window()->set_start_minimized(true);
+  Window()->invoke_settings_changed();
+  harness_.Pump();
+
+  const auto saved = ConfigManager().Load(harness_.GetConfigPath());
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_FALSE(saved->overlay.allow_skip);
+  EXPECT_TRUE(saved->start_minimized);
+  EXPECT_FALSE(saved->long_break.enabled);
+}
+
+TEST_F(AppControllerTest, TimerTabSaysWhichBreakTypesAreOff)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(1s);
+  EXPECT_FALSE(Window()->get_short_breaks_off());
+  EXPECT_TRUE(Window()->get_long_breaks_off());
+
+  auto config = harness_.GetConfig();
+  config.short_break.enabled = false;
+  config.long_break.enabled = true;
+  harness_.UpdateConfig(config);
+  harness_.AdvanceTime(1s);
+
+  EXPECT_TRUE(Window()->get_short_breaks_off());
+  EXPECT_FALSE(Window()->get_long_breaks_off());
+  EXPECT_EQ(ToStdString(Window()->get_short_countdown_text()), "Short breaks are off");
+}
+
 TEST_F(AppControllerTest, TraySettingsOpensTheSettingsTab)
 {
   auto config = QuickConfig();

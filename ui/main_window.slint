@@ -160,6 +160,11 @@ export component MainWindow inherits Window {
     in property <string> status-text: "Ready";
     in property <float> short-progress: 0.0;
     in property <float> long-progress: 0.0;
+    // Set from the saved config. A break type that is off has no countdown.
+    in property <bool> short-breaks-off: false;
+    in property <bool> long-breaks-off: false;
+    out property <string> short-countdown-text: root.short-breaks-off ? "Short breaks are off" : "Short break in: " + root.time-until-short;
+    out property <string> long-countdown-text: root.long-breaks-off ? "Long breaks are off" : "Long break in: " + root.time-until-long;
     in property <int> short-break-count: 0;
     in property <int> long-break-count: 0;
     in property <int> short-skipped-count: 0;
@@ -175,13 +180,19 @@ export component MainWindow inherits Window {
     out property <bool> dark-theme-enabled: !root.theme-follow-system;
     in-out property <int> current-tab: 0;
 
+    in-out property <bool> short-enabled: true;
     in-out property <string> short-interval-minutes: "10";
     in-out property <string> short-duration-seconds: "20";
+    in-out property <bool> long-enabled: true;
     in-out property <string> long-interval-minutes: "60";
     in-out property <string> long-duration-minutes: "5";
     in-out property <string> snooze-duration-minutes: "5";
     in-out property <bool> overlay-all-monitors: true;
     in-out property <bool> overlay-opaque: false;
+    in-out property <bool> overlay-allow-skip: true;
+    in-out property <bool> overlay-allow-snooze: true;
+    in-out property <bool> start-minimized: false;
+    in-out property <bool> auto-start: false;
     in-out property <bool> settings-theme-follow-system: true;
     in-out property <bool> settings-theme-dark-mode: false;
     in-out property <bool> notification-enabled: true;
@@ -256,7 +267,7 @@ export component MainWindow inherits Window {
                     spacing: 6px;
 
                     Text {
-                        text: "Short break in: " + root.time-until-short;
+                        text: root.short-countdown-text;
                         font-size: Fonts.body;
                         color: Palette.foreground;
                         horizontal-alignment: left;
@@ -265,11 +276,11 @@ export component MainWindow inherits Window {
                     ProgressIndicator {
                         width: 100%;
                         height: 8px;
-                        progress: root.short-progress;
+                        progress: root.short-breaks-off ? 0 : root.short-progress;
                     }
 
                     Text {
-                        text: "Long break in: " + root.time-until-long;
+                        text: root.long-countdown-text;
                         font-size: Fonts.body;
                         color: Palette.foreground;
                         horizontal-alignment: left;
@@ -278,7 +289,7 @@ export component MainWindow inherits Window {
                     ProgressIndicator {
                         width: 100%;
                         height: 8px;
-                        progress: root.long-progress;
+                        progress: root.long-breaks-off ? 0 : root.long-progress;
                     }
 
                     if (root.show-idle-timer): Text {
@@ -311,13 +322,19 @@ export component MainWindow inherits Window {
             title: "Settings";
 
             settings_view := SettingsView {
+                short-enabled <=> root.short-enabled;
                 short-interval-minutes <=> root.short-interval-minutes;
                 short-duration-seconds <=> root.short-duration-seconds;
+                long-enabled <=> root.long-enabled;
                 long-interval-minutes <=> root.long-interval-minutes;
                 long-duration-minutes <=> root.long-duration-minutes;
                 snooze-duration-minutes <=> root.snooze-duration-minutes;
                 overlay-all-monitors <=> root.overlay-all-monitors;
                 overlay-opaque <=> root.overlay-opaque;
+                overlay-allow-skip <=> root.overlay-allow-skip;
+                overlay-allow-snooze <=> root.overlay-allow-snooze;
+                start-minimized <=> root.start-minimized;
+                auto-start <=> root.auto-start;
                 theme-follow-system <=> root.settings-theme-follow-system;
                 theme-dark-mode <=> root.settings-theme-dark-mode;
                 notification-enabled <=> root.notification-enabled;

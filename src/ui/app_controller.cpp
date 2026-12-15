@@ -396,6 +396,8 @@ bool AppController::Initialize()
   ui->set_status_text(slint::SharedString(status_text_));
   ui->set_short_progress(short_progress_);
   ui->set_long_progress(long_progress_);
+  ui->set_short_breaks_off(!config_.short_break.enabled);
+  ui->set_long_breaks_off(!config_.long_break.enabled);
   ui->set_short_break_count(short_break_count_);
   ui->set_long_break_count(long_break_count_);
   ui->set_short_skipped_count(short_skipped_count_);
@@ -726,13 +728,19 @@ void AppController::PopulateSettingsTab()
   // user input (switch toggles, and number fields on Enter or focus loss).
   const SettingsForm form = MakeSettingsForm(snapshot);
   auto& window = *main_window_;
+  window->set_short_enabled(form.short_enabled);
   window->set_short_interval_minutes(slint::SharedString(form.short_interval_minutes));
   window->set_short_duration_seconds(slint::SharedString(form.short_duration_seconds));
+  window->set_long_enabled(form.long_enabled);
   window->set_long_interval_minutes(slint::SharedString(form.long_interval_minutes));
   window->set_long_duration_minutes(slint::SharedString(form.long_duration_minutes));
   window->set_snooze_duration_minutes(slint::SharedString(form.snooze_duration_minutes));
   window->set_overlay_all_monitors(form.overlay_all_monitors);
   window->set_overlay_opaque(form.overlay_opaque);
+  window->set_overlay_allow_skip(form.overlay_allow_skip);
+  window->set_overlay_allow_snooze(form.overlay_allow_snooze);
+  window->set_start_minimized(form.start_minimized);
+  window->set_auto_start(form.auto_start);
   window->set_settings_theme_follow_system(form.theme_follow_system);
   window->set_settings_theme_dark_mode(form.theme_dark_mode);
   window->set_notification_enabled(form.notification_enabled);
@@ -830,13 +838,17 @@ void AppController::OnSaveSettings()
 
   auto& window = *main_window_;
   const SettingsForm form{
+      .short_enabled = window->get_short_enabled(),
       .short_interval_minutes = ToStdString(window->get_short_interval_minutes()),
       .short_duration_seconds = ToStdString(window->get_short_duration_seconds()),
+      .long_enabled = window->get_long_enabled(),
       .long_interval_minutes = ToStdString(window->get_long_interval_minutes()),
       .long_duration_minutes = ToStdString(window->get_long_duration_minutes()),
       .snooze_duration_minutes = ToStdString(window->get_snooze_duration_minutes()),
       .overlay_all_monitors = window->get_overlay_all_monitors(),
       .overlay_opaque = window->get_overlay_opaque(),
+      .overlay_allow_skip = window->get_overlay_allow_skip(),
+      .overlay_allow_snooze = window->get_overlay_allow_snooze(),
       .theme_follow_system = window->get_settings_theme_follow_system(),
       .theme_dark_mode = window->get_settings_theme_dark_mode(),
       .notification_enabled = window->get_notification_enabled(),
@@ -853,6 +865,8 @@ void AppController::OnSaveSettings()
       .idle_reset_long_on_idle = window->get_idle_reset_long_on_idle(),
       .idle_reset_long_threshold_minutes =
           ToStdString(window->get_idle_reset_long_threshold_minutes()),
+      .start_minimized = window->get_start_minimized(),
+      .auto_start = window->get_auto_start(),
   };
 
   auto applied = ApplySettingsForm(current, form);
@@ -1240,6 +1254,8 @@ void AppController::UpdateUI()
   std::string status_text;
   float short_progress = 0.0f;
   float long_progress = 0.0f;
+  bool short_breaks_off = false;
+  bool long_breaks_off = false;
   int short_break_count = 0;
   int long_break_count = 0;
   int short_skipped_count = 0;
@@ -1389,6 +1405,8 @@ void AppController::UpdateUI()
     status_text = status_text_;
     short_progress = short_progress_;
     long_progress = long_progress_;
+    short_breaks_off = !config_.short_break.enabled;
+    long_breaks_off = !config_.long_break.enabled;
     short_break_count = short_break_count_;
     long_break_count = long_break_count_;
     short_skipped_count = short_skipped_count_;
@@ -1431,6 +1449,8 @@ void AppController::UpdateUI()
   ui->set_status_text(slint::SharedString(status_text));
   ui->set_short_progress(short_progress);
   ui->set_long_progress(long_progress);
+  ui->set_short_breaks_off(short_breaks_off);
+  ui->set_long_breaks_off(long_breaks_off);
   ui->set_short_break_count(short_break_count);
   ui->set_long_break_count(long_break_count);
   ui->set_short_skipped_count(short_skipped_count);

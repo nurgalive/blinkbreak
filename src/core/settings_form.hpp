@@ -21,13 +21,17 @@ namespace blinkbreak
 /// time are shown in seconds. The overlay opacity is shown as an "opaque" switch.
 struct SettingsForm
 {
+  bool short_enabled = true;
   std::string short_interval_minutes;
   std::string short_duration_seconds;
+  bool long_enabled = true;
   std::string long_interval_minutes;
   std::string long_duration_minutes;
   std::string snooze_duration_minutes;
   bool overlay_all_monitors = true;
   bool overlay_opaque = false;
+  bool overlay_allow_skip = true;
+  bool overlay_allow_snooze = true;
   bool theme_follow_system = true;
   bool theme_dark_mode = false;
   bool notification_enabled = true;
@@ -42,6 +46,8 @@ struct SettingsForm
   std::string idle_reset_short_threshold_minutes;
   bool idle_reset_long_on_idle = true;
   std::string idle_reset_long_threshold_minutes;
+  bool start_minimized = false;
+  bool auto_start = false;
 };
 
 /// @brief Builds the settings form that shows @p config.

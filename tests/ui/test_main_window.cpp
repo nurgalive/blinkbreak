@@ -92,6 +92,24 @@ TEST(MainWindowUiTest, PropertiesRoundTrip)
   EXPECT_EQ(window->get_long_idle_skipped_count(), 4);
 }
 
+/// @test A break type that is off shows that instead of a countdown.
+TEST(MainWindowUiTest, CountdownTextSaysWhenABreakTypeIsOff)
+{
+  auto window = MainWindow::create();
+  window->set_time_until_short("05:00");
+  window->set_time_until_long("25:00");
+
+  EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short break in: 05:00");
+  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in: 25:00");
+
+  window->set_short_breaks_off(true);
+  EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short breaks are off");
+  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in: 25:00");
+
+  window->set_long_breaks_off(true);
+  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long breaks are off");
+}
+
 /// @test Verifies theme properties round-trip on the main window.
 TEST(MainWindowUiTest, ThemePropertiesRoundTrip)
 {

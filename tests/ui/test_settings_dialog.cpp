@@ -57,17 +57,40 @@ bool FocusShortIntervalField(const slint::ComponentHandle<MainWindow>& window)
   return false;
 }
 
-constexpr size_t kSwitchCount = 10;
+/// Moves the keyboard focus to the first field of the settings tab, the Short breaks switch.
+/// @return False if the short-break interval after it never got the focus.
+bool FocusFirstSwitch(const slint::ComponentHandle<MainWindow>& window)
+{
+  if (!FocusShortIntervalField(window))
+  {
+    return false;
+  }
+  PressKey(window, kBacktabKey);
+  return true;
+}
+
+constexpr size_t kSwitchCount = 16;
 using Switches = std::array<bool, kSwitchCount>;
 
 /// Reads every settings switch, in the order of the settings tab.
 Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
 {
-  return {window->get_overlay_all_monitors(),     window->get_overlay_opaque(),
-          window->get_notification_enabled(),     window->get_idle_enabled(),
-          window->get_idle_pause_on_idle(),       window->get_idle_show_timer(),
-          window->get_idle_reset_short_on_idle(), window->get_idle_reset_long_on_idle(),
-          window->get_notification_respect_dnd(), window->get_notification_respect_fullscreen()};
+  return {window->get_short_enabled(),
+          window->get_long_enabled(),
+          window->get_overlay_all_monitors(),
+          window->get_overlay_opaque(),
+          window->get_overlay_allow_skip(),
+          window->get_overlay_allow_snooze(),
+          window->get_notification_enabled(),
+          window->get_idle_enabled(),
+          window->get_idle_pause_on_idle(),
+          window->get_idle_show_timer(),
+          window->get_idle_reset_short_on_idle(),
+          window->get_idle_reset_long_on_idle(),
+          window->get_notification_respect_dnd(),
+          window->get_notification_respect_fullscreen(),
+          window->get_start_minimized(),
+          window->get_auto_start()};
 }
 
 /// The theme choice as the settings tab shows it: 0 follows the system, 1 is light, 2 is dark.
@@ -133,6 +156,12 @@ TEST(SettingsViewUiTest, DefaultValuesAreAvailable)
   EXPECT_EQ(ToStdString(window->get_long_interval_minutes()), "60");
   EXPECT_EQ(ToStdString(window->get_long_duration_minutes()), "5");
   EXPECT_EQ(ToStdString(window->get_snooze_duration_minutes()), "5");
+  EXPECT_TRUE(window->get_short_enabled());
+  EXPECT_TRUE(window->get_long_enabled());
+  EXPECT_TRUE(window->get_overlay_allow_skip());
+  EXPECT_TRUE(window->get_overlay_allow_snooze());
+  EXPECT_FALSE(window->get_start_minimized());
+  EXPECT_FALSE(window->get_auto_start());
   EXPECT_EQ(ToStdString(window->get_validation_error()), "");
   EXPECT_FALSE(window->get_has_validation_error());
 }
@@ -257,13 +286,19 @@ TEST(SettingsViewUiTest, SettingPropertiesFromCodeDoesNotInvokeSettingsChanged)
   CallbackSpy settings_spy;
   window->on_settings_changed([&settings_spy]() { settings_spy(); });
 
+  window->set_short_enabled(false);
   window->set_short_interval_minutes("1");
   window->set_short_duration_seconds("4");
+  window->set_long_enabled(false);
   window->set_long_interval_minutes("2");
   window->set_long_duration_minutes("8");
   window->set_snooze_duration_minutes("1");
   window->set_overlay_all_monitors(false);
   window->set_overlay_opaque(true);
+  window->set_overlay_allow_skip(false);
+  window->set_overlay_allow_snooze(false);
+  window->set_start_minimized(true);
+  window->set_auto_start(true);
   window->set_settings_theme_follow_system(false);
   window->set_settings_theme_dark_mode(true);
   window->set_notification_enabled(false);
@@ -316,15 +351,19 @@ TEST(SettingsViewUiTest, EverySwitchInvokesSettingsChangedWhenToggled)
   // The idle switches below Detect idle time are disabled while it is off. Starting with it off,
   // the walk turns it on before it reaches them, so every switch is toggled once.
   window->set_idle_enabled(false);
-  ASSERT_TRUE(FocusShortIntervalField(window));
+  ASSERT_TRUE(FocusFirstSwitch(window));
   const auto initial = ReadSwitches(window);
 
   // Walk the focus chain and press Space on each field. A switch must report the change at once;
-  // a number field only gets a space typed into it.
+  // a number field only gets a space typed into it. The walk ends at the last switch, before the
+  // tab bar, where Space would select the Timer tab.
   int toggled_switches = 0;
   for (int step = 0; step < 40 && toggled_switches < static_cast<int>(kSwitchCount); ++step)
   {
-    PressKey(window, kTabKey);
+    if (step > 0)
+    {
+      PressKey(window, kTabKey);
+    }
     RunChangeHandlers();
     const int calls_before = settings_spy.count;
     const auto before = ReadSwitches(window);
@@ -447,13 +486,44 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   }
 
   ASSERT_TRUE(reached_idle_switch);
-  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[4]);
-  EXPECT_EQ(window->get_idle_show_timer(), initial[5]);
-  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[6]);
-  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[7]);
+  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[8]);
+  EXPECT_EQ(window->get_idle_show_timer(), initial[9]);
+  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[10]);
+  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[11]);
   // The switches after the idle section were reached first and did toggle.
-  EXPECT_NE(window->get_notification_respect_dnd(), initial[8]);
-  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[9]);
+  EXPECT_NE(window->get_notification_respect_dnd(), initial[12]);
+  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[13]);
+  EXPECT_NE(window->get_start_minimized(), initial[14]);
+  EXPECT_NE(window->get_auto_start(), initial[15]);
+}
+
+// The interval and length of a break type that is off have no effect, and neither has the snooze
+// length while snoozing is not allowed.
+TEST(SettingsViewUiTest, BreakFieldsCannotBeEditedWhileTheirSwitchIsOff)
+{
+  auto short_off = MainWindow::create();
+  short_off->set_short_enabled(false);
+  short_off->set_overlay_allow_snooze(false);
+  short_off->set_current_tab(1);
+
+  PressInEveryField(short_off, "9");
+
+  EXPECT_EQ(ToStdString(short_off->get_short_interval_minutes()), "10");
+  EXPECT_EQ(ToStdString(short_off->get_short_duration_seconds()), "20");
+  EXPECT_EQ(ToStdString(short_off->get_snooze_duration_minutes()), "5");
+  EXPECT_EQ(ToStdString(short_off->get_long_interval_minutes()), "9");
+  EXPECT_EQ(ToStdString(short_off->get_long_duration_minutes()), "9");
+
+  auto long_off = MainWindow::create();
+  long_off->set_long_enabled(false);
+  long_off->set_current_tab(1);
+
+  PressInEveryField(long_off, "9");
+
+  EXPECT_EQ(ToStdString(long_off->get_long_interval_minutes()), "60");
+  EXPECT_EQ(ToStdString(long_off->get_long_duration_minutes()), "5");
+  EXPECT_EQ(ToStdString(long_off->get_short_interval_minutes()), "9");
+  EXPECT_EQ(ToStdString(long_off->get_snooze_duration_minutes()), "9");
 }
 
 }  // namespace

@@ -535,6 +535,20 @@ TEST_F(AppControllerTest, SettingsTabShowsAndSavesTheBreakTypeActionAndStartupSw
   EXPECT_FALSE(saved->long_break.enabled);
 }
 
+TEST_F(AppControllerTest, SettingsTabShowsAndSavesTheDimming)
+{
+  auto config = QuickConfig();
+  config.overlay.opacity = 0.853f;
+  harness_.Initialize(config);
+  EXPECT_FLOAT_EQ(Window()->get_overlay_dimming(), 85.0F);
+
+  Window()->set_overlay_dimming(40.0F);
+  Window()->invoke_settings_changed();
+  harness_.Pump();
+
+  EXPECT_FLOAT_EQ(harness_.GetConfig().overlay.opacity, 0.4F);
+}
+
 TEST_F(AppControllerTest, TimerTabSaysWhichBreakTypesAreOff)
 {
   harness_.Initialize(QuickConfig());

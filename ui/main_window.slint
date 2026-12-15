@@ -188,7 +188,7 @@ export component MainWindow inherits Window {
     in-out property <string> long-duration-minutes: "5";
     in-out property <string> snooze-duration-minutes: "5";
     in-out property <bool> overlay-all-monitors: true;
-    in-out property <bool> overlay-opaque: false;
+    in-out property <float> overlay-dimming: 70;
     in-out property <bool> overlay-allow-skip: true;
     in-out property <bool> overlay-allow-snooze: true;
     in-out property <bool> start-minimized: false;
@@ -330,7 +330,7 @@ export component MainWindow inherits Window {
                 long-duration-minutes <=> root.long-duration-minutes;
                 snooze-duration-minutes <=> root.snooze-duration-minutes;
                 overlay-all-monitors <=> root.overlay-all-monitors;
-                overlay-opaque <=> root.overlay-opaque;
+                overlay-dimming <=> root.overlay-dimming;
                 overlay-allow-skip <=> root.overlay-allow-skip;
                 overlay-allow-snooze <=> root.overlay-allow-snooze;
                 start-minimized <=> root.start-minimized;

@@ -6,6 +6,7 @@
 #include <slint.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <functional>
@@ -736,7 +737,7 @@ void AppController::PopulateSettingsTab()
   window->set_long_duration_minutes(slint::SharedString(form.long_duration_minutes));
   window->set_snooze_duration_minutes(slint::SharedString(form.snooze_duration_minutes));
   window->set_overlay_all_monitors(form.overlay_all_monitors);
-  window->set_overlay_opaque(form.overlay_opaque);
+  window->set_overlay_dimming(static_cast<float>(form.overlay_dimming_percent));
   window->set_overlay_allow_skip(form.overlay_allow_skip);
   window->set_overlay_allow_snooze(form.overlay_allow_snooze);
   window->set_start_minimized(form.start_minimized);
@@ -846,7 +847,7 @@ void AppController::OnSaveSettings()
       .long_duration_minutes = ToStdString(window->get_long_duration_minutes()),
       .snooze_duration_minutes = ToStdString(window->get_snooze_duration_minutes()),
       .overlay_all_monitors = window->get_overlay_all_monitors(),
-      .overlay_opaque = window->get_overlay_opaque(),
+      .overlay_dimming_percent = static_cast<int>(std::lround(window->get_overlay_dimming())),
       .overlay_allow_skip = window->get_overlay_allow_skip(),
       .overlay_allow_snooze = window->get_overlay_allow_snooze(),
       .theme_follow_system = window->get_settings_theme_follow_system(),

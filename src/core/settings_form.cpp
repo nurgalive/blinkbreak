@@ -4,6 +4,7 @@
 #include "settings_form.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <limits>
@@ -20,11 +21,6 @@ namespace
 constexpr Duration kSecond{1};
 constexpr Duration kMinute{60};
 
-constexpr float kOpaqueOpacity = 1.0f;
-constexpr float kTranslucentOpacity = 0.7f;
-/// The "opaque" switch is on for opacities above this.
-constexpr float kOpaqueThreshold = 0.8f;
-
 constexpr Duration kMinWarningTime{5};
 constexpr Duration kMaxWarningTime{300};
 
@@ -39,9 +35,10 @@ std::string FormatDuration(Duration value, Duration unit)
   return std::to_string(value / unit);
 }
 
-bool IsOpaque(float opacity)
+/// The opacity as the dimming slider shows it: a whole percentage.
+int OpacityPercent(float opacity)
 {
-  return opacity > kOpaqueThreshold;
+  return static_cast<int>(std::lround(opacity * 100.0F));
 }
 
 std::optional<int> ParsePositiveInt(const std::string& text)
@@ -144,7 +141,7 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
       .long_duration_minutes = FormatDuration(config.long_break.duration, kMinute),
       .snooze_duration_minutes = FormatDuration(config.overlay.snooze_duration, kMinute),
       .overlay_all_monitors = config.overlay.show_on_all_monitors,
-      .overlay_opaque = IsOpaque(config.overlay.opacity),
+      .overlay_dimming_percent = OpacityPercent(config.overlay.opacity),
       .overlay_allow_skip = config.overlay.allow_skip,
       .overlay_allow_snooze = config.overlay.allow_snooze,
       .theme_follow_system = config.theme.follow_system,
@@ -209,11 +206,19 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
                       .field = "notification.warning_time"});
   }
 
-  // The switch only distinguishes opaque from translucent, so keep the exact opacity unless the
-  // user flipped it.
-  if (form.overlay_opaque != IsOpaque(current.overlay.opacity))
+  // The slider shows whole percentages, so an opacity like 0.853 is kept until the user moves it.
+  const int dimming = form.overlay_dimming_percent;
+  if (dimming != OpacityPercent(current.overlay.opacity))
   {
-    updated.overlay.opacity = form.overlay_opaque ? kOpaqueOpacity : kTranslucentOpacity;
+    if (dimming < 0 || dimming > 100)
+    {
+      errors.push_back(
+          {.message = "Dimming must be between 0 and 100 percent.", .field = "overlay.opacity"});
+    }
+    else
+    {
+      updated.overlay.opacity = static_cast<float>(dimming) / 100.0F;
+    }
   }
 
   updated.short_break.enabled = form.short_enabled;

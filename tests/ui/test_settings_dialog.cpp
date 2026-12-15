@@ -69,7 +69,30 @@ bool FocusFirstSwitch(const slint::ComponentHandle<MainWindow>& window)
   return true;
 }
 
-constexpr size_t kSwitchCount = 16;
+/// Moves the keyboard focus forward until it reaches the dimming slider, the first field that
+/// handles the right arrow key, and leaves the dimming as it was.
+/// @return False if the slider was never reached.
+bool FocusDimmingSlider(const slint::ComponentHandle<MainWindow>& window)
+{
+  if (!FocusFirstSwitch(window))
+  {
+    return false;
+  }
+  for (int step = 0; step < 40; ++step)
+  {
+    PressKey(window, kTabKey);
+    const float before = window->get_overlay_dimming();
+    PressKey(window, kRightKey);
+    if (window->get_overlay_dimming() != before)
+    {
+      PressKey(window, kLeftKey);
+      return true;
+    }
+  }
+  return false;
+}
+
+constexpr size_t kSwitchCount = 15;
 using Switches = std::array<bool, kSwitchCount>;
 
 /// Reads every settings switch, in the order of the settings tab.
@@ -78,7 +101,6 @@ Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
   return {window->get_short_enabled(),
           window->get_long_enabled(),
           window->get_overlay_all_monitors(),
-          window->get_overlay_opaque(),
           window->get_overlay_allow_skip(),
           window->get_overlay_allow_snooze(),
           window->get_notification_enabled(),
@@ -294,7 +316,7 @@ TEST(SettingsViewUiTest, SettingPropertiesFromCodeDoesNotInvokeSettingsChanged)
   window->set_long_duration_minutes("8");
   window->set_snooze_duration_minutes("1");
   window->set_overlay_all_monitors(false);
-  window->set_overlay_opaque(true);
+  window->set_overlay_dimming(40);
   window->set_overlay_allow_skip(false);
   window->set_overlay_allow_snooze(false);
   window->set_start_minimized(true);
@@ -486,15 +508,49 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   }
 
   ASSERT_TRUE(reached_idle_switch);
-  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[8]);
-  EXPECT_EQ(window->get_idle_show_timer(), initial[9]);
-  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[10]);
-  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[11]);
+  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[7]);
+  EXPECT_EQ(window->get_idle_show_timer(), initial[8]);
+  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[9]);
+  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[10]);
   // The switches after the idle section were reached first and did toggle.
-  EXPECT_NE(window->get_notification_respect_dnd(), initial[12]);
-  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[13]);
-  EXPECT_NE(window->get_start_minimized(), initial[14]);
-  EXPECT_NE(window->get_auto_start(), initial[15]);
+  EXPECT_NE(window->get_notification_respect_dnd(), initial[11]);
+  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[12]);
+  EXPECT_NE(window->get_start_minimized(), initial[13]);
+  EXPECT_NE(window->get_auto_start(), initial[14]);
+}
+
+// Saving on every step of a drag would rewrite config.json many times a second, so the slider
+// saves when it is let go: here, when the arrow key is released.
+TEST(SettingsViewUiTest, DimmingSliderSavesWhenTheKeyIsReleased)
+{
+  auto window = MainWindow::create();
+  CallbackSpy settings_spy;
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  ASSERT_TRUE(FocusDimmingSlider(window));
+  ASSERT_FLOAT_EQ(window->get_overlay_dimming(), 70.0F);
+  const int calls_before = settings_spy.count;
+
+  window->window().dispatch_key_press_event(kRightKey);
+  EXPECT_FLOAT_EQ(window->get_overlay_dimming(), 75.0F);
+  EXPECT_EQ(settings_spy.count, calls_before);
+
+  window->window().dispatch_key_release_event(kRightKey);
+  EXPECT_EQ(settings_spy.count, calls_before + 1);
+}
+
+// AppController sets the dimming whenever the tab is filled in. The slider must move on from
+// that value even after the user has moved it, which a one-way binding would not do.
+TEST(SettingsViewUiTest, DimmingSliderMovesOnFromAValueSetFromCode)
+{
+  auto window = MainWindow::create();
+  ASSERT_TRUE(FocusDimmingSlider(window));
+  PressKey(window, kRightKey);
+  ASSERT_FLOAT_EQ(window->get_overlay_dimming(), 75.0F);
+
+  window->set_overlay_dimming(40.0F);
+  PressKey(window, kRightKey);
+
+  EXPECT_FLOAT_EQ(window->get_overlay_dimming(), 45.0F);
 }
 
 // The interval and length of a break type that is off have no effect, and neither has the snooze

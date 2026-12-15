@@ -13,7 +13,7 @@ namespace
 
 using namespace std::chrono_literals;
 
-/// A valid config with durations that are not whole minutes, an opacity the "opaque" switch
+/// A valid config with durations that are not whole minutes, an opacity the dimming slider
 /// cannot show exactly, and switches that differ from the defaults.
 AppConfig MakeOddConfig()
 {
@@ -25,7 +25,7 @@ AppConfig MakeOddConfig()
   config.long_break.interval = 150s;
   config.long_break.duration = 45s;
   config.overlay.snooze_duration = 45s;
-  config.overlay.opacity = 0.85f;
+  config.overlay.opacity = 0.853f;
   config.idle.threshold = 100s;
   config.idle.reset_short_threshold = 130s;
   config.idle.reset_long_threshold = 610s;
@@ -50,7 +50,7 @@ TEST(SettingsFormTest, ShowsWholeMinutesAsANumberAndSecondFieldsInSeconds)
   config.short_break.duration = 20s;
   config.long_break.duration = 300s;
   config.notification.warning_time = 30s;
-  config.overlay.opacity = 0.85f;
+  config.overlay.opacity = 0.7f;
 
   const SettingsForm form = MakeSettingsForm(config);
 
@@ -58,7 +58,7 @@ TEST(SettingsFormTest, ShowsWholeMinutesAsANumberAndSecondFieldsInSeconds)
   EXPECT_EQ(form.short_duration_seconds, "20");
   EXPECT_EQ(form.long_duration_minutes, "5");
   EXPECT_EQ(form.notification_warning_seconds, "30");
-  EXPECT_TRUE(form.overlay_opaque);
+  EXPECT_EQ(form.overlay_dimming_percent, 70);
 }
 
 // A minute field must not round: an 8 s interval used to show as "0 minutes".
@@ -183,7 +183,7 @@ TEST(SettingsFormTest, ChangingOneSettingKeepsValuesTheFormRounds)
   expected.theme.dark_mode = true;
   EXPECT_EQ(*applied, expected);
   EXPECT_EQ(applied->short_break.interval, 90s);
-  EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.85f);
+  EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.853f);
 }
 
 // An interval under a minute must not block saving other settings.
@@ -269,28 +269,46 @@ TEST(SettingsFormTest, ShowsAndAppliesTheBreakTypeActionAndStartupSwitches)
   EXPECT_TRUE(applied->auto_start);
 }
 
-TEST(SettingsFormTest, OpacityChangesOnlyWhenTheSwitchIsFlipped)
+TEST(SettingsFormTest, DimmingShowsTheOpacityAsAWholePercentage)
 {
   AppConfig config = ConfigManager::GetDefault();
-  config.overlay.opacity = 0.85f;
+  config.overlay.opacity = 0.853f;
 
+  EXPECT_EQ(MakeSettingsForm(config).overlay_dimming_percent, 85);
+}
+
+TEST(SettingsFormTest, OpacityChangesOnlyWhenTheDimmingIsMoved)
+{
+  AppConfig config = ConfigManager::GetDefault();
+  config.overlay.opacity = 0.853f;
   SettingsForm form = MakeSettingsForm(config);
-  form.overlay_opaque = false;
+
   auto applied = ApplySettingsForm(config, form);
   ASSERT_TRUE(applied.has_value());
-  EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.7f);
+  EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.853f) << "the slider shows 85%, but nobody moved it";
 
-  config.overlay.opacity = 0.5f;
-  form = MakeSettingsForm(config);
-  EXPECT_FALSE(form.overlay_opaque);
+  form.overlay_dimming_percent = 40;
   applied = ApplySettingsForm(config, form);
   ASSERT_TRUE(applied.has_value());
-  EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.5f);
+  EXPECT_FLOAT_EQ(applied->overlay.opacity, 0.4f);
 
-  form.overlay_opaque = true;
+  form.overlay_dimming_percent = 100;
   applied = ApplySettingsForm(config, form);
   ASSERT_TRUE(applied.has_value());
   EXPECT_FLOAT_EQ(applied->overlay.opacity, 1.0f);
+}
+
+TEST(SettingsFormTest, DimmingOutsideZeroToHundredIsRejected)
+{
+  const AppConfig config = ConfigManager::GetDefault();
+  SettingsForm form = MakeSettingsForm(config);
+  form.overlay_dimming_percent = 101;
+
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_FALSE(applied.has_value());
+  ASSERT_EQ(applied.error().size(), 1u);
+  EXPECT_EQ(applied.error()[0].field, "overlay.opacity");
 }
 
 TEST(SettingsFormTest, ReportsEveryInvalidNumberField)

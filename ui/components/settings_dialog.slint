@@ -4,7 +4,7 @@
 // Rows are grouped in section cards. A row whose setting has no effect, because a switch above it
 // is off, is disabled and indented under that switch.
 
-import { LineEdit, Palette, ScrollView, Switch } from "std-widgets.slint";
+import { LineEdit, Palette, ScrollView, Slider, Switch } from "std-widgets.slint";
 
 import { Fonts } from "typography.slint";
 
@@ -204,6 +204,43 @@ component NumberRow inherits SettingRow {
     }
 }
 
+// A slider with its value shown next to it, rounded to a whole number.
+component SliderRow inherits SettingRow {
+    in-out property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <string> unit;
+
+    // Fires when the user lets go: at the end of a drag, when an arrow key is released, and for
+    // a screen reader's change. Not while dragging, so a drag is saved once.
+    callback committed();
+
+    Slider {
+        width: 140px;
+        value <=> root.value;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        step: root.step;
+        enabled: root.enabled;
+        accessible-label: root.spoken-label;
+        released => {
+            // A drag stops between steps; keep whole numbers.
+            root.value = round(root.value);
+            root.committed();
+        }
+    }
+
+    Text {
+        width: 40px;
+        text: round(root.value) + root.unit;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        font-size: Fonts.body;
+        color: root.enabled ? SettingsColors.secondary-text : SettingsColors.disabled-text;
+    }
+}
+
 // A row of mutually exclusive options. It keeps no state of its own: the selection is
 // current-index, and choosing an option only invokes activated(), so a value set from C++
 // always shows. Reached with Tab; the arrow keys choose the neighboring option.
@@ -289,7 +326,8 @@ export component SettingsView inherits Rectangle {
     in-out property <string> long-interval-minutes: "60";
     in-out property <string> long-duration-minutes: "5";
     in-out property <bool> overlay-all-monitors: true;
-    in-out property <bool> overlay-opaque: false;
+    // The overlay's opacity in percent.
+    in-out property <float> overlay-dimming: 70;
     in-out property <bool> overlay-allow-skip: true;
     in-out property <bool> overlay-allow-snooze: true;
     in-out property <string> snooze-duration-minutes: "5";
@@ -424,11 +462,15 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
-                SwitchRow {
-                    label: "Opaque background";
-                    hint: "Hide the screen completely during a break";
-                    checked <=> root.overlay-opaque;
-                    toggled => {
+                SliderRow {
+                    label: "Dimming";
+                    hint: "100% hides the screen completely";
+                    value <=> root.overlay-dimming;
+                    minimum: 20;
+                    maximum: 100;
+                    step: 5;
+                    unit: "%";
+                    committed => {
                         root.settings-changed();
                     }
                 }

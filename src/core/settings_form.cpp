@@ -139,7 +139,7 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
       .short_interval_minutes = FormatDuration(config.short_break.interval, kMinute),
       .short_duration_seconds = FormatDuration(config.short_break.duration, kSecond),
       .long_interval_minutes = FormatDuration(config.long_break.interval, kMinute),
-      .long_duration_seconds = FormatDuration(config.long_break.duration, kSecond),
+      .long_duration_minutes = FormatDuration(config.long_break.duration, kMinute),
       .snooze_duration_minutes = FormatDuration(config.overlay.snooze_duration, kMinute),
       .overlay_all_monitors = config.overlay.show_on_all_monitors,
       .overlay_opaque = IsOpaque(config.overlay.opacity),
@@ -178,7 +178,7 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
   updated.long_break.interval =
       read(form.long_interval_minutes, current.long_break.interval, kMinute, "long_break.interval");
   updated.long_break.duration =
-      read(form.long_duration_seconds, current.long_break.duration, kSecond, "long_break.duration");
+      read(form.long_duration_minutes, current.long_break.duration, kMinute, "long_break.duration");
   updated.overlay.snooze_duration =
       read(form.snooze_duration_minutes, current.overlay.snooze_duration, kMinute,
            "overlay.snooze_duration");

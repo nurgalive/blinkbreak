@@ -41,12 +41,12 @@ AppConfig MakeSubMinuteConfig()
   return config;
 }
 
-TEST(SettingsFormTest, ShowsWholeMinutesAsANumberAndDurationsInSeconds)
+TEST(SettingsFormTest, ShowsWholeMinutesAsANumberAndSecondFieldsInSeconds)
 {
   AppConfig config = ConfigManager::GetDefault();
   config.short_break.interval = 600s;
   config.short_break.duration = 20s;
-  config.long_break.duration = 90s;
+  config.long_break.duration = 300s;
   config.notification.warning_time = 30s;
   config.overlay.opacity = 0.85f;
 
@@ -54,7 +54,7 @@ TEST(SettingsFormTest, ShowsWholeMinutesAsANumberAndDurationsInSeconds)
 
   EXPECT_EQ(form.short_interval_minutes, "10");
   EXPECT_EQ(form.short_duration_seconds, "20");
-  EXPECT_EQ(form.long_duration_seconds, "90");
+  EXPECT_EQ(form.long_duration_minutes, "5");
   EXPECT_EQ(form.notification_warning_seconds, "30");
   EXPECT_TRUE(form.overlay_opaque);
 }
@@ -65,6 +65,7 @@ TEST(SettingsFormTest, ShowsOtherMinuteValuesAsMinutesAndSeconds)
   AppConfig config = ConfigManager::GetDefault();
   config.short_break.interval = 8s;
   config.long_break.interval = 90s;
+  config.long_break.duration = 75s;
   config.overlay.snooze_duration = 45s;
   config.idle.threshold = 3601s;
 
@@ -72,6 +73,7 @@ TEST(SettingsFormTest, ShowsOtherMinuteValuesAsMinutesAndSeconds)
 
   EXPECT_EQ(form.short_interval_minutes, "0:08");
   EXPECT_EQ(form.long_interval_minutes, "1:30");
+  EXPECT_EQ(form.long_duration_minutes, "1:15");
   EXPECT_EQ(form.snooze_duration_minutes, "0:45");
   EXPECT_EQ(form.idle_threshold_minutes, "60:01");
 }
@@ -82,6 +84,7 @@ TEST(SettingsFormTest, MinuteFieldsAcceptMinutesAndSeconds)
   SettingsForm form = MakeSettingsForm(config);
   form.short_interval_minutes = "0:08";
   form.long_interval_minutes = "90:30";
+  form.long_duration_minutes = "2:30";
   form.snooze_duration_minutes = "00:45";
   form.idle_threshold_minutes = "2:00";
 
@@ -90,6 +93,7 @@ TEST(SettingsFormTest, MinuteFieldsAcceptMinutesAndSeconds)
   ASSERT_TRUE(applied.has_value());
   EXPECT_EQ(applied->short_break.interval, 8s);
   EXPECT_EQ(applied->long_break.interval, 5430s);
+  EXPECT_EQ(applied->long_break.duration, 150s);
   EXPECT_EQ(applied->overlay.snooze_duration, 45s);
   EXPECT_EQ(applied->idle.threshold, 120s);
 }
@@ -218,7 +222,7 @@ TEST(SettingsFormTest, EditedFieldsAreConvertedToSeconds)
   const AppConfig config = MakeOddConfig();
   SettingsForm form = MakeSettingsForm(config);
   form.short_interval_minutes = "25";
-  form.long_duration_seconds = "300";
+  form.long_duration_minutes = "5";
   form.idle_threshold_minutes = "3";
 
   const auto applied = ApplySettingsForm(config, form);

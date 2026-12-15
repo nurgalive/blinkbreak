@@ -97,7 +97,7 @@ ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run had 454 tests: 452 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 459 tests: 457 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -105,6 +105,7 @@ The last full run had 454 tests: 452 passed and the 2 system tests skipped (see 
 - The log is `%APPDATA%\BlinkBreak\logs\blinkbreak.log`, next to the config, so a test `APPDATA` folder gets its own log. The level defaults to `debug` in Debug builds and `info` in Release; `--log-level <level>` or `BLINKBREAK_LOG_LEVEL` override it. stdout gets the log too when it is redirected.
 - Only one instance runs per logon session (mutex `Local\BlinkBreak.SingleInstance`). A second start asks the first to show its main window and exits with code 0 without logging, so quit a running copy (including your own everyday one) before a manual test.
 - The app reads and writes `%APPDATA%\BlinkBreak\config.json`. For manual tests, point `APPDATA` at a folder under `tmp/` with a short-interval config (for example `short_break.interval` 8 s, `duration` 4 s, `auto_start` true), so the user's real config is not touched. For toasts, also create `Microsoft\Windows\Start Menu\Programs` in that folder: WinToast saves its shortcut there and does not create the folder, so without it `WinToast: initialize failed` is logged and no toast is shown.
+- To drive the app with UI Automation, find the window titled `BlinkBreak` with `EnumWindows`: `Process.MainWindowHandle` is winit's hidden `Winit Thread Event Target` window. Only controls on screen are in the accessibility tree, so select the tab and scroll before searching for one. `PrintWindow` with `PW_RENDERFULLCONTENT` captures the window even when it is covered.
 - Exit through the tray menu's **Quit**. Closing the main window only hides it, and a `WM_QUIT` posted to the UI thread does not end the app.
 - Environment switches for diagnosis: `BLINKBREAK_LOG_LEVEL`, `BLINKBREAK_DISABLE_TRAY` and `BLINKBREAK_DISABLE_DND` (any non-empty value except `0`), and `SLINT_BACKEND` to override the default `winit-software` renderer.
 - Memory checks: `scripts/run_drmemory.ps1` (portable Dr. Memory). The known remaining findings are inside Slint's `MainWindow::create`. On Windows 11 24H2 (seen on 26100.9911), Dr. Memory 2.6.20434 crashes at startup for every program ("internal crash", "failed to start the target application"): system DLLs have a `fothk` section whose CFG thunks Windows patches with relative jumps that are only valid at the DLL's boot address, and DynamoRIO maps its private copies elsewhere. Workaround: copy KERNELBASE, kernel32, ucrtbase, msvcp_win, OLEAUT32, RPCRT4 and combase from `System32` into Dr. Memory's `bin64\debug` and `bin64\release` (its private loader looks there first), and refresh the copies after Windows updates. Then `-light` and `-leaks_only` run; the full mode still crashes in DynamoRIO's encoder, and under Dr. Memory the app can end with heap corruption (`0xc0000374`) after a toast or at exit, which normal runs do not show.
@@ -145,6 +146,8 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Renderer:** `main.cpp` defaults `SLINT_BACKEND` to `winit-software`, because the GPU renderers draw portrait monitors stretched or misrotated. (8)
 - **`changed` handlers run later, from the event loop**, not inside the C++ setter. A C++ flag set around property writes cannot suppress them, and they fire for writes from C++ as well as for user input. Trigger saves from user actions instead (`toggled`, `accepted`, focus loss); the settings tab does this. (12F)
 - **Live preview** (debug presets) applies only to `blinkbreak_ui`; the UI tests always use the compiled UI. New properties or callbacks used from C++ still need a rebuild. (12C)
+- **An explicit `min-height` on an element replaces the minimum its child layout gives it**, so the element stops growing with its content: a settings row with one drew its error note over the next row. Put the limit on the inner layout instead. (16)
+- **`ComboBox` and `RadioGroup` assign their own `current-index`** when the user picks an item. That breaks a binding to it, so a value set later from C++ no longer shows. For a choice that C++ also sets, use a control that only reports the choice, like the settings tab's `SegmentedControl`. (16)
 
 ### Windows Platform Layer
 

@@ -178,7 +178,7 @@ export component MainWindow inherits Window {
     in-out property <string> short-interval-minutes: "10";
     in-out property <string> short-duration-seconds: "20";
     in-out property <string> long-interval-minutes: "60";
-    in-out property <string> long-duration-seconds: "300";
+    in-out property <string> long-duration-minutes: "5";
     in-out property <string> snooze-duration-minutes: "5";
     in-out property <bool> overlay-all-monitors: true;
     in-out property <bool> overlay-opaque: false;
@@ -314,7 +314,7 @@ export component MainWindow inherits Window {
                 short-interval-minutes <=> root.short-interval-minutes;
                 short-duration-seconds <=> root.short-duration-seconds;
                 long-interval-minutes <=> root.long-interval-minutes;
-                long-duration-seconds <=> root.long-duration-seconds;
+                long-duration-minutes <=> root.long-duration-minutes;
                 snooze-duration-minutes <=> root.snooze-duration-minutes;
                 overlay-all-monitors <=> root.overlay-all-monitors;
                 overlay-opaque <=> root.overlay-opaque;

@@ -32,6 +32,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 13: Packaging Basics](#stage-13-packaging-basics)
   - [Stage 14: Controller Tests and Test Isolation](#stage-14-controller-tests-and-test-isolation)
   - [Stage 15: Review Fixes](#stage-15-review-fixes)
+  - [Stage 16: Settings Tab Layout](#stage-16-settings-tab-layout)
 
 ## How to Add an Entry
 
@@ -45,7 +46,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 15 are done. The latest full run (`ctest --preset=debug`, Stage 15 on 2026-12-02) had 454 tests: 452 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 16 are done. The latest full run (`ctest --preset=debug`, Stage 16 on 2026-12-14) had 459 tests: 457 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -251,3 +252,15 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - `ConfigManager::Save` writes `config.json.tmp`, flushes it to the disk (`_commit` / `fsync`) and renames it over `config.json`, so a crash or power loss leaves the old file or the new one. A failed write removes the temporary file and leaves the old config alone.
   - Overlay buttons are focusable: Tab and Shift+Tab move between Skip and Snooze, Enter or Space presses the focused one, and a white border shows the focus. No button has the focus when the overlay opens and a click does not focus one, so keys typed as a break starts press nothing. The buttons have the accessible role "button".
 - **Validation:** `ctest --preset=debug`: 454 tests, 452 passed and the 2 system tests skipped (11 new). Debug app with a scratch `APPDATA` folder named `manual_Ж日😀` (an emoji is in no ANSI code page), 8 s / 6 s short breaks: config and log loaded and written there, the toast shortcut created there, overlays on all 4 monitors, Tab then Enter sent to the overlay skipped the break 3 s in, the next break showed the second message, and the log had no warnings or errors. Ended with `Stop-Process`.
+
+## Stage 16: Settings Tab Layout
+
+- **Goal:** make the settings tab readable and its controls line up. Switch rows sat 8 px right of the number rows and were 16 px taller, because a plain `HorizontalBox` has Fluent's 8 px padding and `NumberFieldRow` set `padding: 0`. Sections were only headers in one long list, and settings with no effect stayed editable.
+- **Changes:**
+  - Every row is a `SettingRow` in `settings_dialog.slint`: label and an optional hint on the left, the control right-aligned, a divider between rows. `SwitchRow` and `NumberRow` derive from it. Rows are grouped in section cards (Breaks, Break screen, Notifications, Idle detection, Do not disturb, Appearance) with plainer labels, and the "Settings" heading inside the Settings tab is gone. Colours come from `Palette`, so cards, hints and errors follow the light and dark themes.
+  - A row that only matters while a switch is on is indented under it and disabled while it is off: the warning time under notifications (`SetWarningCallback` drops the warning when they are off), everything under idle detection (the detector only runs while it is on), and each idle-reset threshold under its switch.
+  - The theme is one System / Light / Dark choice instead of two switches. `SegmentedControl` keeps no selection of its own: it shows the index computed from the two theme properties and only reports a choice, so values set from C++ in `PopulateSettingsTab()` always show. `ComboBox` and `RadioGroup` assign their own `current-index`, which breaks that binding. The arrow keys move the choice, and the segments have the radio-button accessible role. The settings view no longer sets `Palette.color-scheme`; the main window applies the saved theme.
+  - The long-break length is a minute field like the intervals ("5" instead of "300"): `SettingsForm::long_duration_minutes` replaces `long_duration_seconds`.
+  - An error shows as a tinted note under its row; one that belongs to no field shows at the top of the page instead of below the last row. In the first version the note covered the next row, because a `min-height` on the row's `Rectangle` replaced the height its layout asked for.
+  - Switches and number fields take their row's label as accessible label; before, they had none.
+- **Validation:** `ctest --preset=debug`: 459 tests, 457 passed and the 2 system tests skipped (5 new). The three tests for disabled rows fail when the `enabled` bindings are removed. Debug app with a scratch `APPDATA`, captured with `PrintWindow` in light and dark: rows and controls line up. Driven through UI Automation: a long-break length of 4 saved 240 s; turning notifications off saved and disabled the warning field at once; choosing Dark saved `follow_system: false, dark_mode: true` and turned the window dark; an invalid interval showed the note and pushed the rows below it down. Ended with `Stop-Process`.

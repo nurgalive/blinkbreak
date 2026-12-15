@@ -15,16 +15,16 @@ namespace blinkbreak
 {
 
 /// @brief The values shown in the settings tab.
-/// @details Number fields hold the text the user sees. Intervals, the snooze duration and the
-/// idle thresholds are shown in minutes: whole minutes as a number ("10"), anything else as
-/// minutes:seconds ("0:08", "1:30"). Break durations and the warning time are shown in seconds.
-/// The overlay opacity is shown as an "opaque" switch.
+/// @details Number fields hold the text the user sees. Intervals, the long-break duration, the
+/// snooze duration and the idle thresholds are shown in minutes: whole minutes as a number ("10"),
+/// anything else as minutes:seconds ("0:08", "1:30"). The short-break duration and the warning
+/// time are shown in seconds. The overlay opacity is shown as an "opaque" switch.
 struct SettingsForm
 {
   std::string short_interval_minutes;
   std::string short_duration_seconds;
   std::string long_interval_minutes;
-  std::string long_duration_seconds;
+  std::string long_duration_minutes;
   std::string snooze_duration_minutes;
   bool overlay_all_monitors = true;
   bool overlay_opaque = false;

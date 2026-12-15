@@ -18,8 +18,11 @@ namespace
 using ui_test_main_window::MainWindow;
 
 constexpr const char* kTabKey = "\t";
+constexpr const char* kBacktabKey = "\x19";
 constexpr const char* kReturnKey = "\n";
 constexpr const char* kSpaceKey = " ";
+constexpr const char* kLeftKey = "\xEF\x9C\x82";   // U+F702, Slint's Key.LeftArrow
+constexpr const char* kRightKey = "\xEF\x9C\x83";  // U+F703, Slint's Key.RightArrow
 
 /// Runs pending `changed` handlers, as the event loop does before it handles input.
 void RunChangeHandlers()
@@ -54,24 +57,64 @@ bool FocusShortIntervalField(const slint::ComponentHandle<MainWindow>& window)
   return false;
 }
 
+constexpr size_t kSwitchCount = 10;
+using Switches = std::array<bool, kSwitchCount>;
+
 /// Reads every settings switch, in the order of the settings tab.
-std::array<bool, 12> ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
+Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
 {
-  return {window->get_overlay_all_monitors(),
-          window->get_overlay_opaque(),
-          window->get_settings_theme_follow_system(),
-          window->get_settings_theme_dark_mode(),
-          window->get_notification_enabled(),
-          window->get_notification_respect_dnd(),
-          window->get_notification_respect_fullscreen(),
-          window->get_idle_enabled(),
-          window->get_idle_pause_on_idle(),
-          window->get_idle_show_timer(),
-          window->get_idle_reset_short_on_idle(),
-          window->get_idle_reset_long_on_idle()};
+  return {window->get_overlay_all_monitors(),     window->get_overlay_opaque(),
+          window->get_notification_enabled(),     window->get_idle_enabled(),
+          window->get_idle_pause_on_idle(),       window->get_idle_show_timer(),
+          window->get_idle_reset_short_on_idle(), window->get_idle_reset_long_on_idle(),
+          window->get_notification_respect_dnd(), window->get_notification_respect_fullscreen()};
 }
 
-int CountDifferences(const std::array<bool, 12>& before, const std::array<bool, 12>& after)
+/// The theme choice as the settings tab shows it: 0 follows the system, 1 is light, 2 is dark.
+int ReadThemeChoice(const slint::ComponentHandle<MainWindow>& window)
+{
+  if (window->get_settings_theme_follow_system())
+  {
+    return 0;
+  }
+  return window->get_settings_theme_dark_mode() ? 2 : 1;
+}
+
+/// Moves the keyboard focus forward until it reaches the theme choice, the only field that
+/// handles the right arrow key: a line edit only moves its cursor and a switch ignores it.
+/// @return False if the theme choice was never reached.
+bool FocusThemeChoice(const slint::ComponentHandle<MainWindow>& window)
+{
+  if (!FocusShortIntervalField(window))
+  {
+    return false;
+  }
+  for (int step = 0; step < 40; ++step)
+  {
+    PressKey(window, kTabKey);
+    const int before = ReadThemeChoice(window);
+    PressKey(window, kRightKey);
+    if (ReadThemeChoice(window) != before)
+    {
+      // Undo the probe, so the caller starts from the choice it set.
+      PressKey(window, kLeftKey);
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Presses Tab and then @p key in every field of the focus chain once over.
+void PressInEveryField(const slint::ComponentHandle<MainWindow>& window, const char* key)
+{
+  for (int step = 0; step < 40; ++step)
+  {
+    PressKey(window, kTabKey);
+    PressKey(window, key);
+  }
+}
+
+int CountDifferences(const Switches& before, const Switches& after)
 {
   int differences = 0;
   for (size_t i = 0; i < before.size(); ++i)
@@ -88,7 +131,7 @@ TEST(SettingsViewUiTest, DefaultValuesAreAvailable)
   EXPECT_EQ(ToStdString(window->get_short_interval_minutes()), "10");
   EXPECT_EQ(ToStdString(window->get_short_duration_seconds()), "20");
   EXPECT_EQ(ToStdString(window->get_long_interval_minutes()), "60");
-  EXPECT_EQ(ToStdString(window->get_long_duration_seconds()), "300");
+  EXPECT_EQ(ToStdString(window->get_long_duration_minutes()), "5");
   EXPECT_EQ(ToStdString(window->get_snooze_duration_minutes()), "5");
   EXPECT_EQ(ToStdString(window->get_validation_error()), "");
   EXPECT_FALSE(window->get_has_validation_error());
@@ -101,13 +144,13 @@ TEST(SettingsViewUiTest, ValuesRoundTrip)
   window->set_short_interval_minutes("15");
   window->set_short_duration_seconds("30");
   window->set_long_interval_minutes("90");
-  window->set_long_duration_seconds("600");
+  window->set_long_duration_minutes("10");
   window->set_snooze_duration_minutes("7");
 
   EXPECT_EQ(ToStdString(window->get_short_interval_minutes()), "15");
   EXPECT_EQ(ToStdString(window->get_short_duration_seconds()), "30");
   EXPECT_EQ(ToStdString(window->get_long_interval_minutes()), "90");
-  EXPECT_EQ(ToStdString(window->get_long_duration_seconds()), "600");
+  EXPECT_EQ(ToStdString(window->get_long_duration_minutes()), "10");
   EXPECT_EQ(ToStdString(window->get_snooze_duration_minutes()), "7");
 }
 
@@ -217,7 +260,7 @@ TEST(SettingsViewUiTest, SettingPropertiesFromCodeDoesNotInvokeSettingsChanged)
   window->set_short_interval_minutes("1");
   window->set_short_duration_seconds("4");
   window->set_long_interval_minutes("2");
-  window->set_long_duration_seconds("8");
+  window->set_long_duration_minutes("8");
   window->set_snooze_duration_minutes("1");
   window->set_overlay_all_monitors(false);
   window->set_overlay_opaque(true);
@@ -270,13 +313,16 @@ TEST(SettingsViewUiTest, EverySwitchInvokesSettingsChangedWhenToggled)
   CallbackSpy settings_spy;
   window->on_settings_changed([&settings_spy]() { settings_spy(); });
 
+  // The idle switches below Detect idle time are disabled while it is off. Starting with it off,
+  // the walk turns it on before it reaches them, so every switch is toggled once.
+  window->set_idle_enabled(false);
   ASSERT_TRUE(FocusShortIntervalField(window));
   const auto initial = ReadSwitches(window);
 
   // Walk the focus chain and press Space on each field. A switch must report the change at once;
   // a number field only gets a space typed into it.
   int toggled_switches = 0;
-  for (int step = 0; step < 40 && toggled_switches < 12; ++step)
+  for (int step = 0; step < 40 && toggled_switches < static_cast<int>(kSwitchCount); ++step)
   {
     PressKey(window, kTabKey);
     RunChangeHandlers();
@@ -294,9 +340,120 @@ TEST(SettingsViewUiTest, EverySwitchInvokesSettingsChangedWhenToggled)
     }
   }
 
-  // The dark-theme switch is enabled once Follow system theme is off, so all 12 were reached.
-  EXPECT_EQ(toggled_switches, 12);
-  EXPECT_EQ(CountDifferences(initial, ReadSwitches(window)), 12);
+  EXPECT_EQ(toggled_switches, static_cast<int>(kSwitchCount));
+  EXPECT_EQ(CountDifferences(initial, ReadSwitches(window)), static_cast<int>(kSwitchCount));
+}
+
+// The theme is one choice of System, Light and Dark, stored as the two theme properties.
+TEST(SettingsViewUiTest, ThemeChoiceSetsBothThemePropertiesAndSaves)
+{
+  auto window = MainWindow::create();
+  CallbackSpy settings_spy;
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  ASSERT_TRUE(FocusThemeChoice(window));
+  ASSERT_EQ(ReadThemeChoice(window), 0);
+
+  int calls_before = settings_spy.count;
+  PressKey(window, kRightKey);
+  EXPECT_FALSE(window->get_settings_theme_follow_system());
+  EXPECT_FALSE(window->get_settings_theme_dark_mode());
+  EXPECT_EQ(settings_spy.count, calls_before + 1);
+
+  PressKey(window, kRightKey);
+  EXPECT_FALSE(window->get_settings_theme_follow_system());
+  EXPECT_TRUE(window->get_settings_theme_dark_mode());
+  EXPECT_EQ(settings_spy.count, calls_before + 2);
+
+  // Dark is the last option: nothing changes and nothing is saved.
+  PressKey(window, kRightKey);
+  EXPECT_EQ(ReadThemeChoice(window), 2);
+  EXPECT_EQ(settings_spy.count, calls_before + 2);
+
+  // Following the system again keeps the dark-mode choice for later.
+  calls_before = settings_spy.count;
+  PressKey(window, kLeftKey);
+  PressKey(window, kLeftKey);
+  EXPECT_TRUE(window->get_settings_theme_follow_system());
+  EXPECT_FALSE(window->get_settings_theme_dark_mode());
+  EXPECT_EQ(settings_spy.count, calls_before + 2);
+}
+
+// AppController sets the theme properties whenever the tab is filled in. The choice keeps no
+// selection of its own, so it moves on from what was set, not from what was last chosen.
+TEST(SettingsViewUiTest, ThemeChoiceStartsFromValuesSetFromCode)
+{
+  auto window = MainWindow::create();
+  ASSERT_TRUE(FocusThemeChoice(window));
+  PressKey(window, kRightKey);
+  ASSERT_EQ(ReadThemeChoice(window), 1);
+
+  window->set_settings_theme_follow_system(false);
+  window->set_settings_theme_dark_mode(true);
+  PressKey(window, kLeftKey);
+  EXPECT_EQ(ReadThemeChoice(window), 1);
+
+  window->set_settings_theme_follow_system(true);
+  PressKey(window, kRightKey);
+  EXPECT_EQ(ReadThemeChoice(window), 1);
+}
+
+// A number field whose switch is off has no effect, so it is disabled and keeps its value.
+TEST(SettingsViewUiTest, NumberFieldsUnderASwitchThatIsOffCannotBeEdited)
+{
+  auto window = MainWindow::create();
+  window->set_notification_enabled(false);
+  window->set_idle_reset_short_on_idle(false);
+  ASSERT_TRUE(FocusShortIntervalField(window));
+
+  // Tab selects a field's text, so typing replaces it in every field that takes the focus.
+  PressInEveryField(window, "9");
+
+  EXPECT_EQ(ToStdString(window->get_short_duration_seconds()), "9");
+  EXPECT_EQ(ToStdString(window->get_notification_warning_seconds()), "30");
+  EXPECT_EQ(ToStdString(window->get_idle_threshold_minutes()), "9");
+  EXPECT_EQ(ToStdString(window->get_idle_reset_short_threshold_minutes()), "20");
+  EXPECT_EQ(ToStdString(window->get_idle_reset_long_threshold_minutes()), "9");
+}
+
+TEST(SettingsViewUiTest, IdleFieldsCannotBeEditedWhileIdleDetectionIsOff)
+{
+  auto window = MainWindow::create();
+  window->set_idle_enabled(false);
+  ASSERT_TRUE(FocusShortIntervalField(window));
+
+  PressInEveryField(window, "9");
+
+  EXPECT_EQ(ToStdString(window->get_notification_warning_seconds()), "9");
+  EXPECT_EQ(ToStdString(window->get_idle_threshold_minutes()), "3");
+  EXPECT_EQ(ToStdString(window->get_idle_reset_short_threshold_minutes()), "20");
+  EXPECT_EQ(ToStdString(window->get_idle_reset_long_threshold_minutes()), "20");
+}
+
+// The idle switches come after Detect idle time in the focus chain, so walking backwards from
+// the theme choice, the last field, reaches them before it can turn idle detection on.
+TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
+{
+  auto window = MainWindow::create();
+  window->set_idle_enabled(false);
+  ASSERT_TRUE(FocusThemeChoice(window));
+  const auto initial = ReadSwitches(window);
+
+  bool reached_idle_switch = false;
+  for (int step = 0; step < 40 && !reached_idle_switch; ++step)
+  {
+    PressKey(window, kBacktabKey);
+    PressKey(window, kSpaceKey);
+    reached_idle_switch = window->get_idle_enabled();
+  }
+
+  ASSERT_TRUE(reached_idle_switch);
+  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[4]);
+  EXPECT_EQ(window->get_idle_show_timer(), initial[5]);
+  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[6]);
+  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[7]);
+  // The switches after the idle section were reached first and did toggle.
+  EXPECT_NE(window->get_notification_respect_dnd(), initial[8]);
+  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[9]);
 }
 
 }  // namespace

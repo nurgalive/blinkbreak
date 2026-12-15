@@ -729,7 +729,7 @@ void AppController::PopulateSettingsTab()
   window->set_short_interval_minutes(slint::SharedString(form.short_interval_minutes));
   window->set_short_duration_seconds(slint::SharedString(form.short_duration_seconds));
   window->set_long_interval_minutes(slint::SharedString(form.long_interval_minutes));
-  window->set_long_duration_seconds(slint::SharedString(form.long_duration_seconds));
+  window->set_long_duration_minutes(slint::SharedString(form.long_duration_minutes));
   window->set_snooze_duration_minutes(slint::SharedString(form.snooze_duration_minutes));
   window->set_overlay_all_monitors(form.overlay_all_monitors);
   window->set_overlay_opaque(form.overlay_opaque);
@@ -833,7 +833,7 @@ void AppController::OnSaveSettings()
       .short_interval_minutes = ToStdString(window->get_short_interval_minutes()),
       .short_duration_seconds = ToStdString(window->get_short_duration_seconds()),
       .long_interval_minutes = ToStdString(window->get_long_interval_minutes()),
-      .long_duration_seconds = ToStdString(window->get_long_duration_seconds()),
+      .long_duration_minutes = ToStdString(window->get_long_duration_minutes()),
       .snooze_duration_minutes = ToStdString(window->get_snooze_duration_minutes()),
       .overlay_all_monitors = window->get_overlay_all_monitors(),
       .overlay_opaque = window->get_overlay_opaque(),

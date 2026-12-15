@@ -1,11 +1,28 @@
 # Platform library
 add_subdirectory(platform)
 
+# Build date and commit for the About tab. The script runs on every build and rewrites the header
+# only when its text changes (see cmake/BlinkBreakBuildInfo.cmake).
+set(BLINKBREAK_BUILD_INFO_DIR "${CMAKE_BINARY_DIR}/generated")
+if(NOT TARGET blinkbreak_build_info)
+    add_custom_target(blinkbreak_build_info
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+            -DOUTPUT=${BLINKBREAK_BUILD_INFO_DIR}/build_info_generated.hpp
+            -P ${PROJECT_SOURCE_DIR}/cmake/BlinkBreakBuildInfo.cmake
+        BYPRODUCTS ${BLINKBREAK_BUILD_INFO_DIR}/build_info_generated.hpp
+        COMMENT "Updating the build date and commit"
+        VERBATIM
+    )
+endif()
+
 # Core library
 if(NOT TARGET blinkbreak_core)
     add_library(blinkbreak_core STATIC)
     target_sources(blinkbreak_core
         PRIVATE
+            core/build_info.cpp
+            core/build_info.hpp
             core/timer.cpp
             core/timer.hpp
             core/state_machine.cpp
@@ -29,7 +46,9 @@ if(NOT TARGET blinkbreak_core)
             ${PROJECT_SOURCE_DIR}/include
         PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}
+            ${BLINKBREAK_BUILD_INFO_DIR}
     )
+    add_dependencies(blinkbreak_core blinkbreak_build_info)
     target_link_libraries(blinkbreak_core
         PUBLIC
             glaze::glaze

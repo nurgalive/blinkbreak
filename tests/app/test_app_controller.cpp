@@ -10,6 +10,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include "blinkbreak/version.hpp"
+#include "core/build_info.hpp"
 #include "core/config_manager.hpp"
 #include "main_window.h"
 #include "overlay.h"
@@ -23,6 +25,7 @@ namespace
 
 using namespace std::chrono_literals;
 using ::testing::Contains;
+using ::testing::ElementsAre;
 
 std::string ToStdString(const slint::SharedString& value)
 {
@@ -723,6 +726,29 @@ TEST_F(AppControllerTest, TraySettingsOpensTheSettingsTab)
 
   EXPECT_EQ(Window()->get_current_tab(), 1);
   EXPECT_TRUE(WindowVisible());
+}
+
+// --- About tab ---
+
+TEST_F(AppControllerTest, AboutTabShowsTheVersionAndTheBuild)
+{
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_EQ(ToStdString(Window()->get_app_version()), kVersionString);
+  EXPECT_EQ(ToStdString(Window()->get_build_date()), BuildDate());
+  EXPECT_EQ(ToStdString(Window()->get_build_commit()), BuildCommit());
+}
+
+TEST_F(AppControllerTest, AboutTabLinksOpenWithTheUrlOpener)
+{
+  harness_.Initialize(QuickConfig());
+
+  Window()->invoke_open_url(Window()->get_source_url());
+  Window()->invoke_open_url(Window()->get_contact_url());
+
+  EXPECT_THAT(
+      harness_.GetUrlOpener().GetOpened(),
+      ElementsAre("https://github.com/nurgalive/blinkbreak", "mailto:blinkbreak@nurgalive.com"));
 }
 
 // --- Tray and main window ---

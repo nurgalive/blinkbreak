@@ -208,6 +208,26 @@ TEST(MainWindowUiTest, ThemePropertiesRoundTrip)
   EXPECT_FALSE(window->get_dark_theme_enabled());
 }
 
+/// @test The version line puts the version, the commit and the build date together.
+TEST(MainWindowUiTest, VersionTextHasTheVersionCommitAndBuildDate)
+{
+  auto window = MainWindow::create();
+  window->set_app_version("0.1.0");
+  window->set_build_commit("586b3db");
+  window->set_build_date("2026-12-15");
+
+  EXPECT_EQ(ToStdString(window->get_version_text()), "Version 0.1.0 (586b3db, built 2026-12-15)");
+}
+
+/// @test The About tab's links are a web page and a mail address.
+TEST(MainWindowUiTest, AboutLinksPointAtTheProjectAndTheMailAddress)
+{
+  auto window = MainWindow::create();
+
+  EXPECT_EQ(ToStdString(window->get_source_url()), "https://github.com/nurgalive/blinkbreak");
+  EXPECT_EQ(ToStdString(window->get_contact_url()), "mailto:blinkbreak@nurgalive.com");
+}
+
 /// @test Verifies the About tab logo image is loaded.
 /// @details Confirms `about-logo` resolves to a non-empty image so the SVG
 /// resource is embedded and decodable.

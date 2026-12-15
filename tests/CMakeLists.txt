@@ -13,8 +13,10 @@ add_executable(blinkbreak_tests
     unit/test_tray_icon.cpp
     unit/test_single_instance.cpp
     unit/test_launch_at_login.cpp
+    unit/test_url_opener.cpp
     unit/test_command_line.cpp
     unit/test_logging.cpp
+    unit/test_build_info.cpp
 )
 
 target_link_libraries(blinkbreak_tests

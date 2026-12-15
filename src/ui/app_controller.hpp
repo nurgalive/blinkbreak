@@ -51,6 +51,7 @@ class INotificationManager;
 class IDndDetector;
 class ITrayIcon;
 class ILaunchAtLogin;
+class IUrlOpener;
 enum class NotificationAction;
 }  // namespace platform
 
@@ -66,6 +67,7 @@ struct PlatformFactories
   std::function<std::unique_ptr<platform::IDndDetector>()> dnd_detector;
   std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;
   std::function<std::unique_ptr<platform::ILaunchAtLogin>()> launch_at_login;
+  std::function<std::unique_ptr<platform::IUrlOpener>()> url_opener;
 };
 
 /// @brief Construction options for AppController.
@@ -320,6 +322,7 @@ private:
   std::unique_ptr<platform::INotificationManager> notification_manager_;
   std::unique_ptr<platform::IDndDetector> dnd_detector_;
   std::unique_ptr<platform::ILaunchAtLogin> launch_at_login_;
+  std::unique_ptr<platform::IUrlOpener> url_opener_;
   AppConfig config_;
   std::filesystem::path config_path_;
 

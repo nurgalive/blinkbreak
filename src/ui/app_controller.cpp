@@ -19,6 +19,8 @@
 #include <spdlog/spdlog.h>
 
 #include "blinkbreak/path_text.hpp"
+#include "blinkbreak/version.hpp"
+#include "core/build_info.hpp"
 #include "core/settings_form.hpp"
 #include "main_window.h"
 #include "platform/platform_interface.hpp"
@@ -175,6 +177,7 @@ bool AppController::Initialize()
   // Create monitor manager
   monitor_manager_ = CreateWith(options_.platform.monitor_manager, &platform::CreateMonitorManager);
   launch_at_login_ = CreateWith(options_.platform.launch_at_login, &platform::CreateLaunchAtLogin);
+  url_opener_ = CreateWith(options_.platform.url_opener, &platform::CreateUrlOpener);
 
   // Create overlay manager with multi-monitor support
   overlay_manager_ = std::make_unique<OverlayManager>();
@@ -394,6 +397,18 @@ bool AppController::Initialize()
   ui->on_break_now_clicked([this] { OnBreakNow(); });
   ui->on_settings_changed([this] { OnSaveSettings(); });
   ui->on_start_with_windows_changed([this] { OnStartWithWindowsChanged(); });
+  ui->on_open_url(
+      [this](const slint::SharedString& url)
+      {
+        if (url_opener_)
+        {
+          static_cast<void>(url_opener_->Open(std::string(url.data(), url.size())));
+        }
+      });
+
+  ui->set_app_version(slint::SharedString(kVersionString));
+  ui->set_build_date(slint::SharedString(BuildDate()));
+  ui->set_build_commit(slint::SharedString(BuildCommit()));
 
   // Handle window close - hide to tray instead of minimizing/quitting.
   // Use Slint's hide path so the renderer can repaint correctly on restore.

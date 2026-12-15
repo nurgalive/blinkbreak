@@ -43,12 +43,12 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 
 ## Architecture
 
-| Target                | Directory       | Contents                                                                                                                                                                                                                                      |
-| --------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, command line, logger setup. No UI or Win32 code.                                                                          |
-| `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`, `ISingleInstance`, `ILaunchAtLogin`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
-| `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                                                           |
-| `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, parses arguments, takes the single-instance lock, sets up logging, runs `AppController`.                                                                                                                |
+| Target                | Directory       | Contents                                                                                                                                                                                                                                                    |
+| --------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, command line, logger setup. No UI or Win32 code.                                                                                        |
+| `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`, `ISingleInstance`, `ILaunchAtLogin`, `IUrlOpener`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
+| `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                                                                         |
+| `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, parses arguments, takes the single-instance lock, sets up logging, runs `AppController`.                                                                                                                              |
 
 Threads: the UI thread runs the Slint event loop. `AppController`'s timer thread advances the scheduler. The idle and DND detectors each poll on their own thread. Anything that touches Slint goes back to the UI thread through `slint::invoke_from_event_loop` (see [Slint](#slint)). So does anything that touches the tray: `TrayManager` and `ITrayIcon` are not thread-safe, and `TrayManager` logs an error (and asserts in debug builds) when called from another thread. The idle detector's callbacks are relayed to the UI thread for this reason.
 
@@ -60,7 +60,7 @@ The state machine has the states Idle, Running, Paused, Snoozed and BreakActive.
 
 ```plain
 src/core/          core logic (blinkbreak_core)
-src/platform/      platform interfaces, windows/ backends, null_tray_icon.cpp
+src/platform/      platform interfaces, windows/ backends, null_tray_icon.cpp, url_opener.cpp
 src/ui/            AppController, OverlayManager, TrayManager, ui_thread (PostToUiThread), slint_generated_odr_guard.cpp
 src/main.cpp       entry point
 include/blinkbreak/  types.hpp, events.hpp, version.hpp
@@ -72,7 +72,7 @@ tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, 
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
-cmake/             BlinkBreakRuntimeDlls.cmake
+cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit)
 scripts/           icon conversion, Dr. Memory runner
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
@@ -166,6 +166,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **`BUILD_SHARED_LIBS` is a normal variable**, set `OFF` around the GoogleTest, glaze, spdlog and WinToast fetches and unset before Slint, so only Slint is a DLL. Never write it to the cache: Slint's `option(BUILD_SHARED_LIBS ... ON)` already puts `ON` there, and a cache `ON` turns every later dependency into a DLL. A dependency that stops being a DLL leaves its old copy next to the executables; delete it by hand. (13)
 - **Do not define `GTEST_LINKED_AS_SHARED_LIBRARY`.** GoogleTest is a static library; the define causes hundreds of `LNK4217` / `LNK4286` warnings. (12E)
 - **Stale dependency checkouts:** a build directory with `FETCHCONTENT_SOURCE_DIR_<NAME>` in its `CMakeCache.txt` ignores `GIT_TAG` bumps. Clear it with `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`. (12C)
+- **`IncludeBlocks: Regroup` sorts `<shellapi.h>` above `<windows.h>`**, and shellapi.h then fails to compile without the Windows types. Keep such a pair between `// clang-format off` and `// clang-format on`, as `monitor_manager_win.cpp` and `url_opener_win.cpp` do. (18)
 - **Line endings:** `.gitattributes` checks out text files with CRLF and `.clang-format` sets `LineEnding: CRLF`. A tool that writes LF lines into a source file makes the clang-format check fail although the code is formatted; `clang-format -i` fixes it, and git shows no diff because the stored text is unchanged. (12E)
 
 ### Configuration

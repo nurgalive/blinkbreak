@@ -6,6 +6,7 @@ target_sources(blinkbreak_platform
     PRIVATE
         platform_interface.hpp
         null_tray_icon.cpp
+        url_opener.cpp
 )
 
 # Add Windows-specific sources if on Windows
@@ -26,6 +27,8 @@ if(WIN32)
             windows/single_instance_win.cpp
             windows/launch_at_login_win.hpp
             windows/launch_at_login_win.cpp
+            windows/url_opener_win.hpp
+            windows/url_opener_win.cpp
     )
 endif()
 

@@ -456,6 +456,25 @@ private:
   int set_calls_ = 0;
 };
 
+/// @brief Records the links the app opens instead of starting a browser.
+class MockUrlOpener : public IUrlOpener
+{
+public:
+  bool Open(const std::string& url) override
+  {
+    opened_.push_back(url);
+    return IsOpenableUrl(url);
+  }
+
+  // --- Test control methods ---
+
+  /// @brief Gets every URL passed to Open(), in order.
+  [[nodiscard]] const std::vector<std::string>& GetOpened() const { return opened_; }
+
+private:
+  std::vector<std::string> opened_;
+};
+
 /// @brief Mock monitor manager for integration testing.
 ///
 /// Provides configurable monitor layouts.

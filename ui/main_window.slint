@@ -34,6 +34,54 @@ component StatTile inherits VerticalLayout {
     }
 }
 
+// A link in the About tab. Opens with a click, with Enter or Space when it has the focus, or from a
+// screen reader.
+component Link inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    focus-scope := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            Text {
+                text: root.text;
+                font-size: Fonts.body;
+                color: touch-area.has-hover ? Palette.accent-background.darker(0.2) : Palette.accent-background;
+            }
+        }
+
+        touch-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+
+    if focus-scope.has-focus: Rectangle {
+        x: -3px;
+        y: -2px;
+        width: parent.width + 6px;
+        height: parent.height + 4px;
+        border-radius: 3px;
+        border-width: 2px;
+        border-color: Palette.foreground;
+    }
+}
+
 export component MainWindow inherits Window {
     title: "BlinkBreak";
     icon: @image-url("../resources/bb_logo_blue.ico");
@@ -49,6 +97,16 @@ export component MainWindow inherits Window {
     callback break-now-clicked();
     callback settings-changed();
     callback start-with-windows-changed();
+    // Opens a link from the About tab.
+    callback open-url(string);
+
+    // Set from C++: the version from version.hpp, and the build date and commit.
+    in property <string> app-version: "0.0.0";
+    in property <string> build-date: "unknown";
+    in property <string> build-commit: "unknown";
+    out property <string> version-text: "Version " + root.app-version + " (" + root.build-commit + ", built " + root.build-date + ")";
+    out property <string> source-url: "https://github.com/nurgalive/blinkbreak";
+    out property <string> contact-url: "mailto:blinkbreak@nurgalive.com";
 
     in property <string> time-until-short: "10:00";
     in property <string> time-until-long: "30:00";
@@ -313,7 +371,7 @@ export component MainWindow inherits Window {
             VerticalBox {
                 alignment: center;
                 padding: 24px;
-                spacing: 14px;
+                spacing: 10px;
 
                 HorizontalLayout {
                     alignment: center;
@@ -334,67 +392,63 @@ export component MainWindow inherits Window {
                 }
 
                 Text {
-                    text: "Made with ❤️ by nurgalive";
-                    font-size: Fonts.body;
-                    font-weight: Fonts.title-weight;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                }
-
-                Text {
                     text: "A desktop break companion for healthier screen habits.";
                     font-size: Fonts.body;
                     horizontal-alignment: center;
-                    color: Palette.foreground;
+                    color: AppColors.secondary-text;
                 }
 
-                TextInput {
-                    text: "Version 0.1.0";
+                Text {
+                    text: "Made with ❤️ by nurgalive";
                     font-size: Fonts.body;
                     horizontal-alignment: center;
                     color: Palette.foreground;
-                    read-only: true;
                 }
 
+                // Selectable, so it can be copied into a bug report.
                 TextInput {
-                    text: "Build date 2026";
+                    text: root.version-text;
                     font-size: Fonts.body;
                     horizontal-alignment: center;
-                    color: Palette.foreground;
+                    color: AppColors.secondary-text;
                     read-only: true;
                 }
 
-                TextInput {
-                    text: "Commit 2026";
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                    read-only: true;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+
+                    Text {
+                        text: "Source code:";
+                        font-size: Fonts.body;
+                        color: Palette.foreground;
+                    }
+
+                    Link {
+                        text: "github.com/nurgalive/blinkbreak";
+                        clicked => {
+                            root.open-url(root.source-url);
+                        }
+                    }
                 }
 
-                TextInput {
-                    text: "Source code: https://github.com/nurgalive/blinkbreak";
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                    read-only: true;
-                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
 
-                TextInput {
-                    text: "Questions and issues: blinkbreak@nurgalive.com";
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                    read-only: true;
-                }
+                    Text {
+                        text: "Questions and issues:";
+                        font-size: Fonts.body;
+                        color: Palette.foreground;
+                    }
 
-                // Text {
-                //     text: "Features: break timers, idle awareness, notifications, multi-monitor overlays, and tray control.";
-                //     font-size: Fonts.body;
-                //     wrap: word-wrap;
-                //     horizontal-alignment: center;
-                //     color: Palette.foreground;
-                // }
+                    Link {
+                        text: "blinkbreak@nurgalive.com";
+                        clicked => {
+                            root.open-url(root.contact-url);
+                        }
+                    }
+                }
             }
         }
     }

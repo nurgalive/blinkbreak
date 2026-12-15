@@ -108,12 +108,14 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   pending_monitor_manager_ = std::make_unique<MockMonitorManager>();
   pending_tray_icon_ = std::make_unique<MockTrayIcon>();
   pending_launch_at_login_ = std::make_unique<MockLaunchAtLogin>();
+  pending_url_opener_ = std::make_unique<MockUrlOpener>();
   idle_detector_ = pending_idle_detector_.get();
   dnd_detector_ = pending_dnd_detector_.get();
   notification_manager_ = pending_notification_manager_.get();
   monitor_manager_ = pending_monitor_manager_.get();
   tray_icon_ = pending_tray_icon_.get();
   launch_at_login_ = pending_launch_at_login_.get();
+  url_opener_ = pending_url_opener_.get();
   if (before_start)
   {
     before_start();
@@ -149,6 +151,9 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   {
     return TakeMock<MockLaunchAtLogin, ILaunchAtLogin>(pending_launch_at_login_, launch_at_login_);
   };
+  // Never a real browser.
+  options.platform.url_opener = [this]
+  { return TakeMock<MockUrlOpener, IUrlOpener>(pending_url_opener_, url_opener_); };
 
   controller_ = std::make_unique<AppController>(std::move(options));
   if (!controller_->Initialize())

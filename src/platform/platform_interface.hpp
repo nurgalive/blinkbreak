@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace blinkbreak
@@ -389,6 +390,28 @@ public:
 /// @return Unique pointer to the implementation.
 std::unique_ptr<ILaunchAtLogin> CreateLaunchAtLogin();
 
+// ─────────────────────────────────────────────────────────────────────────────
+// URL Opener
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// @brief Opens a link, such as the About tab's source code link, with the user's default program.
+class IUrlOpener
+{
+public:
+  virtual ~IUrlOpener() = default;
+
+  /// @brief Opens @p url in the browser, or a mailto link in the mail app.
+  /// @return False if @p url is not an http, https or mailto link, or the OS could not open it.
+  virtual bool Open(const std::string& url) = 0;
+};
+
+/// @brief Whether @p url is a link IUrlOpener opens: http, https or mailto.
+/// @details Anything else could start a program or open a file.
+[[nodiscard]] bool IsOpenableUrl(std::string_view url);
+
+/// @brief Creates the platform-specific URL opener.
+/// @return Unique pointer to the implementation.
+std::unique_ptr<IUrlOpener> CreateUrlOpener();
 // ─────────────────────────────────────────────────────────────────────────────
 // Single Instance
 // ─────────────────────────────────────────────────────────────────────────────

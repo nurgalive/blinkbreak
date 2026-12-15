@@ -1,0 +1,16 @@
+// Colors shared by the BlinkBreak tabs.
+// Import with: import { AppColors } from "components/colors.slint";
+
+import { Palette } from "std-widgets.slint";
+
+// Colors derived from the palette, so they follow the light and dark themes.
+export global AppColors {
+    out property <brush> secondary-text: Palette.foreground.with-alpha(0.62);
+    out property <brush> disabled-text: Palette.foreground.with-alpha(0.37);
+    out property <brush> divider: Palette.foreground.with-alpha(0.08);
+    out property <brush> card-background: Palette.control-background;
+    out property <brush> card-border: Palette.foreground.with-alpha(0.1);
+    // Translucent red reads on both themes; the message itself uses the foreground color.
+    out property <brush> error-background: #E81123.with-alpha(0.16);
+    out property <brush> error-marker: #E81123;
+}

@@ -102,7 +102,7 @@ These scopes come from the repository layout and the component boundaries descri
 | `overlay`     | `ui/overlay.slint`, `src/ui/overlay_manager.*`                                                                                      |
 | `main-window` | `ui/main_window.slint` (timer and About tabs, window behaviour), `ui/components/timer_display.slint`                                |
 | `settings`    | `ui/components/settings_dialog.slint`, `src/core/settings_form.*`, and the settings binding and persistence code in `AppController` |
-| `ui`          | Cross-cutting Slint work: `ui/components/typography.slint`, theming, generated-code setup                                           |
+| `ui`          | Cross-cutting Slint work: `ui/components/typography.slint` and `colors.slint`, theming, generated-code setup                        |
 
 ### Tests
 

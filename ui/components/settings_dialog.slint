@@ -6,26 +6,15 @@
 
 import { LineEdit, Palette, ScrollView, Slider, Switch } from "std-widgets.slint";
 
+import { AppColors } from "colors.slint";
 import { Fonts } from "typography.slint";
-
-// Colors derived from the palette, so they follow the light and dark themes.
-global SettingsColors {
-    out property <brush> secondary-text: Palette.foreground.with-alpha(0.62);
-    out property <brush> disabled-text: Palette.foreground.with-alpha(0.37);
-    out property <brush> divider: Palette.foreground.with-alpha(0.08);
-    out property <brush> card-background: Palette.control-background;
-    out property <brush> card-border: Palette.foreground.with-alpha(0.1);
-    // Translucent red reads on both themes; the message itself uses the foreground color.
-    out property <brush> error-background: #E81123.with-alpha(0.16);
-    out property <brush> error-marker: #E81123;
-}
 
 // An error message under a field, or at the top of the page.
 component ErrorNote inherits Rectangle {
     in property <string> text;
 
     border-radius: 4px;
-    background: SettingsColors.error-background;
+    background: AppColors.error-background;
 
     HorizontalLayout {
         padding-left: 8px;
@@ -37,7 +26,7 @@ component ErrorNote inherits Rectangle {
         Rectangle {
             width: 3px;
             border-radius: 1.5px;
-            background: SettingsColors.error-marker;
+            background: AppColors.error-marker;
         }
 
         Text {
@@ -67,8 +56,8 @@ component SettingsSection inherits VerticalLayout {
     Rectangle {
         border-radius: 6px;
         border-width: 1px;
-        border-color: SettingsColors.card-border;
-        background: SettingsColors.card-background;
+        border-color: AppColors.card-border;
+        background: AppColors.card-background;
 
         VerticalLayout {
             padding-top: 2px;
@@ -100,7 +89,7 @@ component SettingRow inherits Rectangle {
         y: 0;
         width: parent.width - self.x;
         height: 1px;
-        background: SettingsColors.divider;
+        background: AppColors.divider;
     }
 
     // The row takes its height from this layout, so it grows when an error is shown.
@@ -125,14 +114,14 @@ component SettingRow inherits Rectangle {
                     text: root.label;
                     wrap: word-wrap;
                     font-size: Fonts.body;
-                    color: root.enabled ? Palette.foreground : SettingsColors.disabled-text;
+                    color: root.enabled ? Palette.foreground : AppColors.disabled-text;
                 }
 
                 if root.hint != "": Text {
                     text: root.hint;
                     wrap: word-wrap;
                     font-size: Fonts.hint;
-                    color: root.enabled ? SettingsColors.secondary-text : SettingsColors.disabled-text;
+                    color: root.enabled ? AppColors.secondary-text : AppColors.disabled-text;
                 }
             }
 
@@ -200,7 +189,7 @@ component NumberRow inherits SettingRow {
         text: root.unit;
         vertical-alignment: center;
         font-size: Fonts.body;
-        color: root.enabled ? SettingsColors.secondary-text : SettingsColors.disabled-text;
+        color: root.enabled ? AppColors.secondary-text : AppColors.disabled-text;
     }
 }
 
@@ -237,7 +226,7 @@ component SliderRow inherits SettingRow {
         horizontal-alignment: right;
         vertical-alignment: center;
         font-size: Fonts.body;
-        color: root.enabled ? SettingsColors.secondary-text : SettingsColors.disabled-text;
+        color: root.enabled ? AppColors.secondary-text : AppColors.disabled-text;
     }
 }
 
@@ -253,7 +242,7 @@ component SegmentedControl inherits Rectangle {
     height: 32px;
     border-radius: 4px;
     border-width: 1px;
-    border-color: SettingsColors.card-border;
+    border-color: AppColors.card-border;
     background: Palette.control-background;
     accessible-role: radio-group;
 

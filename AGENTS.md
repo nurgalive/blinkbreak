@@ -64,7 +64,7 @@ src/platform/      platform interfaces, windows/ backends, null_tray_icon.cpp
 src/ui/            AppController, OverlayManager, TrayManager, ui_thread (PostToUiThread), slint_generated_odr_guard.cpp
 src/main.cpp       entry point
 include/blinkbreak/  types.hpp, events.hpp, version.hpp
-ui/                main_window.slint, overlay.slint, components/ (settings dialog, timer display, typography)
+ui/                main_window.slint, overlay.slint, components/ (settings dialog, timer display, colors, typography)
 tests/unit/        blinkbreak_tests
 tests/app/         blinkbreak_app_tests: AppController, OverlayManager, TrayManager (prefix app_)
 tests/integration/ blinkbreak_integration_tests: cross-component flows through TestHarness

@@ -309,6 +309,20 @@ void BreakScheduler::SnoozeBreak(std::optional<Duration> duration)
   spdlog::info("Break snoozed for {}s; timers extended", snooze_dur.count());
 }
 
+bool BreakScheduler::StartBreakNow(BreakType type)
+{
+  const BreakConfig& config = type == BreakType::kShort ? short_config_ : long_config_;
+  if (!is_running_ || break_active_ || !config.enabled)
+  {
+    spdlog::debug("Not starting a {} break now: running={}, break_active={}, enabled={}",
+                  BreakTypeToString(type), is_running_, break_active_, config.enabled);
+    return false;
+  }
+
+  spdlog::info("{} break requested", BreakTypeToString(type));
+  TriggerBreak(type);
+  return true;
+}
 void BreakScheduler::CompleteBreak()
 {
   if (!break_active_)

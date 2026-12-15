@@ -689,5 +689,82 @@ TEST_F(BreakSchedulerTest, IntervalChangeDuringBreakKeepsBreakActive)
   EXPECT_EQ(*long_remaining, 90s);
 }
 
+// ============================================================================
+// Break Now Tests
+// ============================================================================
+
+/// @test A break asked for starts at once and reaches the break start callback.
+TEST_F(BreakSchedulerTest, StartBreakNowStartsTheBreakAtOnce)
+{
+  std::vector<BreakInfo> started;
+  scheduler_->SetOnBreakStart([&started](const BreakInfo& info) { started.push_back(info); });
+  scheduler_->Start();
+  scheduler_->Update(3s);
+
+  EXPECT_TRUE(scheduler_->StartBreakNow(BreakType::kShort));
+
+  EXPECT_TRUE(scheduler_->IsBreakActive());
+  ASSERT_EQ(started.size(), 1U);
+  EXPECT_EQ(started[0].type, BreakType::kShort);
+  EXPECT_EQ(started[0].duration, 2s);
+}
+
+/// @test No break starts while the scheduler is stopped, paused or already in a break.
+TEST_F(BreakSchedulerTest, StartBreakNowNeedsARunningSchedulerWithoutABreak)
+{
+  int starts = 0;
+  scheduler_->SetOnBreakStart([&starts](const BreakInfo&) { ++starts; });
+
+  EXPECT_FALSE(scheduler_->StartBreakNow(BreakType::kShort));
+
+  scheduler_->Start();
+  scheduler_->Pause();
+  EXPECT_FALSE(scheduler_->StartBreakNow(BreakType::kShort));
+
+  scheduler_->Resume();
+  EXPECT_TRUE(scheduler_->StartBreakNow(BreakType::kShort));
+  EXPECT_FALSE(scheduler_->StartBreakNow(BreakType::kLong));
+  EXPECT_EQ(starts, 1);
+}
+
+/// @test A break type that is off cannot be started on request.
+TEST_F(BreakSchedulerTest, StartBreakNowRefusesABreakTypeThatIsOff)
+{
+  long_config_.enabled = false;
+  scheduler_->UpdateConfig(short_config_, long_config_, overlay_config_);
+  scheduler_->Start();
+
+  EXPECT_FALSE(scheduler_->StartBreakNow(BreakType::kLong));
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+}
+
+/// @test After a short break taken early, the short interval starts over and the long one goes on.
+TEST_F(BreakSchedulerTest, ShortBreakTakenEarlyRestartsOnlyTheShortInterval)
+{
+  scheduler_->Start();
+  scheduler_->Update(4s);
+
+  ASSERT_TRUE(scheduler_->StartBreakNow(BreakType::kShort));
+  scheduler_->Update(2s);  // The break ends.
+
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(10s));
+  EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), std::optional<Duration>(56s));
+}
+
+/// @test After a long break taken early, both intervals start over.
+TEST_F(BreakSchedulerTest, LongBreakTakenEarlyRestartsBothIntervals)
+{
+  scheduler_->Start();
+  scheduler_->Update(4s);
+
+  ASSERT_TRUE(scheduler_->StartBreakNow(BreakType::kLong));
+  scheduler_->Update(5s);  // The break ends.
+
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(10s));
+  EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), std::optional<Duration>(60s));
+}
+
 }  // namespace
 }  // namespace blinkbreak

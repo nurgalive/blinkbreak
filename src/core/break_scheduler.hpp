@@ -101,6 +101,13 @@ public:
   /// @brief Completes the current break and restarts timers.
   void CompleteBreak();
 
+  /// @brief Starts a break of @p type now, as if its timer had run out.
+  /// @details For a break the user asks for. It runs through the OnBreakStart callback like any
+  /// other break, and the interval timers restart when it ends. Does nothing unless the scheduler
+  /// is running, no break is active and breaks of @p type are on.
+  /// @return Whether a break started.
+  bool StartBreakNow(BreakType type);
+
   /// @brief Updates the scheduler. Call this periodically.
   /// @param delta_time Time elapsed since last update.
   void Update(DurationMs delta_time);

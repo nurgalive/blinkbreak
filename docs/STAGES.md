@@ -34,6 +34,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 15: Review Fixes](#stage-15-review-fixes)
   - [Stage 16: Settings Tab Layout](#stage-16-settings-tab-layout)
   - [Stage 17: Hidden Settings and Start with Windows](#stage-17-hidden-settings-and-start-with-windows)
+  - [Stage 18: Timer and About Tabs](#stage-18-timer-and-about-tabs)
 
 ## How to Add an Entry
 
@@ -276,3 +277,9 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - A Dimming slider (20 to 100 %, in steps of 5) replaces the Opaque background switch, which could only set an opacity of 0.7 or 1.0. It saves on `released`, at the end of a drag or when an arrow key is released, so a drag writes `config.json` once. Its `value` has a two-way binding to the settings property: the slider assigns its own value, which would break a one-way binding the first time the user moves it, and a value set from C++ would no longer show. An opacity that is not a whole percentage is kept until the slider moves.
   - Start with Windows: `ILaunchAtLogin`, and `LaunchAtLoginWin`, which writes the quoted path of the running executable to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The registry is the only record, not `config.json`, so turning BlinkBreak off on Task Manager's Startup apps page shows in the app the next time the tab is filled in. Task Manager keeps the Run value and marks it off in `Explorer\StartupApproved\Run` with a binary value whose first byte is odd; `IsEnabled()` reads both, and turning the switch on removes the mark. The switch has a callback of its own instead of `settings-changed`, because it does not go through `SettingsForm`. When Windows refuses the change, the switch shows what Windows has and an error appears under it. The unit tests use keys under `HKCU\Software\BlinkBreakTests` and `TestHarness` a mock, so no test touches the real Run key.
 - **Validation:** `ctest --preset=debug` after the toast change: 464 tests, 462 passed and the 2 system tests skipped (5 new); after the new switches: 469 tests, 467 passed (5 new); after the dimming slider: 474 tests, 472 passed (5 new); after Start with Windows: 483 tests, 481 passed (9 new). One run failed `perf_StartupTest.CoreComponentInitialization`, which passed alone and in the next full run. The debug app was run with a scratch `APPDATA` and driven with UI Automation: each switch and the slider saved `config.json` at once, Start with Windows added and removed the `Run` value, and the Timer tab said "Long breaks are off".
+
+## Stage 18: Timer and About Tabs
+
+- **Goal:** make the time until the next break the main thing on the Timer tab, add a way to take a break early, and replace the About tab's placeholders.
+- **Changes:**
+  - `BreakScheduler::StartBreakNow` starts a break of a given type at once, while the scheduler runs, no break is active and that break type is on. The break goes through the break start callback like any other, and the interval timers restart when it ends, as after a break that came on its own.

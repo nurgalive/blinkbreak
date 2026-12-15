@@ -92,7 +92,7 @@ bool FocusDimmingSlider(const slint::ComponentHandle<MainWindow>& window)
   return false;
 }
 
-constexpr size_t kSwitchCount = 15;
+constexpr size_t kSwitchCount = 16;
 using Switches = std::array<bool, kSwitchCount>;
 
 /// Reads every settings switch, in the order of the settings tab.
@@ -111,6 +111,7 @@ Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
           window->get_idle_reset_long_on_idle(),
           window->get_notification_respect_dnd(),
           window->get_notification_respect_fullscreen(),
+          window->get_start_with_windows(),
           window->get_start_minimized(),
           window->get_auto_start()};
 }
@@ -307,6 +308,7 @@ TEST(SettingsViewUiTest, SettingPropertiesFromCodeDoesNotInvokeSettingsChanged)
 
   CallbackSpy settings_spy;
   window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  window->on_start_with_windows_changed([&settings_spy]() { settings_spy(); });
 
   window->set_short_enabled(false);
   window->set_short_interval_minutes("1");
@@ -319,6 +321,7 @@ TEST(SettingsViewUiTest, SettingPropertiesFromCodeDoesNotInvokeSettingsChanged)
   window->set_overlay_dimming(40);
   window->set_overlay_allow_skip(false);
   window->set_overlay_allow_snooze(false);
+  window->set_start_with_windows(true);
   window->set_start_minimized(true);
   window->set_auto_start(true);
   window->set_settings_theme_follow_system(false);
@@ -369,6 +372,8 @@ TEST(SettingsViewUiTest, EverySwitchInvokesSettingsChangedWhenToggled)
 
   CallbackSpy settings_spy;
   window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  // Start with Windows is not saved in the config and reports through a callback of its own.
+  window->on_start_with_windows_changed([&settings_spy]() { settings_spy(); });
 
   // The idle switches below Detect idle time are disabled while it is off. Starting with it off,
   // the walk turns it on before it reaches them, so every switch is toggled once.
@@ -515,8 +520,31 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   // The switches after the idle section were reached first and did toggle.
   EXPECT_NE(window->get_notification_respect_dnd(), initial[11]);
   EXPECT_NE(window->get_notification_respect_fullscreen(), initial[12]);
-  EXPECT_NE(window->get_start_minimized(), initial[13]);
-  EXPECT_NE(window->get_auto_start(), initial[14]);
+  EXPECT_NE(window->get_start_with_windows(), initial[13]);
+  EXPECT_NE(window->get_start_minimized(), initial[14]);
+  EXPECT_NE(window->get_auto_start(), initial[15]);
+}
+
+// Windows keeps the Start with Windows setting, so its switch must not save the config.
+TEST(SettingsViewUiTest, StartWithWindowsHasACallbackOfItsOwn)
+{
+  auto window = MainWindow::create();
+  CallbackSpy settings_spy;
+  CallbackSpy windows_spy;
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  window->on_start_with_windows_changed([&windows_spy]() { windows_spy(); });
+  ASSERT_TRUE(FocusThemeChoice(window));
+  const int settings_calls = settings_spy.count;
+
+  // Back from the theme: Start breaks automatically, Start in the tray, Start with Windows.
+  PressKey(window, kBacktabKey);
+  PressKey(window, kBacktabKey);
+  PressKey(window, kBacktabKey);
+  PressKey(window, kSpaceKey);
+
+  EXPECT_TRUE(window->get_start_with_windows());
+  EXPECT_EQ(windows_spy.count, 1);
+  EXPECT_EQ(settings_spy.count, settings_calls);
 }
 
 // Saving on every step of a drag would rewrite config.json many times a second, so the slider

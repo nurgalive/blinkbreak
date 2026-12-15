@@ -422,6 +422,40 @@ private:
   std::function<void(NotificationAction)> on_action_;
 };
 
+/// @brief Stands in for the registry entry that starts the app at sign-in.
+class MockLaunchAtLogin : public ILaunchAtLogin
+{
+public:
+  [[nodiscard]] bool IsEnabled() const override { return enabled_; }
+
+  bool SetEnabled(bool enabled) override
+  {
+    ++set_calls_;
+    if (!set_succeeds_)
+    {
+      return false;
+    }
+    enabled_ = enabled;
+    return true;
+  }
+
+  // --- Test control methods ---
+
+  /// @brief Changes the setting as Task Manager would, without the app.
+  void SetEnabledOutside(bool enabled) { enabled_ = enabled; }
+
+  /// @brief Makes SetEnabled() fail and leave the setting alone.
+  void SetSetSucceeds(bool succeeds) { set_succeeds_ = succeeds; }
+
+  /// @brief Gets the number of SetEnabled() calls.
+  [[nodiscard]] int GetSetCalls() const { return set_calls_; }
+
+private:
+  bool enabled_ = false;
+  bool set_succeeds_ = true;
+  int set_calls_ = 0;
+};
+
 /// @brief Mock monitor manager for integration testing.
 ///
 /// Provides configurable monitor layouts.

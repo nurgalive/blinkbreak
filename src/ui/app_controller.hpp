@@ -50,6 +50,7 @@ class IIdleDetector;
 class INotificationManager;
 class IDndDetector;
 class ITrayIcon;
+class ILaunchAtLogin;
 enum class NotificationAction;
 }  // namespace platform
 
@@ -64,6 +65,7 @@ struct PlatformFactories
   std::function<std::unique_ptr<platform::INotificationManager>()> notification_manager;
   std::function<std::unique_ptr<platform::IDndDetector>()> dnd_detector;
   std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;
+  std::function<std::unique_ptr<platform::ILaunchAtLogin>()> launch_at_login;
 };
 
 /// @brief Construction options for AppController.
@@ -152,6 +154,11 @@ public:
   /// @details Called when the user toggles a switch or commits a number field. Does nothing
   /// when the settings tab still matches the current config.
   void OnSaveSettings();
+
+  /// @brief Turns Start with Windows on or off as the settings tab's switch shows.
+  /// @details The setting lives in Windows, not in the config. Afterwards the switch shows what
+  /// Windows has, so a change Windows refused is undone with an error under the switch.
+  void OnStartWithWindowsChanged();
 
   /// @brief Populates the embedded settings tab from the current config.
   void PopulateSettingsTab();
@@ -307,6 +314,7 @@ private:
   std::unique_ptr<platform::IIdleDetector> idle_detector_;
   std::unique_ptr<platform::INotificationManager> notification_manager_;
   std::unique_ptr<platform::IDndDetector> dnd_detector_;
+  std::unique_ptr<platform::ILaunchAtLogin> launch_at_login_;
   AppConfig config_;
   std::filesystem::path config_path_;
 

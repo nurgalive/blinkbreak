@@ -318,6 +318,8 @@ export component SettingsView inherits Rectangle {
     background: Palette.background;
 
     callback settings-changed();
+    // Start with Windows is kept by Windows, not in the config, so it has a callback of its own.
+    callback start-with-windows-changed();
 
     in-out property <bool> short-enabled: true;
     in-out property <string> short-interval-minutes: "10";
@@ -331,6 +333,8 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> overlay-allow-skip: true;
     in-out property <bool> overlay-allow-snooze: true;
     in-out property <string> snooze-duration-minutes: "5";
+    in-out property <bool> start-with-windows: false;
+    in-out property <string> start-with-windows-error: "";
     in-out property <bool> start-minimized: false;
     in-out property <bool> auto-start: false;
     in-out property <bool> theme-follow-system: true;
@@ -649,6 +653,16 @@ export component SettingsView inherits Rectangle {
 
                 SwitchRow {
                     first: true;
+                    label: "Start with Windows";
+                    hint: "Start BlinkBreak when you sign in";
+                    checked <=> root.start-with-windows;
+                    error: root.start-with-windows-error;
+                    toggled => {
+                        root.start-with-windows-changed();
+                    }
+                }
+
+                SwitchRow {
                     label: "Start in the tray";
                     hint: "Only the tray icon shows when BlinkBreak starts";
                     checked <=> root.start-minimized;

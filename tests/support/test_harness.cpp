@@ -107,11 +107,13 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   pending_notification_manager_ = std::make_unique<MockNotificationManager>();
   pending_monitor_manager_ = std::make_unique<MockMonitorManager>();
   pending_tray_icon_ = std::make_unique<MockTrayIcon>();
+  pending_launch_at_login_ = std::make_unique<MockLaunchAtLogin>();
   idle_detector_ = pending_idle_detector_.get();
   dnd_detector_ = pending_dnd_detector_.get();
   notification_manager_ = pending_notification_manager_.get();
   monitor_manager_ = pending_monitor_manager_.get();
   tray_icon_ = pending_tray_icon_.get();
+  launch_at_login_ = pending_launch_at_login_.get();
   if (before_start)
   {
     before_start();
@@ -142,6 +144,11 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   };
   options.platform.tray_icon = [this]
   { return TakeMock<MockTrayIcon, ITrayIcon>(pending_tray_icon_, tray_icon_); };
+  // Never the real registry entry.
+  options.platform.launch_at_login = [this]
+  {
+    return TakeMock<MockLaunchAtLogin, ILaunchAtLogin>(pending_launch_at_login_, launch_at_login_);
+  };
 
   controller_ = std::make_unique<AppController>(std::move(options));
   if (!controller_->Initialize())

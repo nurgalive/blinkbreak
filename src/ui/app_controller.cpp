@@ -174,6 +174,7 @@ bool AppController::Initialize()
 
   // Create monitor manager
   monitor_manager_ = CreateWith(options_.platform.monitor_manager, &platform::CreateMonitorManager);
+  launch_at_login_ = CreateWith(options_.platform.launch_at_login, &platform::CreateLaunchAtLogin);
 
   // Create overlay manager with multi-monitor support
   overlay_manager_ = std::make_unique<OverlayManager>();
@@ -381,6 +382,7 @@ bool AppController::Initialize()
   ui->on_start_clicked([this] { OnStart(); });
   ui->on_pause_clicked([this] { OnPause(); });
   ui->on_settings_changed([this] { OnSaveSettings(); });
+  ui->on_start_with_windows_changed([this] { OnStartWithWindowsChanged(); });
 
   // Handle window close - hide to tray instead of minimizing/quitting.
   // Use Slint's hide path so the renderer can repaint correctly on restore.
@@ -758,6 +760,8 @@ void AppController::PopulateSettingsTab()
   window->set_idle_reset_long_on_idle(form.idle_reset_long_on_idle);
   window->set_idle_reset_long_threshold_minutes(
       slint::SharedString(form.idle_reset_long_threshold_minutes));
+  // Windows keeps this setting, and Task Manager can change it while the app runs.
+  window->set_start_with_windows(launch_at_login_ && launch_at_login_->IsEnabled());
   ClearSettingsErrors();
 }
 
@@ -774,6 +778,7 @@ void AppController::ClearSettingsErrors()
   window->set_idle_threshold_error(slint::SharedString(""));
   window->set_idle_reset_short_error(slint::SharedString(""));
   window->set_idle_reset_long_error(slint::SharedString(""));
+  window->set_start_with_windows_error(slint::SharedString(""));
 }
 
 void AppController::ShowSettingsError(const ConfigError& error)
@@ -820,6 +825,23 @@ void AppController::ShowSettingsError(const ConfigError& error)
   {
     window->set_validation_error(message);
   }
+}
+
+void AppController::OnStartWithWindowsChanged()
+{
+  if (!main_window_ || !launch_at_login_)
+  {
+    return;
+  }
+
+  auto& window = *main_window_;
+  window->set_start_with_windows_error(slint::SharedString(""));
+  if (!launch_at_login_->SetEnabled(window->get_start_with_windows()))
+  {
+    window->set_start_with_windows_error(
+        slint::SharedString("Windows did not take the change. The log has the details."));
+  }
+  window->set_start_with_windows(launch_at_login_->IsEnabled());
 }
 
 void AppController::OnSaveSettings()

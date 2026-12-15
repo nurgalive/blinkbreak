@@ -183,6 +183,9 @@ public:
   /// @brief Gets the mock tray icon.
   [[nodiscard]] MockTrayIcon& GetTrayIcon() { return *tray_icon_; }
 
+  /// @brief Gets the mock Start with Windows setting.
+  [[nodiscard]] MockLaunchAtLogin& GetLaunchAtLogin() { return *launch_at_login_; }
+
   /// @brief Runs the tasks the controller posted to the event loop, then updates statistics.
   void Pump();
 
@@ -207,11 +210,13 @@ private:
   std::unique_ptr<MockNotificationManager> pending_notification_manager_;
   std::unique_ptr<MockMonitorManager> pending_monitor_manager_;
   std::unique_ptr<MockTrayIcon> pending_tray_icon_;
+  std::unique_ptr<MockLaunchAtLogin> pending_launch_at_login_;
   MockIdleDetector* idle_detector_ = nullptr;
   MockDndDetector* dnd_detector_ = nullptr;
   MockNotificationManager* notification_manager_ = nullptr;
   MockMonitorManager* monitor_manager_ = nullptr;
   MockTrayIcon* tray_icon_ = nullptr;
+  MockLaunchAtLogin* launch_at_login_ = nullptr;
 
   std::unique_ptr<AppController> controller_;
 

@@ -153,6 +153,7 @@ export component MainWindow inherits Window {
     callback start-clicked();
     callback pause-clicked();
     callback settings-changed();
+    callback start-with-windows-changed();
 
     in property <string> time-until-short: "10:00";
     in property <string> time-until-long: "30:00";
@@ -191,6 +192,8 @@ export component MainWindow inherits Window {
     in-out property <float> overlay-dimming: 70;
     in-out property <bool> overlay-allow-skip: true;
     in-out property <bool> overlay-allow-snooze: true;
+    in-out property <bool> start-with-windows: false;
+    in-out property <string> start-with-windows-error: "";
     in-out property <bool> start-minimized: false;
     in-out property <bool> auto-start: false;
     in-out property <bool> settings-theme-follow-system: true;
@@ -333,6 +336,8 @@ export component MainWindow inherits Window {
                 overlay-dimming <=> root.overlay-dimming;
                 overlay-allow-skip <=> root.overlay-allow-skip;
                 overlay-allow-snooze <=> root.overlay-allow-snooze;
+                start-with-windows <=> root.start-with-windows;
+                start-with-windows-error <=> root.start-with-windows-error;
                 start-minimized <=> root.start-minimized;
                 auto-start <=> root.auto-start;
                 theme-follow-system <=> root.settings-theme-follow-system;
@@ -362,6 +367,9 @@ export component MainWindow inherits Window {
 
                 settings-changed => {
                     root.settings-changed();
+                }
+                start-with-windows-changed => {
+                    root.start-with-windows-changed();
                 }
             }
         }

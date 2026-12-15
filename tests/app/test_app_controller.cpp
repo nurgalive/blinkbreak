@@ -549,6 +549,49 @@ TEST_F(AppControllerTest, SettingsTabShowsAndSavesTheDimming)
   EXPECT_FLOAT_EQ(harness_.GetConfig().overlay.opacity, 0.4F);
 }
 
+TEST_F(AppControllerTest, StartWithWindowsSwitchShowsWhatWindowsHas)
+{
+  harness_.Initialize(QuickConfig(),
+                      [this] { harness_.GetLaunchAtLogin().SetEnabledOutside(true); });
+  EXPECT_TRUE(Window()->get_start_with_windows());
+
+  // Turned off in Task Manager while the app runs: the tab shows it the next time it opens.
+  harness_.GetLaunchAtLogin().SetEnabledOutside(false);
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Settings..."));
+  harness_.Pump();
+
+  EXPECT_FALSE(Window()->get_start_with_windows());
+}
+
+TEST_F(AppControllerTest, StartWithWindowsSwitchChangesWindowsNotTheConfig)
+{
+  harness_.Initialize(QuickConfig());
+  const AppConfig config_before = harness_.GetConfig();
+
+  Window()->set_start_with_windows(true);
+  Window()->invoke_start_with_windows_changed();
+  harness_.Pump();
+
+  EXPECT_TRUE(harness_.GetLaunchAtLogin().IsEnabled());
+  EXPECT_TRUE(Window()->get_start_with_windows());
+  EXPECT_EQ(harness_.GetConfig(), config_before);
+  EXPECT_TRUE(ToStdString(Window()->get_start_with_windows_error()).empty());
+}
+
+TEST_F(AppControllerTest, StartWithWindowsSwitchFlipsBackWhenWindowsRefuses)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.GetLaunchAtLogin().SetSetSucceeds(false);
+
+  Window()->set_start_with_windows(true);
+  Window()->invoke_start_with_windows_changed();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetLaunchAtLogin().GetSetCalls(), 1);
+  EXPECT_FALSE(Window()->get_start_with_windows());
+  EXPECT_FALSE(ToStdString(Window()->get_start_with_windows_error()).empty());
+}
+
 TEST_F(AppControllerTest, TimerTabSaysWhichBreakTypesAreOff)
 {
   harness_.Initialize(QuickConfig());

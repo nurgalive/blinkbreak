@@ -24,6 +24,8 @@ if(WIN32)
             windows/dnd_detector_win.cpp
             windows/single_instance_win.hpp
             windows/single_instance_win.cpp
+            windows/launch_at_login_win.hpp
+            windows/launch_at_login_win.cpp
     )
 endif()
 
@@ -43,6 +45,7 @@ target_link_libraries(blinkbreak_platform
 if(WIN32)
     target_link_libraries(blinkbreak_platform
         PRIVATE
+            advapi32
             shell32
             ole32
             Shcore

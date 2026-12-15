@@ -366,6 +366,30 @@ public:
 std::unique_ptr<IDndDetector> CreateDndDetector();
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Launch at Login
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// @brief Starts the app when the user signs in to the OS.
+///
+/// The OS keeps the setting, so it can change outside the app: read IsEnabled() when it is shown.
+class ILaunchAtLogin
+{
+public:
+  virtual ~ILaunchAtLogin() = default;
+
+  /// @brief Whether the app starts when the user signs in.
+  [[nodiscard]] virtual bool IsEnabled() const = 0;
+
+  /// @brief Turns starting at sign-in on or off.
+  /// @return True if the OS took the change.
+  virtual bool SetEnabled(bool enabled) = 0;
+};
+
+/// @brief Creates the platform-specific launch-at-login implementation.
+/// @return Unique pointer to the implementation.
+std::unique_ptr<ILaunchAtLogin> CreateLaunchAtLogin();
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Single Instance
 // ─────────────────────────────────────────────────────────────────────────────
 

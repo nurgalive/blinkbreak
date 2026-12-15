@@ -12,6 +12,7 @@ add_executable(blinkbreak_tests
     unit/test_dnd_detector.cpp
     unit/test_tray_icon.cpp
     unit/test_single_instance.cpp
+    unit/test_launch_at_login.cpp
     unit/test_command_line.cpp
     unit/test_logging.cpp
 )
@@ -32,8 +33,9 @@ target_include_directories(blinkbreak_tests
 )
 
 if(WIN32)
-    # The shortcut tests write .lnk files with IShellLinkW.
-    target_link_libraries(blinkbreak_tests PRIVATE ole32 shell32)
+    # The shortcut tests write .lnk files with IShellLinkW; the launch-at-login tests use the
+    # registry.
+    target_link_libraries(blinkbreak_tests PRIVATE advapi32 ole32 shell32)
 endif()
 
 blinkbreak_copy_runtime_dlls(blinkbreak_tests)

@@ -315,7 +315,7 @@ AppConfig ConfigManager::GetDefault()
   config.overlay.snooze_duration = Duration(300);
 
   config.start_minimized = false;
-  config.auto_start = false;
+  config.auto_start = true;
 
   return config;
 }

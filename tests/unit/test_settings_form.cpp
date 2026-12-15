@@ -243,6 +243,7 @@ TEST(SettingsFormTest, ShowsAndAppliesTheBreakTypeActionAndStartupSwitches)
   config.long_break.enabled = false;
   config.overlay.allow_snooze = false;
   config.start_minimized = true;
+  config.auto_start = false;
 
   SettingsForm form = MakeSettingsForm(config);
   EXPECT_TRUE(form.short_enabled);

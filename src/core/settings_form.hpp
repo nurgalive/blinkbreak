@@ -47,7 +47,7 @@ struct SettingsForm
   bool idle_reset_long_on_idle = true;
   std::string idle_reset_long_threshold_minutes;
   bool start_minimized = false;
-  bool auto_start = false;
+  bool auto_start = true;
 };
 
 /// @brief Builds the settings form that shows @p config.

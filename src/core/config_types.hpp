@@ -89,7 +89,7 @@ struct AppConfig
   OverlayConfig overlay;            ///< Overlay configuration.
   ThemeConfig theme;                ///< Application theme configuration.
   bool start_minimized = false;     ///< Start in system tray.
-  bool auto_start = false;          ///< Auto-start timer on launch.
+  bool auto_start = true;           ///< Auto-start timer on launch.
 
   bool operator==(const AppConfig&) const = default;
 };

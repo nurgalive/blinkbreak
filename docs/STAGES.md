@@ -48,7 +48,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 17 are done. The latest full run (`ctest --preset=debug`, Stage 17 on 2026-12-15) had 483 tests: 481 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 18 are done. The latest full run (`ctest --preset=debug`, Stage 18 on 2026-12-15) had 510 tests: 508 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -286,3 +286,5 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - `BreakScheduler::StartBreakNow` starts a break of a given type at once, while the scheduler runs, no break is active and that break type is on. The break goes through the break start callback like any other, and the interval timers restart when it ends, as after a break that came on its own.
   - **Break now** on the Timer tab starts the next break through `StartBreakNow`, while the timers run or a break is snoozed. `AppController` sets `break_requested_` around the call, and the break start callback then skips the Do Not Disturb check and drops a Skip or Snooze pressed earlier on the toast: the user asked for this break after both.
   - The About tab shows the version from `version.hpp`, the commit and the build date on one line, which can be selected and copied into a bug report, instead of the placeholders "Build date 2026" and "Commit 2026". `cmake/BlinkBreakBuildInfo.cmake` runs on every build (the `blinkbreak_build_info` target) and rewrites `build_info_generated.hpp` only when its text changes, so only `core/build_info.cpp` recompiles: after a new commit, when the working tree turns clean or dirty, or on a new day. The commit ends in `-dirty` when tracked files had uncommitted changes. The source code and mail links open through `IUrlOpener` (`ShellExecuteW`), which opens only http, https and mailto links, and they work with Enter, Space or a screen reader as well as a click. `TestHarness` passes a mock, so no test starts a browser.
+  - New configs start the breaks on launch: `auto_start` defaults to `true`, so a fresh install no longer waits for **Start** after every sign-in. An existing `config.json` keeps its value, and **Start breaks automatically** on the settings tab changes it.
+- **Validation:** `ctest --preset=debug` on the finished stage: 510 tests, 508 passed and the 2 system tests skipped (27 new). The debug app was run with a scratch `APPDATA` in the light and dark themes and driven with UI Automation: the ring was a quarter full 30 s into a 120 s interval and turned grey when paused, with Break now disabled; Break now started a short break at once, after which the short countdown started over and the long one went on; the About tab showed "Version 0.1.0 (586b3db-dirty, built 2026-12-15)", and its source code link opened the default browser.

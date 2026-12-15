@@ -86,6 +86,15 @@ TEST_F(ConfigManagerTest, NotificationConfigDefaults)
   EXPECT_FALSE(config.notification.respect_fullscreen);
 }
 
+/// @test A new install starts its breaks on launch and shows its window.
+TEST_F(ConfigManagerTest, StartupDefaults)
+{
+  auto config = ConfigManager::GetDefault();
+
+  EXPECT_TRUE(config.auto_start);
+  EXPECT_FALSE(config.start_minimized);
+}
+
 /// @test GetDefault configuration passes validation.
 TEST_F(ConfigManagerTest, DefaultConfigPassesValidation)
 {

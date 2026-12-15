@@ -184,7 +184,7 @@ TEST(SettingsViewUiTest, DefaultValuesAreAvailable)
   EXPECT_TRUE(window->get_overlay_allow_skip());
   EXPECT_TRUE(window->get_overlay_allow_snooze());
   EXPECT_FALSE(window->get_start_minimized());
-  EXPECT_FALSE(window->get_auto_start());
+  EXPECT_TRUE(window->get_auto_start());
   EXPECT_EQ(ToStdString(window->get_validation_error()), "");
   EXPECT_FALSE(window->get_has_validation_error());
 }

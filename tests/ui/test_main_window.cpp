@@ -67,29 +67,21 @@ TEST(MainWindowUiTest, PropertiesRoundTrip)
 
   window->set_time_until_short("05:00");
   window->set_time_until_long("25:00");
-  window->set_tracked_time("00:45");
   window->set_status_text("Running");
   window->set_short_progress(0.25f);
   window->set_long_progress(0.5f);
-  window->set_short_break_count(2);
-  window->set_long_break_count(1);
-  window->set_short_skipped_count(1);
-  window->set_long_skipped_count(3);
-  window->set_short_idle_skipped_count(2);
-  window->set_long_idle_skipped_count(4);
+  window->set_today_breaks_taken(5);
+  window->set_today_breaks_skipped(2);
+  window->set_today_tracked_time("01:02:03");
 
   EXPECT_EQ(ToStdString(window->get_time_until_short()), "05:00");
   EXPECT_EQ(ToStdString(window->get_time_until_long()), "25:00");
-  EXPECT_EQ(ToStdString(window->get_tracked_time()), "00:45");
   EXPECT_EQ(ToStdString(window->get_status_text()), "Running");
   EXPECT_FLOAT_EQ(window->get_short_progress(), 0.25f);
   EXPECT_FLOAT_EQ(window->get_long_progress(), 0.5f);
-  EXPECT_EQ(window->get_short_break_count(), 2);
-  EXPECT_EQ(window->get_long_break_count(), 1);
-  EXPECT_EQ(window->get_short_skipped_count(), 1);
-  EXPECT_EQ(window->get_long_skipped_count(), 3);
-  EXPECT_EQ(window->get_short_idle_skipped_count(), 2);
-  EXPECT_EQ(window->get_long_idle_skipped_count(), 4);
+  EXPECT_EQ(window->get_today_breaks_taken(), 5);
+  EXPECT_EQ(window->get_today_breaks_skipped(), 2);
+  EXPECT_EQ(ToStdString(window->get_today_tracked_time()), "01:02:03");
 }
 
 /// @test A break type that is off shows that instead of a countdown.
@@ -173,19 +165,6 @@ TEST(MainWindowUiTest, BreakNowFollowsCanBreakNow)
 
   window->invoke_break_now_clicked();
   EXPECT_EQ(break_now_spy.count, 1);
-}
-
-/// @test The statistics row adds up short and long breaks.
-TEST(MainWindowUiTest, StatisticsRowAddsUpBothBreakTypes)
-{
-  auto window = MainWindow::create();
-  window->set_short_break_count(3);
-  window->set_long_break_count(1);
-  window->set_short_skipped_count(2);
-  window->set_long_skipped_count(1);
-
-  EXPECT_EQ(window->get_breaks_taken(), 4);
-  EXPECT_EQ(window->get_breaks_skipped(), 3);
 }
 
 /// @test Verifies theme properties round-trip on the main window.

@@ -7,6 +7,7 @@
 #include <slint.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -20,6 +21,7 @@
 #include "core/break_scheduler.hpp"
 #include "core/config_manager.hpp"
 #include "core/state_machine.hpp"
+#include "core/usage_history.hpp"
 #include "overlay_manager.hpp"
 #include "tray_manager.hpp"
 
@@ -81,6 +83,14 @@ struct AppControllerOptions
 
   /// Whether Start() runs the timer thread. Tests turn it off and call Tick() instead.
   bool run_timer_thread = true;
+
+  /// Today's date for the usage history; empty means the local date (LocalToday()). Tests set it
+  /// to move to another day.
+  std::function<std::chrono::year_month_day()> today;
+
+  /// How often screen time alone is written to statistics.json, by the real clock. Counted
+  /// breaks are written at once. Tests shorten it.
+  std::chrono::milliseconds statistics_save_interval = std::chrono::minutes(1);
 };
 
 /// @brief Main application controller.
@@ -247,6 +257,9 @@ public:
   /// @brief Gets the count of breaks suppressed by Do Not Disturb or a full-screen app.
   [[nodiscard]] int GetSuppressedBreakCount() const;
 
+  /// @brief Gets a copy of the usage history, which statistics.json holds.
+  [[nodiscard]] UsageHistory GetUsageHistory() const;
+
   /// @brief Gets the overlay manager; null before Initialize().
   [[nodiscard]] const OverlayManager* GetOverlayManager() const { return overlay_manager_.get(); }
 
@@ -306,6 +319,14 @@ private:
   [[nodiscard]] std::pair<platform::DndState, bool> EvaluateDndSuppression(bool respect_dnd,
                                                                            bool respect_fullscreen);
 
+  /// @brief Today's date, from the options or the local clock.
+  [[nodiscard]] std::chrono::year_month_day Today() const;
+
+  /// @brief Writes the usage history to statistics.json when a break was counted, or when time
+  /// was tracked and the save interval has passed; with @p final_save, after any change. Do not
+  /// hold mutex_. Call it on the timer thread, or once the timer thread has stopped.
+  void PersistUsageHistory(bool final_save);
+
   /// @brief Formats duration as MM:SS string.
   /// @param duration The duration to format.
   /// @return Formatted string.
@@ -364,6 +385,14 @@ private:
   std::string idle_time_;
   bool reset_short_on_idle_triggered_;  ///< Tracks if short reset on idle was triggered.
   bool reset_long_on_idle_triggered_;   ///< Tracks if long reset on idle was triggered.
+
+  // Usage history, guarded by mutex_ except for the path, which Initialize() sets.
+  UsageHistory usage_history_;
+  std::filesystem::path statistics_path_;
+  bool usage_breaks_unsaved_ = false;  ///< A break was counted since the last save.
+  DurationMs usage_time_unsaved_{0};   ///< Time tracked since the last save.
+  std::chrono::steady_clock::time_point usage_saved_at_;  ///< When the history was last saved.
+  bool usage_save_failing_ = false;  ///< The last save failed. Only PersistUsageHistory() uses it.
 };
 
 }  // namespace blinkbreak

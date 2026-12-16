@@ -163,6 +163,31 @@ public:
   /// @brief Gets the config file the controller reads and writes.
   [[nodiscard]] const std::filesystem::path& GetConfigPath() const { return config_path_; }
 
+  /// @brief Gets the usage history file, next to the config file.
+  [[nodiscard]] std::filesystem::path GetStatisticsPath() const
+  {
+    return temp_dir_ / "statistics.json";
+  }
+
+  // --- Calendar ---
+
+  /// @brief The date the controller takes as today. Fixed, so that no test depends on midnight.
+  static constexpr std::chrono::year_month_day kFirstDay{
+      std::chrono::year{2026}, std::chrono::December, std::chrono::day{15}};
+
+  /// @brief Moves the controller to another day. Takes effect at once.
+  void SetToday(std::chrono::year_month_day date) { today_ = date; }
+
+  /// @brief Gets the date the controller takes as today.
+  [[nodiscard]] std::chrono::year_month_day GetToday() const { return today_; }
+
+  /// @brief Sets how often the controller saves screen time alone (by the real clock). Takes
+  /// effect at the next Initialize(); the default is the controller's.
+  void SetStatisticsSaveInterval(std::chrono::milliseconds interval)
+  {
+    statistics_save_interval_ = interval;
+  }
+
   // --- Component Access ---
 
   /// @brief Gets the controller.
@@ -206,6 +231,8 @@ private:
   std::filesystem::path temp_dir_;
   std::filesystem::path config_path_;
   DurationMs simulated_time_{0};
+  std::chrono::year_month_day today_ = kFirstDay;
+  std::optional<std::chrono::milliseconds> statistics_save_interval_;
 
   // Created per Initialize(); owned here until the controller asks for them.
   std::unique_ptr<MockIdleDetector> pending_idle_detector_;

@@ -130,6 +130,11 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   AppControllerOptions options;
   options.config_path = config_path_;
   options.run_timer_thread = false;
+  options.today = [this] { return today_; };
+  if (statistics_save_interval_)
+  {
+    options.statistics_save_interval = *statistics_save_interval_;
+  }
   options.platform.idle_detector = [this]
   { return TakeMock<MockIdleDetector, IIdleDetector>(pending_idle_detector_, idle_detector_); };
   options.platform.dnd_detector = [this]

@@ -110,7 +110,6 @@ export component MainWindow inherits Window {
 
     in property <string> time-until-short: "10:00";
     in property <string> time-until-long: "30:00";
-    in property <string> tracked-time: "00:00";
     in property <string> status-text: "Ready";
     in property <float> short-progress: 0.0;
     in property <float> long-progress: 0.0;
@@ -127,14 +126,10 @@ export component MainWindow inherits Window {
     out property <float> ring-progress: root.all-breaks-off ? 0 : root.next-break-long ? root.long-progress : root.short-progress;
     // The other break type, on one line under the ring.
     out property <string> other-countdown-text: root.all-breaks-off ? "" : root.next-break-long ? root.short-countdown-text : root.long-countdown-text;
-    in property <int> short-break-count: 0;
-    in property <int> long-break-count: 0;
-    in property <int> short-skipped-count: 0;
-    in property <int> long-skipped-count: 0;
-    in property <int> short-idle-skipped-count: 0;
-    in property <int> long-idle-skipped-count: 0;
-    out property <int> breaks-taken: root.short-break-count + root.long-break-count;
-    out property <int> breaks-skipped: root.short-skipped-count + root.long-skipped-count;
+    // Today's totals from the usage history, for the Timer tab's card.
+    in property <int> today-breaks-taken: 0;
+    in property <int> today-breaks-skipped: 0;
+    in property <string> today-tracked-time: "00:00";
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
     in property <bool> can-break-now: false;
@@ -273,7 +268,7 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // Counts since the app started.
+                // Today's totals, kept across restarts in statistics.json.
                 Rectangle {
                     border-radius: 8px;
                     border-width: 1px;
@@ -286,23 +281,23 @@ export component MainWindow inherits Window {
 
                         HorizontalLayout {
                             StatTile {
-                                value: root.breaks-taken;
+                                value: root.today-breaks-taken;
                                 label: "Breaks taken";
                             }
 
                             StatTile {
-                                value: root.breaks-skipped;
+                                value: root.today-breaks-skipped;
                                 label: "Skipped";
                             }
 
                             StatTile {
-                                value: root.tracked-time;
+                                value: root.today-tracked-time;
                                 label: "Time tracked";
                             }
                         }
 
                         Text {
-                            text: "Since BlinkBreak started";
+                            text: "Today";
                             font-size: Fonts.hint;
                             horizontal-alignment: center;
                             color: AppColors.secondary-text;

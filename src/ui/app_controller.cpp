@@ -111,6 +111,7 @@ AppController::~AppController()
   {
     timer_thread_.join();
   }
+  PersistUsageHistory(true);
   spdlog::debug("AppController destroyed");
 }
 
@@ -134,6 +135,10 @@ bool AppController::Initialize()
     config_ = ConfigManager::GetDefault();
     spdlog::info("Using default configuration");
   }
+
+  statistics_path_ = StatisticsPathFor(config_path_);
+  usage_history_ = LoadUsageHistory(statistics_path_);
+  usage_saved_at_ = std::chrono::steady_clock::now();
 
   spdlog::info(
       "Notification config: enabled={}, warning_time={}s, respect_dnd={}, respect_fullscreen={}",
@@ -326,6 +331,8 @@ bool AppController::Initialize()
         bool was_skip = false;
         {
           std::lock_guard lock(mutex_);
+          usage_history_.RecordBreak(Today(), info.type, info.duration.count() > 0);
+          usage_breaks_unsaved_ = true;
           if (info.duration.count() > 0)
           {
             if (info.type == BreakType::kShort)
@@ -421,18 +428,16 @@ bool AppController::Initialize()
 
   ui->set_time_until_short(slint::SharedString(time_until_short_));
   ui->set_time_until_long(slint::SharedString(time_until_long_));
-  ui->set_tracked_time(slint::SharedString(tracked_time_));
   ui->set_status_text(slint::SharedString(status_text_));
   ui->set_short_progress(short_progress_);
   ui->set_long_progress(long_progress_);
   ui->set_short_breaks_off(!config_.short_break.enabled);
   ui->set_long_breaks_off(!config_.long_break.enabled);
-  ui->set_short_break_count(short_break_count_);
-  ui->set_long_break_count(long_break_count_);
-  ui->set_short_skipped_count(short_skipped_count_);
-  ui->set_long_skipped_count(long_skipped_count_);
-  ui->set_short_idle_skipped_count(short_idle_skipped_count_);
-  ui->set_long_idle_skipped_count(long_idle_skipped_count_);
+  const DailyUsage today_usage = usage_history_.Day(Today());
+  ui->set_today_breaks_taken(today_usage.BreaksTaken());
+  ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
+  ui->set_today_tracked_time(
+      slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
   ui->set_is_running(is_running_);
   ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
   ui->set_show_idle_timer(show_idle_timer_);
@@ -564,6 +569,7 @@ void AppController::Stop()
   {
     timer_thread_.join();
   }
+  PersistUsageHistory(true);
 }
 
 void AppController::ShowMainWindow()
@@ -1250,6 +1256,50 @@ int AppController::GetSuppressedBreakCount() const
   return suppressed_break_count_;
 }
 
+UsageHistory AppController::GetUsageHistory() const
+{
+  std::lock_guard lock(mutex_);
+  return usage_history_;
+}
+
+std::chrono::year_month_day AppController::Today() const
+{
+  return options_.today ? options_.today() : LocalToday();
+}
+
+void AppController::PersistUsageHistory(bool final_save)
+{
+  // Breaks are saved at once, screen time every save interval, so a crash loses little of it.
+  const auto now = std::chrono::steady_clock::now();
+  std::string json;
+  {
+    std::lock_guard lock(mutex_);
+    const bool time_due =
+        usage_time_unsaved_ > DurationMs::zero() &&
+        (final_save || now - usage_saved_at_ >= options_.statistics_save_interval);
+    if ((!usage_breaks_unsaved_ && !time_due) || statistics_path_.empty())
+    {
+      return;
+    }
+    json = usage_history_.ToJson();
+    usage_breaks_unsaved_ = false;
+    usage_time_unsaved_ = DurationMs::zero();
+    usage_saved_at_ = now;
+  }
+
+  if (const auto error = SaveUsageHistory(statistics_path_, json))
+  {
+    // Once per run of failures, so a read-only folder does not fill the log every minute.
+    if (!usage_save_failing_)
+    {
+      spdlog::warn("Statistics: cannot save {}: {}", PathToUtf8(statistics_path_), error.message());
+    }
+    usage_save_failing_ = true;
+    return;
+  }
+  usage_save_failing_ = false;
+}
+
 void AppController::TimerThreadFunc()
 {
   spdlog::debug("Timer thread started");
@@ -1286,8 +1336,11 @@ void AppController::Tick(DurationMs elapsed)
       tracked_duration_ms_ += elapsed;
       tracked_duration_ = std::chrono::duration_cast<Duration>(tracked_duration_ms_);
       tracked_time_ = FormatDuration(tracked_duration_);
+      usage_history_.AddTrackedTime(Today(), elapsed);
+      usage_time_unsaved_ += elapsed;
     }
   }
+  PersistUsageHistory(false);
   PostToUiThread([this]() { UpdateUI(); });
 }
 
@@ -1321,18 +1374,12 @@ void AppController::UpdateUI()
 {
   std::string time_until_short;
   std::string time_until_long;
-  std::string tracked_time;
   std::string status_text;
   float short_progress = 0.0f;
   float long_progress = 0.0f;
   bool short_breaks_off = false;
   bool long_breaks_off = false;
-  int short_break_count = 0;
-  int long_break_count = 0;
-  int short_skipped_count = 0;
-  int long_skipped_count = 0;
-  int short_idle_skipped_count = 0;
-  int long_idle_skipped_count = 0;
+  DailyUsage today_usage;
   bool is_running = false;
   bool can_break_now = false;
   bool show_idle_timer = false;
@@ -1431,6 +1478,8 @@ void AppController::UpdateUI()
 
         ++short_break_count_;
         ++short_idle_skipped_count_;
+        usage_history_.RecordIdleBreak(Today(), BreakType::kShort);
+        usage_breaks_unsaved_ = true;
       }
     }
 
@@ -1452,6 +1501,8 @@ void AppController::UpdateUI()
 
         ++long_break_count_;
         ++long_idle_skipped_count_;
+        usage_history_.RecordIdleBreak(Today(), BreakType::kLong);
+        usage_breaks_unsaved_ = true;
       }
     }
 
@@ -1473,18 +1524,12 @@ void AppController::UpdateUI()
 
     time_until_short = time_until_short_;
     time_until_long = time_until_long_;
-    tracked_time = tracked_time_;
     status_text = status_text_;
     short_progress = short_progress_;
     long_progress = long_progress_;
     short_breaks_off = !config_.short_break.enabled;
     long_breaks_off = !config_.long_break.enabled;
-    short_break_count = short_break_count_;
-    long_break_count = long_break_count_;
-    short_skipped_count = short_skipped_count_;
-    long_skipped_count = long_skipped_count_;
-    short_idle_skipped_count = short_idle_skipped_count_;
-    long_idle_skipped_count = long_idle_skipped_count_;
+    today_usage = usage_history_.Day(Today());
     is_running = is_running_;
     can_break_now = current_state_ == State::kRunning || current_state_ == State::kSnoozed;
 
@@ -1518,18 +1563,15 @@ void AppController::UpdateUI()
   auto& ui = *main_window_;
   ui->set_time_until_short(slint::SharedString(time_until_short));
   ui->set_time_until_long(slint::SharedString(time_until_long));
-  ui->set_tracked_time(slint::SharedString(tracked_time));
   ui->set_status_text(slint::SharedString(status_text));
   ui->set_short_progress(short_progress);
   ui->set_long_progress(long_progress);
   ui->set_short_breaks_off(short_breaks_off);
   ui->set_long_breaks_off(long_breaks_off);
-  ui->set_short_break_count(short_break_count);
-  ui->set_long_break_count(long_break_count);
-  ui->set_short_skipped_count(short_skipped_count);
-  ui->set_long_skipped_count(long_skipped_count);
-  ui->set_short_idle_skipped_count(short_idle_skipped_count);
-  ui->set_long_idle_skipped_count(long_idle_skipped_count);
+  ui->set_today_breaks_taken(today_usage.BreaksTaken());
+  ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
+  ui->set_today_tracked_time(
+      slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
   ui->set_is_running(is_running);
   ui->set_can_break_now(can_break_now);
   ui->set_next_break_long(next_break_type == BreakType::kLong);

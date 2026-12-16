@@ -13,6 +13,7 @@
 #include "blinkbreak/version.hpp"
 #include "core/build_info.hpp"
 #include "core/config_manager.hpp"
+#include "core/usage_history.hpp"
 #include "main_window.h"
 #include "overlay.h"
 #include "test_harness.hpp"
@@ -726,6 +727,135 @@ TEST_F(AppControllerTest, TraySettingsOpensTheSettingsTab)
 
   EXPECT_EQ(Window()->get_current_tab(), 1);
   EXPECT_TRUE(WindowVisible());
+}
+
+// --- Usage history ---
+
+constexpr std::chrono::year_month_day kSecondDay{std::chrono::year{2026}, std::chrono::December,
+                                                 std::chrono::day{16}};
+
+TEST_F(AppControllerTest, TakenBreakIsSavedToTheHistoryAtOnce)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+
+  harness_.AdvanceTime(11s);
+
+  const UsageHistory saved = LoadUsageHistory(harness_.GetStatisticsPath());
+  EXPECT_EQ(saved.Day(TestHarness::kFirstDay).short_breaks, 1);
+  EXPECT_EQ(saved.Day(TestHarness::kFirstDay).short_skipped, 0);
+}
+
+TEST_F(AppControllerTest, SkippedBreakIsSavedAsSkipped)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+
+  harness_.SimulateSkip();
+  harness_.AdvanceTime(200ms);
+
+  const UsageHistory saved = LoadUsageHistory(harness_.GetStatisticsPath());
+  EXPECT_EQ(saved.Day(TestHarness::kFirstDay).short_skipped, 1);
+  EXPECT_EQ(saved.Day(TestHarness::kFirstDay).short_breaks, 0);
+}
+
+TEST_F(AppControllerTest, IdleBreaksAreSavedAsTaken)
+{
+  const auto config = TestHarness::DefaultTestConfig();
+  harness_.Initialize(config);
+
+  harness_.SimulateIdle(config.idle.reset_short_threshold + 1s);
+  harness_.AdvanceTime(200ms);
+
+  const DailyUsage day = LoadUsageHistory(harness_.GetStatisticsPath()).Day(TestHarness::kFirstDay);
+  EXPECT_EQ(day.short_breaks, 1);
+  EXPECT_EQ(day.long_breaks, 1);
+  EXPECT_EQ(day.idle_breaks, 2);
+}
+
+TEST_F(AppControllerTest, ScreenTimeAloneWaitsForTheSaveInterval)
+{
+  harness_.Initialize(QuickConfig());
+
+  harness_.AdvanceTime(30s);
+  EXPECT_FALSE(std::filesystem::exists(harness_.GetStatisticsPath()))
+      << "a minute of real time has not passed";
+
+  Controller().Stop();
+  EXPECT_EQ(
+      LoadUsageHistory(harness_.GetStatisticsPath()).Day(TestHarness::kFirstDay).tracked_seconds,
+      30);
+}
+
+TEST_F(AppControllerTest, ScreenTimeIsSavedOnceTheSaveIntervalHasPassed)
+{
+  harness_.SetStatisticsSaveInterval(0ms);
+  harness_.Initialize(QuickConfig());
+
+  harness_.AdvanceTime(5s);
+
+  EXPECT_EQ(
+      LoadUsageHistory(harness_.GetStatisticsPath()).Day(TestHarness::kFirstDay).tracked_seconds,
+      5);
+}
+
+TEST_F(AppControllerTest, ScreenTimeGoesToTheDayItWasTrackedOn)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(30s);
+
+  harness_.SetToday(kSecondDay);
+  harness_.AdvanceTime(20s);
+
+  const UsageHistory history = Controller().GetUsageHistory();
+  EXPECT_EQ(history.Day(TestHarness::kFirstDay).tracked_seconds, 30);
+  EXPECT_EQ(history.Day(kSecondDay).tracked_seconds, 20);
+}
+
+TEST_F(AppControllerTest, TimerTabCardShowsTodayFromTheSavedHistory)
+{
+  UsageHistory history;
+  history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, true);
+  history.RecordBreak(TestHarness::kFirstDay, BreakType::kLong, true);
+  history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, false);
+  history.AddTrackedTime(TestHarness::kFirstDay, 2h);
+  history.RecordBreak(kSecondDay, BreakType::kShort, true);
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), history.ToJson()));
+
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+
+  EXPECT_EQ(Window()->get_today_breaks_taken(), 2);
+  EXPECT_EQ(Window()->get_today_breaks_skipped(), 1);
+  EXPECT_EQ(ToStdString(Window()->get_today_tracked_time()), "02:00:00");
+}
+
+TEST_F(AppControllerTest, TimerTabCardStartsAgainOnANewDay)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(71s);
+  ASSERT_EQ(Window()->get_today_breaks_taken(), 1);
+
+  harness_.SetToday(kSecondDay);
+  harness_.AdvanceTime(200ms);
+
+  EXPECT_EQ(Window()->get_today_breaks_taken(), 0);
+  EXPECT_EQ(Controller().GetUsageHistory().Day(TestHarness::kFirstDay).short_breaks, 1);
+}
+
+TEST_F(AppControllerTest, HistorySurvivesARestart)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(71s);
+  ASSERT_EQ(Controller().GetShortBreakCount(), 1);
+
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_EQ(Controller().GetShortBreakCount(), 0) << "the session counts start again";
+  EXPECT_EQ(Controller().GetUsageHistory().Day(TestHarness::kFirstDay).short_breaks, 1);
+  EXPECT_EQ(Window()->get_today_breaks_taken(), 1);
 }
 
 // --- About tab ---

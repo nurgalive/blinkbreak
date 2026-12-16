@@ -17,6 +17,7 @@ add_executable(blinkbreak_tests
     unit/test_command_line.cpp
     unit/test_logging.cpp
     unit/test_build_info.cpp
+    unit/test_atomic_file.cpp
 )
 
 target_link_libraries(blinkbreak_tests

@@ -21,6 +21,8 @@ if(NOT TARGET blinkbreak_core)
     add_library(blinkbreak_core STATIC)
     target_sources(blinkbreak_core
         PRIVATE
+            core/atomic_file.cpp
+            core/atomic_file.hpp
             core/build_info.cpp
             core/build_info.hpp
             core/timer.cpp

@@ -31,6 +31,9 @@ constexpr std::string_view kEnDash = "\xE2\x80\x93";
 /// A day counts towards the daily average from this much time tracked on.
 constexpr std::int64_t kActiveDaySeconds = 60;
 
+/// The year calendar's darkest level, for the days with the most breaks taken.
+constexpr int kCalendarLevels = 4;
+
 year_month_day AddDays(year_month_day date, int count)
 {
   return year_month_day{sys_days{date} + days{count}};
@@ -95,6 +98,17 @@ std::string TimeDetail(const std::string& name, std::int64_t tracked_seconds)
     return name + ": nothing tracked";
   }
   return std::format("{}: {} tracked", name, FormatTrackedTime(tracked_seconds));
+}
+
+/// All of a day's numbers in one sentence, for the year calendar.
+std::string DayDetail(const DailyUsage& usage, const std::string& name)
+{
+  if (usage.BreaksTaken() == 0 && usage.BreaksSkipped() == 0 &&
+      usage.tracked_seconds < kActiveDaySeconds)
+  {
+    return name + ": nothing tracked";
+  }
+  return name + ": " + Numbers(usage.BreaksTaken(), usage.BreaksSkipped(), usage.tracked_seconds);
 }
 
 std::string FutureDetail(const std::string& name)
@@ -190,6 +204,59 @@ void AddMonthColumns(PeriodReport& report, const std::vector<DailyUsage>& usage,
     }
     report.columns.push_back(std::move(column));
   }
+}
+
+/// The days of the year in week columns, shaded by the breaks taken.
+YearCalendar BuildYearCalendar(const UsageHistory& history, std::chrono::year year,
+                               year_month_day today)
+{
+  YearCalendar calendar;
+  const year_month_day grid_first =
+      PeriodStart(UsagePeriod::kWeek, year / std::chrono::January / 1);
+  const year_month_day grid_last = PeriodEnd(UsagePeriod::kWeek, year / std::chrono::December / 31);
+  const int day_count = DaysBetween(grid_first, grid_last) + 1;
+  calendar.weeks = day_count / 7;
+
+  const std::vector<DailyUsage> usage = history.Days(grid_last, day_count);
+  int most_taken = 0;
+  for (int index = 0; index < day_count; ++index)
+  {
+    if (AddDays(grid_first, index).year() == year)
+    {
+      most_taken = std::max(most_taken, usage[static_cast<std::size_t>(index)].BreaksTaken());
+    }
+  }
+
+  for (int index = 0; index < day_count; ++index)
+  {
+    const DailyUsage& day = usage[static_cast<std::size_t>(index)];
+    const auto date = AddDays(grid_first, index);
+    CalendarDay cell{.in_year = date.year() == year, .future = date > today};
+    if (cell.in_year)
+    {
+      const int taken = day.BreaksTaken();
+      // Even steps up to the year's busiest day; any break at all is at least level 1.
+      cell.level = taken == 0
+                       ? 0
+                       : std::clamp(((taken * kCalendarLevels) + most_taken - 1) / most_taken, 1,
+                                    kCalendarLevels);
+      const std::string name = DayName(date, today);
+      cell.detail = cell.future ? FutureDetail(name) : DayDetail(day, name);
+    }
+    if (date == today)
+    {
+      calendar.today = index;
+    }
+    calendar.days.push_back(std::move(cell));
+  }
+
+  for (unsigned month = 1; month <= 12; ++month)
+  {
+    const year_month_day first_day{year, std::chrono::month{month}, std::chrono::day{1}};
+    calendar.months.push_back({.label = std::string(MonthAbbreviation(first_day.month())),
+                               .week = DaysBetween(grid_first, first_day) / 7});
+  }
+  return calendar;
 }
 
 }  // namespace
@@ -353,6 +420,7 @@ PeriodReport BuildPeriodReport(const UsageHistory& history, UsagePeriod period, 
   if (period == UsagePeriod::kYear)
   {
     AddMonthColumns(report, usage, today);
+    report.calendar = BuildYearCalendar(history, report.first.year(), today);
   }
   else
   {

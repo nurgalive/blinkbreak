@@ -1,6 +1,6 @@
 // The Statistics tab: breaks and time tracked per day of a week or month, or per month of a
-// year, and the totals.
-// Import with: import { StatisticsView, StatisticsColumn, StatisticsSummary } from "components/statistics_view.slint";
+// year with a calendar of its days, and the totals.
+// Import with: import { StatisticsView, StatisticsColumn, StatisticsSummary, StatisticsCalendarDay, StatisticsCalendarMonth } from "components/statistics_view.slint";
 
 import { Button, Palette, ScrollView } from "std-widgets.slint";
 
@@ -24,7 +24,24 @@ export struct StatisticsColumn {
     future: bool,
 }
 
-// What the tab shows, apart from the rows of the charts.
+// One day of the year calendar.
+export struct StatisticsCalendarDay {
+    // 0 for no break taken, 1 to 4 for more and more of them.
+    level: int,
+    // False for the days of the first and last week that belong to another year.
+    in-year: bool,
+    future: bool,
+    detail: string,
+}
+
+// Where a month's name goes above the year calendar.
+export struct StatisticsCalendarMonth {
+    label: string,
+    // The calendar column of the month's first day.
+    week: int,
+}
+
+// What the tab shows, apart from the rows of the charts and the calendar.
 export struct StatisticsSummary {
     // 0 for a week, 1 for a month, 2 for a year.
     period: int,
@@ -48,6 +65,9 @@ export struct StatisticsSummary {
     time-axis-step: int,
     // The daily average as a line across the time chart, in minutes; 0 for none.
     average-minutes: int,
+    // The year calendar's columns, and today's day in it or -1.
+    calendar-weeks: int,
+    calendar-today: int,
 }
 
 // A color key and its name: a square, or a short line for a line in the chart.
@@ -88,6 +108,19 @@ component DetailLine inherits Text {
     horizontal-alignment: center;
     wrap: word-wrap;
     color: AppColors.secondary-text;
+}
+
+// A legend square, centered in the legend row.
+component Swatch inherits VerticalLayout {
+    in property <brush> color;
+    alignment: center;
+
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        background: root.color;
+    }
 }
 
 // Columns over a value scale with gridlines, values on the left and labels underneath. With
@@ -251,10 +284,80 @@ component ColumnChart inherits Rectangle {
     }
 }
 
+// The days of a year in columns of weeks, Monday at the top, shaded by the breaks taken.
+component CalendarChart inherits Rectangle {
+    in property <[StatisticsCalendarDay]> days;
+    in property <[StatisticsCalendarMonth]> months;
+    in property <int> weeks;
+    // The day under the pointer, or -1 outside the year.
+    out property <int> hovered-index: root.pointed-index >= 0 && root.days[root.pointed-index].in-year ? root.pointed-index : -1;
+
+    callback clicked(int);
+
+    private property <length> label-width: 30px;
+    private property <length> header-height: 18px;
+    private property <length> slot: min(16px, (root.width - root.label-width) / max(1, root.weeks));
+    private property <length> cell: max(2px, root.slot - 2px);
+    private property <int> pointed-index: touch.has-hover ? (max(0, min(root.weeks - 1, floor(touch.mouse-x / root.slot))) * 7) + max(0, min(6, floor(touch.mouse-y / root.slot))) : -1;
+
+    height: root.header-height + (7 * root.slot);
+
+    pure function level-color(day: StatisticsCalendarDay) -> brush {
+        day.future ? AppColors.calendar-future : day.level <= 0 ? AppColors.calendar-empty : AppColors.chart-taken.with-alpha(0.25 * min(4, day.level))
+    }
+
+    for month in root.months: Text {
+        x: root.label-width + (month.week * root.slot);
+        y: 0;
+        text: month.label;
+        font-size: Fonts.hint;
+        color: AppColors.secondary-text;
+    }
+
+    for name[row] in ["Mon", "", "Wed", "", "Fri", "", ""]: Text {
+        x: 0;
+        y: root.header-height + (row * root.slot) + ((root.cell - self.height) / 2);
+        width: root.label-width - 6px;
+        text: name;
+        font-size: Fonts.hint;
+        horizontal-alignment: right;
+        color: AppColors.secondary-text;
+    }
+
+    for day[index] in root.days: Rectangle {
+        x: root.label-width + (floor(index / 7) * root.slot);
+        y: root.header-height + (mod(index, 7) * root.slot);
+        width: root.cell;
+        height: root.cell;
+        visible: day.in-year;
+        border-radius: 2px;
+        background: root.level-color(day);
+        border-width: index == root.hovered-index ? 1px : 0px;
+        border-color: Palette.foreground;
+        accessible-role: text;
+        accessible-label: day.detail;
+    }
+
+    touch := TouchArea {
+        x: root.label-width;
+        y: root.header-height;
+        width: root.weeks * root.slot;
+        height: 7 * root.slot;
+        mouse-cursor: root.hovered-index >= 0 && !root.days[root.hovered-index].future ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if root.hovered-index >= 0 && !root.days[root.hovered-index].future {
+                root.clicked(root.hovered-index);
+            }
+        }
+    }
+}
+
 export component StatisticsView inherits Rectangle {
-    // Set from C++: the columns of the shown period and its summary.
+    // Set from C++: the columns of the shown period, its summary, and for a year the calendar.
     in property <[StatisticsColumn]> columns;
     in property <StatisticsSummary> summary;
+    in property <[StatisticsCalendarDay]> calendar-days;
+    in property <[StatisticsCalendarMonth]> calendar-months;
     // One line about the whole history.
     in property <string> all-time-text;
 
@@ -264,12 +367,16 @@ export component StatisticsView inherits Rectangle {
     callback current-period();
     // A month of the year, or a day of the month to see its week.
     callback open-column(int);
+    // A day of the year calendar, to see its week.
+    callback open-calendar-day(int);
 
     // The column under the pointer in either chart, or -1.
     out property <int> hovered-column: breaks-chart.hovered-index >= 0 ? breaks-chart.hovered-index : time-chart.hovered-index;
     // The lines under the charts: the pointed-at column, or today's, or a hint.
     out property <string> breaks-detail: root.has-shown-column ? root.columns[root.shown-column].breaks-detail : root.hint;
     out property <string> time-detail: root.has-shown-column ? root.columns[root.shown-column].time-detail : root.hint;
+    // The line under the calendar while no day is pointed at.
+    out property <string> calendar-default-detail: root.summary.calendar-today >= 0 && root.summary.calendar-today < root.calendar-days.length ? root.calendar-days[root.summary.calendar-today].detail : "Point at a day for its numbers, click it for its week";
 
     private property <string> unit: ["week", "month", "year"][root.summary.period];
     private property <int> shown-column: root.hovered-column >= 0 ? root.hovered-column : root.summary.current-column;
@@ -449,6 +556,52 @@ export component StatisticsView inherits Rectangle {
 
                     DetailLine {
                         text: root.time-detail;
+                    }
+                }
+            }
+
+            if root.summary.period == 2: StatCard {
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 3px;
+
+                        CardTitle {
+                            text: "Breaks taken per day";
+                        }
+
+                        Text {
+                            text: "Less";
+                            font-size: Fonts.hint;
+                            vertical-alignment: center;
+                            color: AppColors.secondary-text;
+                        }
+
+                        for level in 5: Swatch {
+                            color: level == 0 ? AppColors.calendar-empty : AppColors.chart-taken.with-alpha(0.25 * level);
+                        }
+
+                        Text {
+                            text: "More";
+                            font-size: Fonts.hint;
+                            vertical-alignment: center;
+                            color: AppColors.secondary-text;
+                        }
+                    }
+
+                    calendar := CalendarChart {
+                        days: root.calendar-days;
+                        months: root.calendar-months;
+                        weeks: root.summary.calendar-weeks;
+                        clicked(index) => {
+                            root.open-calendar-day(index);
+                        }
+                    }
+
+                    DetailLine {
+                        text: calendar.hovered-index >= 0 ? root.calendar-days[calendar.hovered-index].detail : root.calendar-default-detail;
                     }
                 }
             }

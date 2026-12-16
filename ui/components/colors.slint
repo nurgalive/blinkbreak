@@ -25,4 +25,8 @@ export global AppColors {
     // crosses it as a line in the text color.
     out property <brush> chart-time: Palette.accent-background;
     out property <brush> chart-average: Palette.foreground.with-alpha(0.75);
+    // The year calendar: a day without a break taken, a day still ahead, and four steps of the
+    // accent (chart-taken at 25 % to 100 %) for more and more breaks.
+    out property <brush> calendar-empty: Palette.foreground.with-alpha(0.07);
+    out property <brush> calendar-future: Palette.foreground.with-alpha(0.025);
 }

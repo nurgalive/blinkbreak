@@ -906,6 +906,7 @@ TEST_F(AppControllerTest, StatisticsTabShowsTheCurrentWeek)
   EXPECT_EQ(columns->row_data(0)->minutes, 90);
   EXPECT_EQ(columns->row_data(1)->taken, 2);
   EXPECT_TRUE(columns->row_data(2)->future);
+  EXPECT_EQ(Window()->get_statistics_calendar_days()->row_count(), 0U);
 
   EXPECT_EQ(ToStdString(Window()->get_statistics_breaks_detail()),
             "Today: 2 breaks taken, 1 skipped");
@@ -931,11 +932,18 @@ TEST_F(AppControllerTest, StatisticsTabSwitchesToTheMonthAndTheYear)
   const auto summary = Window()->get_statistics_summary();
   EXPECT_EQ(StatisticsTitle(Window()), "2026");
   EXPECT_EQ(summary.average_minutes, 0) << "no daily average across monthly columns";
+  EXPECT_EQ(summary.calendar_weeks, 53);
+  EXPECT_EQ(summary.calendar_today, 351);
   EXPECT_EQ(Window()->get_statistics_columns()->row_count(), 12U);
+  EXPECT_EQ(Window()->get_statistics_calendar_days()->row_count(), 371U);
+  EXPECT_EQ(Window()->get_statistics_calendar_months()->row_count(), 12U);
+  EXPECT_EQ(ToStdString(Window()->get_statistics_calendar_detail()),
+            "Today: 2 breaks taken, 1 skipped, 0 min tracked");
 
   Window()->invoke_statistics_period_selected(0);
   harness_.Pump();
   EXPECT_EQ(Window()->get_statistics_columns()->row_count(), 7U);
+  EXPECT_EQ(Window()->get_statistics_calendar_days()->row_count(), 0U);
 }
 
 TEST_F(AppControllerTest, StatisticsTabGoesBackAsFarAsTheHistory)
@@ -1028,6 +1036,47 @@ TEST_F(AppControllerTest, StatisticsTabOpensAMonthOfTheYearAndAWeekOfTheMonth)
   Window()->invoke_statistics_open_column(3);
   harness_.Pump();
   EXPECT_EQ(StatisticsTitle(Window()), "2" + kTitleDash + "8 Nov 2026") << "a week opens nothing";
+}
+
+TEST_F(AppControllerTest, StatisticsTabOpensAWeekFromTheYearCalendar)
+{
+  harness_.Initialize(QuickConfig());
+  Window()->invoke_statistics_period_selected(2);
+
+  // Index 2 is 31 December 2025, in the calendar's first week but not in the year.
+  Window()->invoke_statistics_open_calendar_day(2);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_summary().period, 2);
+
+  // Index 93 is 1 April 2026, 93 days after Monday 29 December 2025.
+  Window()->invoke_statistics_open_calendar_day(93);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_summary().period, 0);
+  EXPECT_EQ(StatisticsTitle(Window()), "30 Mar " + kTitleDash + " 5 Apr 2026");
+}
+
+TEST_F(AppControllerTest, StatisticsTabOpensTheWeekOfACalendarDayThatIsClicked)
+{
+  harness_.Initialize(QuickConfig());
+  Window()->window().set_size(slint::LogicalSize({560, 1300}));
+  Window()->set_current_tab(1);
+  Window()->invoke_statistics_period_selected(2);
+  harness_.Pump();
+
+  // Down the calendar's first week column, left of the charts' columns. Its first three days
+  // belong to 2025 and take no click, so the first day that does is 1 January.
+  // From below the tab headers, which a click would select.
+  for (float y = 60; y < 1300 && Window()->get_statistics_summary().period == 2; y += 2)
+  {
+    const slint::LogicalPosition at({68, y});
+    Window()->window().dispatch_pointer_move_event(at);
+    Window()->window().dispatch_pointer_press_event(at, slint::PointerEventButton::Left);
+    Window()->window().dispatch_pointer_release_event(at, slint::PointerEventButton::Left);
+    harness_.Pump();
+  }
+
+  EXPECT_EQ(Window()->get_statistics_summary().period, 0);
+  EXPECT_EQ(StatisticsTitle(Window()), "29 Dec 2025 " + kTitleDash + " 4 Jan 2026");
 }
 
 TEST_F(AppControllerTest, StatisticsTabCountsANewBreak)

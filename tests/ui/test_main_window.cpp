@@ -215,6 +215,31 @@ TEST(MainWindowUiTest, StatisticsDetailWithoutACurrentColumnIsAHint)
             "Point at a month for its numbers, click it to open it");
 }
 
+/// @test The line under the year calendar gives today's numbers while no day is pointed at.
+TEST(MainWindowUiTest, StatisticsCalendarDetailShowsToday)
+{
+  auto window = MainWindow::create();
+  auto days = std::make_shared<slint::VectorModel<ui_test_main_window::StatisticsCalendarDay>>();
+  for (int i = 0; i < 7; ++i)
+  {
+    ui_test_main_window::StatisticsCalendarDay day{};
+    day.in_year = true;
+    day.detail = slint::SharedString("day " + std::to_string(i));
+    days->push_back(day);
+  }
+  window->set_statistics_calendar_days(days);
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.period = 2;
+  summary.calendar_today = -1;
+  window->set_statistics_summary(summary);
+  EXPECT_EQ(ToStdString(window->get_statistics_calendar_detail()),
+            "Point at a day for its numbers, click it for its week");
+
+  summary.calendar_today = 4;
+  window->set_statistics_summary(summary);
+  EXPECT_EQ(ToStdString(window->get_statistics_calendar_detail()), "day 4");
+}
+
 constexpr float kStatisticsWindowHeight = 900;
 /// Where the scans start: a click above this lands on a tab header and changes the tab.
 constexpr float kBelowTheTabs = 60;
@@ -335,6 +360,50 @@ TEST(MainWindowUiTest, StatisticsColumnClickOpensIt)
   opened.clear();
   Click(window, 150, y);
   EXPECT_TRUE(opened.empty());
+}
+
+/// @test A click on the year calendar gives the day: down a row is the next day, right a column
+/// the next week. Days after today take no click.
+TEST(MainWindowUiTest, StatisticsCalendarClickGivesTheDay)
+{
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.period = 2;
+  summary.current_column = -1;
+  summary.calendar_weeks = 3;
+  summary.calendar_today = -1;
+  auto window = StatisticsWindow(TwoStatisticsDays(), summary);
+  auto days = std::make_shared<slint::VectorModel<ui_test_main_window::StatisticsCalendarDay>>();
+  for (int i = 0; i < 21; ++i)
+  {
+    ui_test_main_window::StatisticsCalendarDay day{};
+    day.in_year = true;
+    day.future = i == 8;
+    days->push_back(day);
+  }
+  window->set_statistics_calendar_days(days);
+  std::vector<int> opened;
+  window->on_statistics_open_calendar_day([&](int index) { opened.push_back(index); });
+
+  // The first calendar column starts 30 px into the card, which starts 33 px into the tab, and
+  // left of the charts' columns, which a click would open.
+  const float x = 70;
+  const float y = ScanDown(kBelowTheTabs,
+                           [&](float at)
+                           {
+                             Click(window, x, at);
+                             return !opened.empty();
+                           });
+  ASSERT_GE(y, 0) << "no day took the click";
+  ASSERT_EQ(opened.front(), 0);
+
+  // Three weeks leave the cells at their largest, 16 px apart.
+  Click(window, x, y + 16);
+  EXPECT_EQ(opened.back(), 1);
+  Click(window, x + 16, y);
+  EXPECT_EQ(opened.back(), 7);
+  opened.clear();
+  Click(window, x + 16, y + 16);
+  EXPECT_TRUE(opened.empty()) << "day 8 is after today";
 }
 
 /// @test Verifies theme properties round-trip on the main window.

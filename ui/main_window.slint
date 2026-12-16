@@ -10,7 +10,7 @@ import {
 import { AppColors } from "components/colors.slint";
 import { SettingsView } from "components/settings_dialog.slint";
 import { StatCard, StatTile } from "components/stat_tile.slint";
-import { StatisticsColumn, StatisticsSummary, StatisticsView } from "components/statistics_view.slint";
+import { StatisticsCalendarDay, StatisticsCalendarMonth, StatisticsColumn, StatisticsSummary, StatisticsView } from "components/statistics_view.slint";
 import { TimerRing } from "components/timer_display.slint";
 import { Fonts } from "components/typography.slint";
 
@@ -86,6 +86,8 @@ export component MainWindow inherits Window {
     callback statistics-current-period();
     // A month of the year, or a day of the month to see its week.
     callback statistics-open-column(int);
+    // A day of the year calendar, to see its week.
+    callback statistics-open-calendar-day(int);
 
     // Set from C++: the version from version.hpp, and the build date and commit.
     in property <string> app-version: "0.0.0";
@@ -118,12 +120,15 @@ export component MainWindow inherits Window {
     in property <int> today-breaks-skipped: 0;
     in property <string> today-tracked-time: "00:00";
     // The Statistics tab, set from C++: the columns of the shown week, month or year, its
-    // summary, and one line about the whole history.
+    // summary, the calendar of a year, and one line about the whole history.
     in property <[StatisticsColumn]> statistics-columns;
     in property <StatisticsSummary> statistics-summary;
+    in property <[StatisticsCalendarDay]> statistics-calendar-days;
+    in property <[StatisticsCalendarMonth]> statistics-calendar-months;
     in property <string> statistics-all-time;
     out property <string> statistics-breaks-detail: statistics_view.breaks-detail;
     out property <string> statistics-time-detail: statistics_view.time-detail;
+    out property <string> statistics-calendar-detail: statistics_view.calendar-default-detail;
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
     in property <bool> can-break-now: false;
@@ -302,6 +307,8 @@ export component MainWindow inherits Window {
             statistics_view := StatisticsView {
                 columns: root.statistics-columns;
                 summary: root.statistics-summary;
+                calendar-days: root.statistics-calendar-days;
+                calendar-months: root.statistics-calendar-months;
                 all-time-text: root.statistics-all-time;
                 period-selected(index) => {
                     root.statistics-period-selected(index);
@@ -317,6 +324,9 @@ export component MainWindow inherits Window {
                 }
                 open-column(index) => {
                     root.statistics-open-column(index);
+                }
+                open-calendar-day(index) => {
+                    root.statistics-open-calendar-day(index);
                 }
             }
         }

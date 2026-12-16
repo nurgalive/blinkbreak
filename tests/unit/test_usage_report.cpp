@@ -320,6 +320,82 @@ TEST(UsageReportTest, DetailsNameTheDayAndGiveItsNumbers)
   EXPECT_EQ(last_week.columns[4].breaks_detail, "Fri 11 Dec: no breaks");
 }
 
+// --- Year calendar ---
+
+TEST(UsageReportTest, YearCalendarRunsFromTheWeekOfTheFirstToTheWeekOfTheLastDay)
+{
+  const YearCalendar calendar =
+      BuildPeriodReport(UsageHistory{}, UsagePeriod::kYear, kToday, kToday).calendar;
+
+  // Monday 29 December 2025 to Sunday 3 January 2027.
+  EXPECT_EQ(calendar.weeks, 53);
+  ASSERT_EQ(calendar.days.size(), 371U);
+  EXPECT_FALSE(calendar.days[2].in_year);
+  EXPECT_TRUE(calendar.days[3].in_year);
+  EXPECT_TRUE(calendar.days[367].in_year);
+  EXPECT_FALSE(calendar.days[368].in_year);
+  EXPECT_EQ(calendar.days[2].detail, "");
+}
+
+TEST(UsageReportTest, YearCalendarPlacesTheMonthNamesAtTheirFirstDay)
+{
+  const YearCalendar calendar =
+      BuildPeriodReport(UsageHistory{}, UsagePeriod::kYear, kToday, kToday).calendar;
+
+  ASSERT_EQ(calendar.months.size(), 12U);
+  EXPECT_EQ(calendar.months[0], (CalendarMonth{.label = "Jan", .week = 0}));
+  EXPECT_EQ(calendar.months[1], (CalendarMonth{.label = "Feb", .week = 4}));
+  EXPECT_EQ(calendar.months[11], (CalendarMonth{.label = "Dec", .week = 48}));
+}
+
+TEST(UsageReportTest, YearCalendarMarksTodayAndTheDaysAfterIt)
+{
+  UsageHistory history;
+  AddBreaks(history, kToday, 2);
+
+  const YearCalendar calendar =
+      BuildPeriodReport(history, UsagePeriod::kYear, kToday, kToday).calendar;
+
+  ASSERT_EQ(calendar.today, 351);
+  EXPECT_EQ(calendar.days[351].detail, "Today: 2 breaks taken, 0 skipped, 0 min tracked");
+  EXPECT_FALSE(calendar.days[351].future);
+  EXPECT_TRUE(calendar.days[352].future);
+  EXPECT_EQ(calendar.days[352].detail, "Wed 16 Dec: no data yet");
+}
+
+TEST(UsageReportTest, YearCalendarShadesTheDaysUpToTheBusiestOne)
+{
+  UsageHistory history;
+  AddBreaks(history, Date(2026, 3, 2), 8);
+  AddBreaks(history, Date(2026, 3, 3), 1);
+  AddBreaks(history, Date(2026, 3, 4), 3);
+  AddBreaks(history, Date(2026, 3, 5), 7, 4);
+  // A busier day outside the year does not change the scale.
+  AddBreaks(history, Date(2025, 12, 29), 20);
+
+  const YearCalendar calendar =
+      BuildPeriodReport(history, UsagePeriod::kYear, kToday, kToday).calendar;
+  const auto level = [&](year_month_day date)
+  {
+    const auto index =
+        (std::chrono::sys_days{date} - std::chrono::sys_days{Date(2025, 12, 29)}).count();
+    return calendar.days.at(static_cast<std::size_t>(index)).level;
+  };
+
+  EXPECT_EQ(level(Date(2026, 3, 2)), 4);
+  EXPECT_EQ(level(Date(2026, 3, 3)), 1);
+  EXPECT_EQ(level(Date(2026, 3, 4)), 2);
+  EXPECT_EQ(level(Date(2026, 3, 5)), 4) << "only the breaks taken count";
+  EXPECT_EQ(level(Date(2026, 3, 6)), 0);
+  EXPECT_EQ(level(Date(2025, 12, 29)), 0);
+}
+
+TEST(UsageReportTest, OnlyAYearHasACalendar)
+{
+  EXPECT_EQ(BuildPeriodReport(UsageHistory{}, UsagePeriod::kMonth, kToday, kToday).calendar,
+            YearCalendar{});
+}
+
 // --- All-time summary ---
 
 TEST(UsageReportTest, AllTimeSummaryStartsAtTheFirstDay)

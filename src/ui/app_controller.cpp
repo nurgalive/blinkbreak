@@ -56,6 +56,8 @@ std::unique_ptr<T> CreateWith(const std::function<std::unique_ptr<T>()>& factory
   return factory ? factory() : fallback();
 }
 
+using blinkbreak_main_window_ui::StatisticsCalendarDay;
+using blinkbreak_main_window_ui::StatisticsCalendarMonth;
 using blinkbreak_main_window_ui::StatisticsColumn;
 using blinkbreak_main_window_ui::StatisticsSummary;
 
@@ -78,6 +80,24 @@ StatisticsColumn ToStatisticsColumn(const ChartColumn& column)
   row.breaks_detail = slint::SharedString(column.breaks_detail);
   row.time_detail = slint::SharedString(column.time_detail);
   row.future = column.future;
+  return row;
+}
+
+StatisticsCalendarDay ToStatisticsCalendarDay(const CalendarDay& day)
+{
+  StatisticsCalendarDay row{};
+  row.level = day.level;
+  row.in_year = day.in_year;
+  row.future = day.future;
+  row.detail = slint::SharedString(day.detail);
+  return row;
+}
+
+StatisticsCalendarMonth ToStatisticsCalendarMonth(const CalendarMonth& month)
+{
+  StatisticsCalendarMonth row{};
+  row.label = slint::SharedString(month.label);
+  row.week = month.week;
   return row;
 }
 
@@ -105,6 +125,8 @@ StatisticsSummary ToStatisticsSummary(const PeriodReport& report, std::chrono::y
   summary.average_minutes = report.period != UsagePeriod::kYear && report.average_seconds
                                 ? WholeMinutes(*report.average_seconds)
                                 : 0;
+  summary.calendar_weeks = report.calendar.weeks;
+  summary.calendar_today = report.calendar.today.value_or(-1);
   return summary;
 }
 
@@ -521,7 +543,11 @@ bool AppController::Initialize()
   ui->set_today_tracked_time(
       slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
   statistics_columns_model_ = std::make_shared<slint::VectorModel<StatisticsColumn>>();
+  statistics_calendar_model_ = std::make_shared<slint::VectorModel<StatisticsCalendarDay>>();
+  statistics_months_model_ = std::make_shared<slint::VectorModel<StatisticsCalendarMonth>>();
   ui->set_statistics_columns(statistics_columns_model_);
+  ui->set_statistics_calendar_days(statistics_calendar_model_);
+  ui->set_statistics_calendar_months(statistics_months_model_);
   ui->on_statistics_period_selected(
       [this](int index)
       {
@@ -559,6 +585,7 @@ bool AppController::Initialize()
       });
   ui->on_statistics_current_period([this]() { ShowStatisticsPeriod(statistics_period_, Today()); });
   ui->on_statistics_open_column([this](int index) { OnStatisticsColumnOpened(index); });
+  ui->on_statistics_open_calendar_day([this](int index) { OnStatisticsCalendarDayOpened(index); });
   UpdateStatisticsView();
   ui->set_is_running(is_running_);
   ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
@@ -1740,6 +1767,8 @@ void AppController::UpdateStatisticsView()
   }
   auto& ui = *main_window_;
   ShowRows(*statistics_columns_model_, report.columns, ToStatisticsColumn);
+  ShowRows(*statistics_calendar_model_, report.calendar.days, ToStatisticsCalendarDay);
+  ShowRows(*statistics_months_model_, report.calendar.months, ToStatisticsCalendarMonth);
   ui->set_statistics_summary(ToStatisticsSummary(report, today, statistics_can_go_back_));
   ui->set_statistics_all_time(slint::SharedString(all_time));
 }
@@ -1780,6 +1809,22 @@ void AppController::OnStatisticsColumnOpened(int index)
     {
       ShowStatisticsPeriod(UsagePeriod::kWeek, day);
     }
+  }
+}
+
+void AppController::OnStatisticsCalendarDayOpened(int index)
+{
+  if (statistics_period_ != UsagePeriod::kYear || index < 0)
+  {
+    return;
+  }
+  const auto year = statistics_date_.value_or(Today()).year();
+  const auto grid_first = PeriodStart(UsagePeriod::kWeek, year / std::chrono::January / 1);
+  const std::chrono::year_month_day day{std::chrono::sys_days{grid_first} +
+                                        std::chrono::days{index}};
+  if (day.year() == year)
+  {
+    ShowStatisticsPeriod(UsagePeriod::kWeek, day);
   }
 }
 

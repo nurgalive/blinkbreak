@@ -39,6 +39,8 @@ class ComponentWeakHandle;
 namespace blinkbreak_main_window_ui
 {
 class MainWindow;
+struct StatisticsCalendarDay;
+struct StatisticsCalendarMonth;
 struct StatisticsColumn;
 }  // namespace blinkbreak_main_window_ui
 
@@ -303,6 +305,9 @@ private:
   /// the month opens its week. UI thread.
   void OnStatisticsColumnOpened(int index);
 
+  /// @brief Handles a click on a day of the year calendar: opens its week. UI thread.
+  void OnStatisticsCalendarDayOpened(int index);
+
   /// @brief Handles the idle detector's idle event, relayed to the UI thread.
   void OnUserIdle();
 
@@ -420,6 +425,10 @@ private:
   bool statistics_can_go_back_ = false;  ///< The history has days before the shown period.
   std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsColumn>>
       statistics_columns_model_;
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsCalendarDay>>
+      statistics_calendar_model_;
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsCalendarMonth>>
+      statistics_months_model_;
 };
 
 }  // namespace blinkbreak

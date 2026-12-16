@@ -42,6 +42,10 @@ if(NOT TARGET blinkbreak_core)
             core/command_line.hpp
             core/logging.cpp
             core/logging.hpp
+            core/usage_history.cpp
+            core/usage_history.hpp
+            core/usage_report.cpp
+            core/usage_report.hpp
     )
     target_include_directories(blinkbreak_core
         PUBLIC

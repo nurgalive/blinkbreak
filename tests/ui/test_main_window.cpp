@@ -2,6 +2,8 @@
 /// @brief UI tests for MainWindow Slint component.
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -169,44 +171,145 @@ TEST(MainWindowUiTest, BreakNowFollowsCanBreakNow)
   EXPECT_EQ(break_now_spy.count, 1);
 }
 
-/// @test The Statistics tab shows the week or the month.
-TEST(MainWindowUiTest, StatisticsPeriodPicksTheWeekOrTheMonth)
+/// Two days for the Statistics tab's charts, the second of them today.
+std::shared_ptr<slint::VectorModel<ui_test_main_window::StatisticsColumn>> TwoStatisticsDays()
 {
-  auto window = MainWindow::create();
-  ui_test_main_window::PeriodSummary week;
-  week.taken = 12;
-  week.tracked = "3 h";
-  ui_test_main_window::PeriodSummary month;
-  month.taken = 40;
-  month.tracked = "20 h";
-  window->set_statistics_week_summary(week);
-  window->set_statistics_month_summary(month);
-
-  EXPECT_EQ(window->get_statistics_period(), 0);
-  EXPECT_EQ(window->get_statistics_summary().taken, 12);
-
-  window->set_statistics_period(1);
-  EXPECT_EQ(window->get_statistics_summary().taken, 40);
-  EXPECT_EQ(ToStdString(window->get_statistics_summary().tracked), "20 h");
+  auto columns = std::make_shared<slint::VectorModel<ui_test_main_window::StatisticsColumn>>();
+  ui_test_main_window::StatisticsColumn yesterday{};
+  yesterday.detail = "Yesterday: 3 breaks taken, 0 skipped, 1 h tracked";
+  ui_test_main_window::StatisticsColumn today{};
+  today.detail = "Today: 1 break taken, 0 skipped, 20 min tracked";
+  columns->push_back(yesterday);
+  columns->push_back(today);
+  return columns;
 }
 
-/// @test Without a pointer over the chart, the line under it gives today's numbers.
-TEST(MainWindowUiTest, StatisticsDetailShowsTheLastDay)
+/// @test Without a pointer over the chart, the line under it gives the current column.
+TEST(MainWindowUiTest, StatisticsDetailShowsTheCurrentColumn)
 {
   auto window = MainWindow::create();
-  EXPECT_EQ(ToStdString(window->get_statistics_detail()), "");
-
-  auto days = std::make_shared<slint::VectorModel<ui_test_main_window::StatisticsDay>>();
-  ui_test_main_window::StatisticsDay yesterday;
-  yesterday.detail = "Yesterday: 3 breaks taken, 0 skipped, 1 h tracked";
-  ui_test_main_window::StatisticsDay today;
-  today.detail = "Today: 1 break taken, 0 skipped, 20 min tracked";
-  days->push_back(yesterday);
-  days->push_back(today);
-  window->set_statistics_week_days(days);
+  window->set_statistics_columns(TwoStatisticsDays());
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.current_column = 1;
+  window->set_statistics_summary(summary);
 
   EXPECT_EQ(ToStdString(window->get_statistics_detail()),
             "Today: 1 break taken, 0 skipped, 20 min tracked");
+}
+
+/// @test A period without today shows a hint under the chart instead.
+TEST(MainWindowUiTest, StatisticsDetailWithoutACurrentColumnIsAHint)
+{
+  auto window = MainWindow::create();
+  window->set_statistics_columns(TwoStatisticsDays());
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.current_column = -1;
+  window->set_statistics_summary(summary);
+  EXPECT_EQ(ToStdString(window->get_statistics_detail()), "Point at a day for its numbers");
+
+  summary.period = 2;
+  window->set_statistics_summary(summary);
+  EXPECT_EQ(ToStdString(window->get_statistics_detail()),
+            "Point at a month for its numbers, click it to open it");
+}
+
+constexpr float kStatisticsWindowHeight = 900;
+/// Where the scans start: a click above this lands on a tab header and changes the tab.
+constexpr float kBelowTheTabs = 60;
+
+/// A window showing the Statistics tab with @p columns and @p summary, 560 x 900.
+slint::ComponentHandle<MainWindow> StatisticsWindow(
+    const std::shared_ptr<slint::VectorModel<ui_test_main_window::StatisticsColumn>>& columns,
+    ui_test_main_window::StatisticsSummary summary)
+{
+  auto window = MainWindow::create();
+  window->window().set_size(slint::LogicalSize({560, kStatisticsWindowHeight}));
+  window->set_current_tab(1);
+  summary.breaks_axis_max = 4;
+  summary.breaks_axis_step = 1;
+  window->set_statistics_summary(summary);
+  window->set_statistics_columns(columns);
+  return window;
+}
+
+void MovePointer(const slint::ComponentHandle<MainWindow>& window, float x, float y)
+{
+  window->window().dispatch_pointer_move_event(slint::LogicalPosition({x, y}));
+}
+
+void Click(const slint::ComponentHandle<MainWindow>& window, float x, float y)
+{
+  MovePointer(window, x, y);
+  window->window().dispatch_pointer_press_event(slint::LogicalPosition({x, y}),
+                                                slint::PointerEventButton::Left);
+  window->window().dispatch_pointer_release_event(slint::LogicalPosition({x, y}),
+                                                  slint::PointerEventButton::Left);
+}
+
+/// The first y from @p from down at which the pointer at @p x makes @p reached true, or -1.
+template <typename Reached>
+float ScanDown(float from, Reached reached)
+{
+  for (float y = from; y < kStatisticsWindowHeight; y += 2)
+  {
+    if (reached(y))
+    {
+      return y;
+    }
+  }
+  return -1;
+}
+
+/// @test Pointing at a column gives its numbers under the chart; leaving it, today's again.
+TEST(MainWindowUiTest, StatisticsPointerShowsTheColumnUnderTheChart)
+{
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.current_column = 1;
+  summary.taken = 4;
+  auto window = StatisticsWindow(TwoStatisticsDays(), summary);
+  const auto detail = [&] { return ToStdString(window->get_statistics_detail()); };
+  const std::string today = "Today: 1 break taken, 0 skipped, 20 min tracked";
+
+  // The left half of the chart is the first of the two columns.
+  const float chart = ScanDown(kBelowTheTabs,
+                               [&](float y)
+                               {
+                                 MovePointer(window, 150, y);
+                                 return detail() != today;
+                               });
+  ASSERT_GE(chart, 0) << "no column under the pointer";
+  EXPECT_EQ(detail(), "Yesterday: 3 breaks taken, 0 skipped, 1 h tracked");
+
+  window->window().dispatch_pointer_exit_event();
+  EXPECT_EQ(detail(), today);
+}
+
+/// @test A click on a column of a month or a year opens it; a week's columns open nothing.
+TEST(MainWindowUiTest, StatisticsColumnClickOpensIt)
+{
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.period = 1;
+  summary.current_column = 1;
+  auto window = StatisticsWindow(TwoStatisticsDays(), summary);
+  std::vector<int> opened;
+  window->on_statistics_open_column([&](int index) { opened.push_back(index); });
+
+  const float y = ScanDown(kBelowTheTabs,
+                           [&](float at)
+                           {
+                             Click(window, 150, at);
+                             return !opened.empty();
+                           });
+  ASSERT_GE(y, 0) << "no column took the click";
+  EXPECT_EQ(opened.front(), 0);
+  Click(window, 450, y);
+  EXPECT_EQ(opened.back(), 1);
+
+  summary.period = 0;
+  window->set_statistics_summary(summary);
+  opened.clear();
+  Click(window, 150, y);
+  EXPECT_TRUE(opened.empty());
 }
 
 /// @test Verifies theme properties round-trip on the main window.

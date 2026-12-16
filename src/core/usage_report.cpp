@@ -13,17 +13,40 @@ namespace blinkbreak
 namespace
 {
 
+using std::chrono::days;
+using std::chrono::sys_days;
+using std::chrono::year_month_day;
+
 constexpr std::array<std::string_view, 7> kWeekdays = {"Sun", "Mon", "Tue", "Wed",
                                                        "Thu", "Fri", "Sat"};
 constexpr std::array<std::string_view, 12> kMonths = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                                       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+constexpr std::array<std::string_view, 12> kMonthNames = {
+    "January", "February", "March",     "April",   "May",      "June",
+    "July",    "August",   "September", "October", "November", "December"};
 
-/// A week shows every weekday; a longer period shows a date every this many columns.
-constexpr int kDaysBetweenDateLabels = 7;
+/// UTF-8 for "–", which separates the two ends of a week in its title.
+constexpr std::string_view kEnDash = "\xE2\x80\x93";
 
-std::chrono::year_month_day DayBefore(std::chrono::year_month_day date, int days_back)
+year_month_day AddDays(year_month_day date, int count)
 {
-  return std::chrono::year_month_day{std::chrono::sys_days{date} - std::chrono::days{days_back}};
+  return year_month_day{sys_days{date} + days{count}};
+}
+
+int DaysBetween(year_month_day first, year_month_day last)
+{
+  return static_cast<int>((sys_days{last} - sys_days{first}).count());
+}
+
+std::string_view MonthAbbreviation(std::chrono::month month)
+{
+  return kMonths.at(static_cast<unsigned>(month) - 1);
+}
+
+std::string MonthTitle(year_month_day date)
+{
+  return std::format("{} {}", kMonthNames.at(static_cast<unsigned>(date.month()) - 1),
+                     static_cast<int>(date.year()));
 }
 
 std::string CountOf(int count, std::string_view one, std::string_view many)
@@ -38,41 +61,117 @@ std::string Numbers(int taken, int skipped, std::int64_t tracked_seconds)
                      FormatTrackedTime(tracked_seconds));
 }
 
-std::string DayName(std::chrono::year_month_day date, std::chrono::year_month_day today)
+std::string DayName(year_month_day date, year_month_day today)
 {
   if (date == today)
   {
     return "Today";
   }
-  if (date == DayBefore(today, 1))
+  if (date == AddDays(today, -1))
   {
     return "Yesterday";
   }
   return WeekdayName(date) + " " + ShortDate(date);
 }
 
-std::string DayDetail(const DailyUsage& usage, std::chrono::year_month_day date,
-                      std::chrono::year_month_day today)
+/// All the numbers of a day or a month in one sentence: "<name>: 12 breaks taken, 2 skipped,
+/// 5 h 32 min tracked", or "<name>: nothing tracked".
+std::string Detail(const std::string& name, int taken, int skipped, std::int64_t tracked_seconds)
 {
-  const std::string name = DayName(date, today);
-  if (usage.BreaksTaken() == 0 && usage.BreaksSkipped() == 0 && usage.tracked_seconds < 60)
+  if (taken == 0 && skipped == 0 && tracked_seconds < 60)
   {
     return name + ": nothing tracked";
   }
-  return name + ": " + Numbers(usage.BreaksTaken(), usage.BreaksSkipped(), usage.tracked_seconds);
+  return name + ": " + Numbers(taken, skipped, tracked_seconds);
+}
+
+std::string FutureDetail(const std::string& name)
+{
+  return name + ": no data yet";
+}
+
+/// The columns of a week or a month: one per day.
+void AddDayColumns(PeriodReport& report, const std::vector<DailyUsage>& usage, year_month_day today)
+{
+  for (int index = 0; index < static_cast<int>(usage.size()); ++index)
+  {
+    const DailyUsage& day = usage[static_cast<std::size_t>(index)];
+    const auto date = AddDays(report.first, index);
+    const std::string name = DayName(date, today);
+
+    ChartColumn column{
+        .taken = day.BreaksTaken(), .skipped = day.BreaksSkipped(), .future = date > today};
+    if (report.period == UsagePeriod::kWeek)
+    {
+      column.label = WeekdayName(date);
+    }
+    else if (std::chrono::weekday{sys_days{date}} == std::chrono::Monday)
+    {
+      column.label = ShortDate(date);
+    }
+    column.detail = column.future ? FutureDetail(name)
+                                  : Detail(name, column.taken, column.skipped, day.tracked_seconds);
+    if (date == today)
+    {
+      report.current_column = index;
+    }
+    report.columns.push_back(std::move(column));
+  }
+}
+
+/// The columns of a year: one per month.
+void AddMonthColumns(PeriodReport& report, const std::vector<DailyUsage>& usage,
+                     year_month_day today)
+{
+  struct MonthSums
+  {
+    int taken = 0;
+    int skipped = 0;
+    std::int64_t tracked_seconds = 0;
+  };
+  std::array<MonthSums, 12> sums{};
+  for (int index = 0; index < static_cast<int>(usage.size()); ++index)
+  {
+    const DailyUsage& day = usage[static_cast<std::size_t>(index)];
+    MonthSums& month = sums.at(static_cast<unsigned>(AddDays(report.first, index).month()) - 1);
+    month.taken += day.BreaksTaken();
+    month.skipped += day.BreaksSkipped();
+    month.tracked_seconds += day.tracked_seconds;
+  }
+
+  for (unsigned index = 0; index < sums.size(); ++index)
+  {
+    const MonthSums& month = sums.at(index);
+    const year_month_day first_day{report.first.year(), std::chrono::month{index + 1},
+                                   std::chrono::day{1}};
+    const std::string name = MonthTitle(first_day);
+
+    ChartColumn column{.label = std::string(MonthAbbreviation(first_day.month())),
+                       .taken = month.taken,
+                       .skipped = month.skipped,
+                       .future = first_day > today};
+    column.detail = column.future ? FutureDetail(name)
+                                  : Detail(name, month.taken, month.skipped, month.tracked_seconds);
+    if (today.year() == first_day.year() && today.month() == first_day.month())
+    {
+      report.current_column = static_cast<int>(index);
+    }
+    report.columns.push_back(std::move(column));
+  }
 }
 
 }  // namespace
 
 std::string FormatTrackedTime(std::int64_t seconds)
 {
+  constexpr std::int64_t kHoursWithoutMinutes = 100;
   const std::int64_t minutes = std::max<std::int64_t>(seconds, 0) / 60;
   const std::int64_t hours = minutes / 60;
   if (hours == 0)
   {
     return std::format("{} min", minutes);
   }
-  if (minutes % 60 == 0)
+  if (minutes % 60 == 0 || hours >= kHoursWithoutMinutes)
   {
     return std::format("{} h", hours);
   }
@@ -100,60 +199,130 @@ ChartAxis NiceChartAxis(int largest)
   }
 }
 
-std::string WeekdayName(std::chrono::year_month_day date)
+std::string WeekdayName(year_month_day date)
 {
-  const std::chrono::weekday weekday{std::chrono::sys_days{date}};
+  const std::chrono::weekday weekday{sys_days{date}};
   return std::string(kWeekdays.at(weekday.c_encoding()));
 }
 
-std::string ShortDate(std::chrono::year_month_day date)
+std::string ShortDate(year_month_day date)
 {
-  return std::format("{} {}", static_cast<unsigned>(date.day()),
-                     kMonths.at(static_cast<unsigned>(date.month()) - 1));
+  return std::format("{} {}", static_cast<unsigned>(date.day()), MonthAbbreviation(date.month()));
 }
 
-std::string LongDate(std::chrono::year_month_day date)
+std::string LongDate(year_month_day date)
 {
   return std::format("{} {}", ShortDate(date), static_cast<int>(date.year()));
 }
 
-PeriodReport BuildPeriodReport(const UsageHistory& history, std::chrono::year_month_day today,
-                               int days)
+year_month_day PeriodStart(UsagePeriod period, year_month_day date)
 {
-  PeriodReport report;
-  const std::vector<DailyUsage> usage = history.Days(today, days);
-  std::int64_t tracked_seconds = 0;
-  int largest = 0;
-  for (int index = 0; index < static_cast<int>(usage.size()); ++index)
+  switch (period)
   {
-    const DailyUsage& day = usage[static_cast<std::size_t>(index)];
-    const int days_back = days - 1 - index;
-    const auto date = DayBefore(today, days_back);
-
-    ChartColumn column{.taken = day.BreaksTaken(),
-                       .skipped = day.BreaksSkipped(),
-                       .detail = DayDetail(day, date, today)};
-    if (days <= 7)
+    case UsagePeriod::kWeek:
     {
-      column.label = WeekdayName(date);
+      // iso_encoding() counts Monday as 1 and Sunday as 7.
+      const std::chrono::weekday weekday{sys_days{date}};
+      return AddDays(date, 1 - static_cast<int>(weekday.iso_encoding()));
     }
-    else if (days_back % kDaysBetweenDateLabels == 0)
-    {
-      column.label = ShortDate(date);
-    }
-    report.columns.push_back(std::move(column));
+    case UsagePeriod::kMonth:
+      return date.year() / date.month() / 1;
+    case UsagePeriod::kYear:
+      return date.year() / std::chrono::January / 1;
+  }
+  return date;
+}
 
+year_month_day PeriodEnd(UsagePeriod period, year_month_day date)
+{
+  switch (period)
+  {
+    case UsagePeriod::kWeek:
+      return AddDays(PeriodStart(period, date), 6);
+    case UsagePeriod::kMonth:
+      return year_month_day{date.year() / date.month() / std::chrono::last};
+    case UsagePeriod::kYear:
+      return date.year() / std::chrono::December / 31;
+  }
+  return date;
+}
+
+year_month_day ShiftPeriod(UsagePeriod period, year_month_day date, int count)
+{
+  switch (period)
+  {
+    case UsagePeriod::kWeek:
+      return AddDays(PeriodStart(period, date), 7 * count);
+    case UsagePeriod::kMonth:
+      return ((date.year() / date.month()) + std::chrono::months{count}) / 1;
+    case UsagePeriod::kYear:
+      return (date.year() + std::chrono::years{count}) / std::chrono::January / 1;
+  }
+  return date;
+}
+
+std::string PeriodTitle(UsagePeriod period, year_month_day date)
+{
+  switch (period)
+  {
+    case UsagePeriod::kWeek:
+    {
+      const auto first = PeriodStart(period, date);
+      const auto last = PeriodEnd(period, date);
+      if (first.year() != last.year())
+      {
+        return std::format("{} {} {}", LongDate(first), kEnDash, LongDate(last));
+      }
+      if (first.month() != last.month())
+      {
+        return std::format("{} {} {}", ShortDate(first), kEnDash, LongDate(last));
+      }
+      return std::format("{}{}{}", static_cast<unsigned>(first.day()), kEnDash, LongDate(last));
+    }
+    case UsagePeriod::kMonth:
+      return MonthTitle(date);
+    case UsagePeriod::kYear:
+      return std::format("{}", static_cast<int>(date.year()));
+  }
+  return {};
+}
+
+PeriodReport BuildPeriodReport(const UsageHistory& history, UsagePeriod period, year_month_day date,
+                               year_month_day today)
+{
+  PeriodReport report{.period = period,
+                      .first = PeriodStart(period, date),
+                      .last = PeriodEnd(period, date),
+                      .title = PeriodTitle(period, date)};
+  const std::vector<DailyUsage> usage =
+      history.Days(report.last, DaysBetween(report.first, report.last) + 1);
+  for (const DailyUsage& day : usage)
+  {
     report.breaks_taken += day.BreaksTaken();
     report.breaks_skipped += day.BreaksSkipped();
-    tracked_seconds += day.tracked_seconds;
-    largest = std::max(largest, day.BreaksTaken() + day.BreaksSkipped());
+    report.tracked_seconds += day.tracked_seconds;
   }
-  report.axis = NiceChartAxis(largest);
-  report.tracked_time = FormatTrackedTime(tracked_seconds);
+
+  if (period == UsagePeriod::kYear)
+  {
+    AddMonthColumns(report, usage, today);
+  }
+  else
+  {
+    AddDayColumns(report, usage, today);
+  }
+
+  int most_breaks = 0;
+  for (const ChartColumn& column : report.columns)
+  {
+    most_breaks = std::max(most_breaks, column.taken + column.skipped);
+  }
+  report.breaks_axis = NiceChartAxis(most_breaks);
+  report.tracked_time = FormatTrackedTime(report.tracked_seconds);
   return report;
 }
 
-std::string AllTimeSummary(const UsageHistory& history, std::chrono::year_month_day today)
+std::string AllTimeSummary(const UsageHistory& history, year_month_day today)
 {
   const auto first_day = history.FirstDay();
   if (!first_day)

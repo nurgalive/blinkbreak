@@ -22,6 +22,7 @@
 #include "core/config_manager.hpp"
 #include "core/state_machine.hpp"
 #include "core/usage_history.hpp"
+#include "core/usage_report.hpp"
 #include "overlay_manager.hpp"
 #include "tray_manager.hpp"
 
@@ -38,7 +39,7 @@ class ComponentWeakHandle;
 namespace blinkbreak_main_window_ui
 {
 class MainWindow;
-struct StatisticsDay;
+struct StatisticsColumn;
 }  // namespace blinkbreak_main_window_ui
 
 namespace blinkbreak
@@ -290,9 +291,17 @@ private:
   /// @brief Updates UI bindings (called from timer thread).
   void UpdateUI();
 
-  /// @brief Shows the usage history in the Statistics tab when it or the day changed since it
-  /// was last shown. Call it on the UI thread without holding mutex_.
+  /// @brief Shows the usage history in the Statistics tab when it, the day or the shown period
+  /// changed since it was last shown. Call it on the UI thread without holding mutex_.
   void UpdateStatisticsView();
+
+  /// @brief Shows the @p period that holds @p date in the Statistics tab. A date in the current
+  /// period or later shows the current one, which then moves on with the days. UI thread.
+  void ShowStatisticsPeriod(UsagePeriod period, std::chrono::year_month_day date);
+
+  /// @brief Handles a click on a chart column: a month of the year opens that month, a day of
+  /// the month opens its week. UI thread.
+  void OnStatisticsColumnOpened(int index);
 
   /// @brief Handles the idle detector's idle event, relayed to the UI thread.
   void OnUserIdle();
@@ -401,12 +410,16 @@ private:
   std::uint64_t usage_revision_ = 0;  ///< Grows when a number the Statistics tab shows changes.
   std::int64_t usage_tracked_minutes_ = -1;  ///< Today's tracked minutes at the last revision.
 
-  // What the Statistics tab shows. The shown revision and day are guarded by mutex_; the models
-  // are used on the UI thread.
+  // What the Statistics tab shows. The shown revision and day are guarded by mutex_; the rest
+  // is used on the UI thread only.
   std::optional<std::uint64_t> shown_usage_revision_;
   std::optional<std::chrono::year_month_day> shown_usage_day_;
-  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsDay>> week_days_model_;
-  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsDay>> month_days_model_;
+  UsagePeriod statistics_period_ = UsagePeriod::kWeek;
+  /// The first day of the shown period, or nullopt for the current one.
+  std::optional<std::chrono::year_month_day> statistics_date_;
+  bool statistics_can_go_back_ = false;  ///< The history has days before the shown period.
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsColumn>>
+      statistics_columns_model_;
 };
 
 }  // namespace blinkbreak

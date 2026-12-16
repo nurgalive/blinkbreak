@@ -54,38 +54,52 @@ std::unique_ptr<T> CreateWith(const std::function<std::unique_ptr<T>()>& factory
   return factory ? factory() : fallback();
 }
 
-using blinkbreak_main_window_ui::PeriodSummary;
-using blinkbreak_main_window_ui::StatisticsDay;
+using blinkbreak_main_window_ui::StatisticsColumn;
+using blinkbreak_main_window_ui::StatisticsSummary;
 
 /// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
 constexpr int kSettingsTab = 2;
 
-PeriodSummary ToPeriodSummary(const PeriodReport& report)
+StatisticsColumn ToStatisticsColumn(const ChartColumn& column)
 {
-  PeriodSummary summary;
+  StatisticsColumn row{};
+  row.label = slint::SharedString(column.label);
+  row.taken = column.taken;
+  row.skipped = column.skipped;
+  row.detail = slint::SharedString(column.detail);
+  row.future = column.future;
+  return row;
+}
+
+/// What the Statistics tab shows of @p report, apart from its rows.
+StatisticsSummary ToStatisticsSummary(const PeriodReport& report, std::chrono::year_month_day today,
+                                      bool can_go_back)
+{
+  StatisticsSummary summary{};
+  summary.period = static_cast<int>(report.period);
+  summary.title = slint::SharedString(report.title);
+  summary.is_current = report.first <= today && today <= report.last;
+  summary.can_go_back = can_go_back;
+  summary.can_go_forward = report.last < today;
   summary.taken = report.breaks_taken;
   summary.skipped = report.breaks_skipped;
   summary.tracked = slint::SharedString(report.tracked_time);
-  summary.axis_max = report.axis.max;
-  summary.axis_step = report.axis.step;
-  summary.gridlines = report.axis.max / report.axis.step;
+  summary.current_column = report.current_column.value_or(-1);
+  summary.breaks_axis_max = report.breaks_axis.max;
+  summary.breaks_axis_step = report.breaks_axis.step;
   return summary;
 }
 
-/// Puts @p columns into @p model, changing only the rows that differ, so the chart keeps its
-/// columns instead of building them again every minute.
-void ShowDays(slint::VectorModel<StatisticsDay>& model, const std::vector<ChartColumn>& columns)
+/// Puts @p items into @p model, converted by @p convert. Only the rows that differ change, so a
+/// chart keeps its columns instead of building them again every minute.
+template <typename Row, typename Item, typename Convert>
+void ShowRows(slint::VectorModel<Row>& model, const std::vector<Item>& items, Convert convert)
 {
-  std::vector<StatisticsDay> rows;
-  rows.reserve(columns.size());
-  for (const ChartColumn& column : columns)
+  std::vector<Row> rows;
+  rows.reserve(items.size());
+  for (const Item& item : items)
   {
-    StatisticsDay row;
-    row.label = slint::SharedString(column.label);
-    row.taken = column.taken;
-    row.skipped = column.skipped;
-    row.detail = slint::SharedString(column.detail);
-    rows.push_back(std::move(row));
+    rows.push_back(convert(item));
   }
 
   if (model.row_count() != rows.size())
@@ -95,9 +109,7 @@ void ShowDays(slint::VectorModel<StatisticsDay>& model, const std::vector<ChartC
   }
   for (std::size_t i = 0; i < rows.size(); ++i)
   {
-    const auto shown = model.row_data(i);
-    if (!shown || shown->label != rows[i].label || shown->taken != rows[i].taken ||
-        shown->skipped != rows[i].skipped || shown->detail != rows[i].detail)
+    if (model.row_data(i) != rows[i])
     {
       model.set_row_data(i, rows[i]);
     }
@@ -490,10 +502,45 @@ bool AppController::Initialize()
   ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
   ui->set_today_tracked_time(
       slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
-  week_days_model_ = std::make_shared<slint::VectorModel<StatisticsDay>>();
-  month_days_model_ = std::make_shared<slint::VectorModel<StatisticsDay>>();
-  ui->set_statistics_week_days(week_days_model_);
-  ui->set_statistics_month_days(month_days_model_);
+  statistics_columns_model_ = std::make_shared<slint::VectorModel<StatisticsColumn>>();
+  ui->set_statistics_columns(statistics_columns_model_);
+  ui->on_statistics_period_selected(
+      [this](int index)
+      {
+        if (index < static_cast<int>(UsagePeriod::kWeek) ||
+            index > static_cast<int>(UsagePeriod::kYear))
+        {
+          return;
+        }
+        // A week switches to the month or year of its Thursday, which holds most of its days.
+        auto date = statistics_date_.value_or(Today());
+        if (statistics_date_ && statistics_period_ == UsagePeriod::kWeek)
+        {
+          date = std::chrono::year_month_day{std::chrono::sys_days{date} + std::chrono::days{3}};
+        }
+        ShowStatisticsPeriod(static_cast<UsagePeriod>(index), date);
+      });
+  ui->on_statistics_previous_period(
+      [this]()
+      {
+        if (statistics_can_go_back_)
+        {
+          ShowStatisticsPeriod(
+              statistics_period_,
+              ShiftPeriod(statistics_period_, statistics_date_.value_or(Today()), -1));
+        }
+      });
+  ui->on_statistics_next_period(
+      [this]()
+      {
+        if (statistics_date_)
+        {
+          ShowStatisticsPeriod(statistics_period_,
+                               ShiftPeriod(statistics_period_, *statistics_date_, 1));
+        }
+      });
+  ui->on_statistics_current_period([this]() { ShowStatisticsPeriod(statistics_period_, Today()); });
+  ui->on_statistics_open_column([this](int index) { OnStatisticsColumnOpened(index); });
   UpdateStatisticsView();
   ui->set_is_running(is_running_);
   ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
@@ -1650,33 +1697,72 @@ void AppController::UpdateUI()
 
 void AppController::UpdateStatisticsView()
 {
-  PeriodReport week;
-  PeriodReport month;
+  PeriodReport report;
   std::string all_time;
+  std::chrono::year_month_day today;
   {
     std::lock_guard lock(mutex_);
-    const auto today = Today();
+    today = Today();
     if (shown_usage_revision_ == usage_revision_ && shown_usage_day_ == today)
     {
       return;
     }
     shown_usage_revision_ = usage_revision_;
     shown_usage_day_ = today;
-    week = BuildPeriodReport(usage_history_, today, 7);
-    month = BuildPeriodReport(usage_history_, today, 30);
+    report = BuildPeriodReport(usage_history_, statistics_period_, statistics_date_.value_or(today),
+                               today);
     all_time = AllTimeSummary(usage_history_, today);
+    const auto first_day = usage_history_.FirstDay();
+    statistics_can_go_back_ = first_day && *first_day < report.first;
   }
 
-  if (!main_window_ || !week_days_model_ || !month_days_model_)
+  if (!main_window_ || !statistics_columns_model_)
   {
     return;
   }
   auto& ui = *main_window_;
-  ShowDays(*week_days_model_, week.columns);
-  ShowDays(*month_days_model_, month.columns);
-  ui->set_statistics_week_summary(ToPeriodSummary(week));
-  ui->set_statistics_month_summary(ToPeriodSummary(month));
+  ShowRows(*statistics_columns_model_, report.columns, ToStatisticsColumn);
+  ui->set_statistics_summary(ToStatisticsSummary(report, today, statistics_can_go_back_));
   ui->set_statistics_all_time(slint::SharedString(all_time));
+}
+
+void AppController::ShowStatisticsPeriod(UsagePeriod period, std::chrono::year_month_day date)
+{
+  const auto start = PeriodStart(period, date);
+  statistics_period_ = period;
+  if (start >= PeriodStart(period, Today()))
+  {
+    statistics_date_.reset();
+  }
+  else
+  {
+    statistics_date_ = start;
+  }
+  {
+    std::lock_guard lock(mutex_);
+    shown_usage_revision_.reset();
+  }
+  UpdateStatisticsView();
+}
+
+void AppController::OnStatisticsColumnOpened(int index)
+{
+  const auto date = statistics_date_.value_or(Today());
+  if (statistics_period_ == UsagePeriod::kYear && index >= 0 && index < 12)
+  {
+    ShowStatisticsPeriod(UsagePeriod::kMonth,
+                         date.year() / std::chrono::month{static_cast<unsigned>(index) + 1} / 1);
+    return;
+  }
+  if (statistics_period_ == UsagePeriod::kMonth && index >= 0)
+  {
+    const auto first = PeriodStart(UsagePeriod::kMonth, date);
+    const std::chrono::year_month_day day{std::chrono::sys_days{first} + std::chrono::days{index}};
+    if (day.month() == first.month())
+    {
+      ShowStatisticsPeriod(UsagePeriod::kWeek, day);
+    }
+  }
 }
 
 std::string AppController::FormatDuration(Duration duration)

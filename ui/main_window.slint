@@ -10,7 +10,7 @@ import {
 import { AppColors } from "components/colors.slint";
 import { SettingsView } from "components/settings_dialog.slint";
 import { StatCard, StatTile } from "components/stat_tile.slint";
-import { PeriodSummary, StatisticsDay, StatisticsView } from "components/statistics_view.slint";
+import { StatisticsColumn, StatisticsSummary, StatisticsView } from "components/statistics_view.slint";
 import { TimerRing } from "components/timer_display.slint";
 import { Fonts } from "components/typography.slint";
 
@@ -79,6 +79,13 @@ export component MainWindow inherits Window {
     callback start-with-windows-changed();
     // Opens a link from the About tab.
     callback open-url(string);
+    // The Statistics tab: 0 for a week, 1 for a month, 2 for a year.
+    callback statistics-period-selected(int);
+    callback statistics-previous-period();
+    callback statistics-next-period();
+    callback statistics-current-period();
+    // A month of the year, or a day of the month to see its week.
+    callback statistics-open-column(int);
 
     // Set from C++: the version from version.hpp, and the build date and commit.
     in property <string> app-version: "0.0.0";
@@ -110,17 +117,12 @@ export component MainWindow inherits Window {
     in property <int> today-breaks-taken: 0;
     in property <int> today-breaks-skipped: 0;
     in property <string> today-tracked-time: "00:00";
-    // The Statistics tab, set from C++: the days of the last week and month, oldest first, their
-    // totals and chart scales, and one line about the whole history.
-    in property <[StatisticsDay]> statistics-week-days;
-    in property <[StatisticsDay]> statistics-month-days;
-    in property <PeriodSummary> statistics-week-summary;
-    in property <PeriodSummary> statistics-month-summary;
+    // The Statistics tab, set from C++: the columns of the shown week, month or year, its
+    // summary, and one line about the whole history.
+    in property <[StatisticsColumn]> statistics-columns;
+    in property <StatisticsSummary> statistics-summary;
     in property <string> statistics-all-time;
-    // 0 shows the last 7 days, 1 the last 30.
-    in-out property <int> statistics-period: 0;
-    out property <PeriodSummary> statistics-summary: statistics_view.summary;
-    out property <string> statistics-detail: statistics_view.detail-text;
+    out property <string> statistics-detail: statistics_view.detail;
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
     in property <bool> can-break-now: false;
@@ -297,12 +299,24 @@ export component MainWindow inherits Window {
             title: "Statistics";
 
             statistics_view := StatisticsView {
-                week-days: root.statistics-week-days;
-                month-days: root.statistics-month-days;
-                week-summary: root.statistics-week-summary;
-                month-summary: root.statistics-month-summary;
+                columns: root.statistics-columns;
+                summary: root.statistics-summary;
                 all-time-text: root.statistics-all-time;
-                period <=> root.statistics-period;
+                period-selected(index) => {
+                    root.statistics-period-selected(index);
+                }
+                previous-period => {
+                    root.statistics-previous-period();
+                }
+                next-period => {
+                    root.statistics-next-period();
+                }
+                current-period => {
+                    root.statistics-current-period();
+                }
+                open-column(index) => {
+                    root.statistics-open-column(index);
+                }
             }
         }
 

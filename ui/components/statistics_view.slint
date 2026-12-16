@@ -1,33 +1,43 @@
-// The Statistics tab: breaks per day for the last week or month, with totals.
-// Import with: import { StatisticsView, StatisticsDay, PeriodSummary } from "components/statistics_view.slint";
+// The Statistics tab: breaks per day of a week or month, or per month of a year, and the
+// totals.
+// Import with: import { StatisticsView, StatisticsColumn, StatisticsSummary } from "components/statistics_view.slint";
 
-import { Palette } from "std-widgets.slint";
+import { Button, Palette, ScrollView } from "std-widgets.slint";
 
 import { AppColors } from "colors.slint";
 import { SegmentedControl } from "segmented_control.slint";
 import { StatCard, StatTile } from "stat_tile.slint";
 import { Fonts } from "typography.slint";
 
-// One day in the chart.
-export struct StatisticsDay {
+// One column of the chart: a day, or a month in a year.
+export struct StatisticsColumn {
     // The text under the column; empty for none.
     label: string,
     taken: int,
     skipped: int,
-    // The day's numbers in a sentence, for the line under the chart and for screen readers.
+    // The numbers in a sentence, for the line under the chart and for screen readers.
     detail: string,
+    // After today: no data yet, and nothing to open.
+    future: bool,
 }
 
-// The totals and the chart scale for one period.
-export struct PeriodSummary {
+// What the tab shows, apart from the rows of the chart.
+export struct StatisticsSummary {
+    // 0 for a week, 1 for a month, 2 for a year.
+    period: int,
+    title: string,
+    // The period holds today.
+    is-current: bool,
+    can-go-back: bool,
+    can-go-forward: bool,
     taken: int,
     skipped: int,
     tracked: string,
-    // The value at the top of the chart, the value between gridlines, and the number of
-    // gridlines above zero (axis-max / axis-step).
-    axis-max: int,
-    axis-step: int,
-    gridlines: int,
+    // The column the line under the chart shows while none is pointed at, or -1.
+    current-column: int,
+    // The values at the top of the chart and between its gridlines.
+    breaks-axis-max: int,
+    breaks-axis-step: int,
 }
 
 // A color key and its name.
@@ -52,27 +62,59 @@ component LegendItem inherits HorizontalLayout {
     }
 }
 
-// Columns of breaks per day: the taken breaks in the accent color, the skipped ones stacked on
-// top in gray, 2px apart. Values on the left, labels under the columns.
-component BreakChart inherits Rectangle {
-    in property <[StatisticsDay]> days;
-    in property <PeriodSummary> summary;
-    // The column under the pointer, or -1.
-    out property <int> hovered-index: touch.has-hover && root.days.length > 0 ? max(0, min(root.days.length - 1, floor(touch.mouse-x / root.slot))) : -1;
+// The title of a chart card, on the left of its legend.
+component CardTitle inherits Text {
+    font-size: Fonts.body;
+    font-weight: Fonts.header-weight;
+    vertical-alignment: center;
+    horizontal-stretch: 1;
+    color: Palette.foreground;
+}
 
-    private property <length> axis-width: 30px;
+// The line under a chart with the numbers of what the pointer is on.
+component DetailLine inherits Text {
+    font-size: Fonts.body;
+    horizontal-alignment: center;
+    wrap: word-wrap;
+    color: AppColors.secondary-text;
+}
+
+// Columns over a value scale with gridlines, values on the left and labels underneath: the taken
+// breaks in the accent color with the skipped ones stacked on top in gray, 2px apart.
+component ColumnChart inherits Rectangle {
+    in property <[StatisticsColumn]> columns;
+    in property <int> axis-max: 4;
+    in property <int> axis-step: 1;
+    // The column to highlight, or -1.
+    in property <int> highlight: -1;
+    in property <bool> clickable: false;
+    in property <bool> empty: false;
+    in property <string> empty-text;
+    // The column under the pointer, or -1.
+    out property <int> hovered-index: touch.has-hover && root.columns.length > 0 ? root.column-at(touch.mouse-x) : -1;
+
+    callback clicked(int);
+
+    private property <length> axis-width: 44px;
     private property <length> label-height: 20px;
     private property <length> plot-width: root.width - root.axis-width;
     private property <length> plot-height: root.height - root.label-height;
-    private property <length> slot: root.plot-width / max(1, root.days.length);
+    private property <length> slot: root.plot-width / max(1, root.columns.length);
     private property <length> column-width: min(24px, root.slot * 0.6);
-    private property <length> label-width: 48px;
-    private property <float> scale: 1 / max(1, root.summary.axis-max);
+    // A week or a year labels every column, so a label fits its column; a month labels every
+    // seventh, which leaves room for a wider one.
+    private property <length> label-width: root.columns.length > 12 ? 48px : root.slot;
+    private property <float> scale: 1 / max(1, root.axis-max);
+    private property <int> gridlines: floor(root.axis-max / max(1, root.axis-step));
+
+    pure function column-at(x: length) -> int {
+        max(0, min(root.columns.length - 1, floor(x / root.slot)))
+    }
 
     // Gridlines, the baseline darker, with their values on the left.
-    for line in root.summary.gridlines + 1: Rectangle {
+    for line in root.gridlines + 1: Rectangle {
         x: root.axis-width;
-        y: root.plot-height - (root.plot-height * line / max(1, root.summary.gridlines));
+        y: root.plot-height - (root.plot-height * line / max(1, root.gridlines));
         width: root.plot-width;
         height: 1px;
         background: line == 0 ? AppColors.chart-baseline : AppColors.chart-grid;
@@ -82,7 +124,7 @@ component BreakChart inherits Rectangle {
             y: -8px;
             width: root.axis-width - 8px;
             height: 16px;
-            text: line * root.summary.axis-step;
+            text: "\{line * root.axis-step}";
             font-size: Fonts.hint;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -90,9 +132,9 @@ component BreakChart inherits Rectangle {
         }
     }
 
-    for day[index] in root.days: Rectangle {
-        property <length> taken-height: root.plot-height * day.taken * root.scale;
-        property <length> skipped-height: root.plot-height * day.skipped * root.scale;
+    for column[index] in root.columns: Rectangle {
+        property <length> taken-height: root.plot-height * column.taken * root.scale;
+        property <length> skipped-height: root.plot-height * column.skipped * root.scale;
         property <length> column-x: (self.width - root.column-width) / 2;
         // Where the label would start centered under the column, kept inside the chart.
         property <length> label-x: max(0px, min(root.width - root.label-width, self.x + (self.width - root.label-width) / 2));
@@ -101,23 +143,23 @@ component BreakChart inherits Rectangle {
         y: 0;
         width: root.slot;
         height: root.plot-height;
-        background: index == root.hovered-index ? AppColors.chart-hover : transparent;
+        background: index == root.highlight ? AppColors.chart-hover : transparent;
         accessible-role: text;
-        accessible-label: day.detail;
+        accessible-label: column.detail;
 
         // The data end is rounded, the baseline end square.
-        if day.taken > 0: Rectangle {
+        if column.taken > 0: Rectangle {
             x: parent.column-x;
             width: root.column-width;
             height: max(1px, parent.taken-height);
             y: parent.height - self.height;
             background: AppColors.chart-taken;
-            border-top-left-radius: day.skipped > 0 ? 0 : min(4px, self.height / 2);
+            border-top-left-radius: column.skipped > 0 ? 0 : min(4px, self.height / 2);
             border-top-right-radius: self.border-top-left-radius;
         }
 
-        if day.skipped > 0: Rectangle {
-            property <length> gap: day.taken > 0 ? 2px : 0px;
+        if column.skipped > 0: Rectangle {
+            property <length> gap: column.taken > 0 ? 2px : 0px;
             x: parent.column-x;
             width: root.column-width;
             height: max(1px, parent.skipped-height - self.gap);
@@ -127,22 +169,22 @@ component BreakChart inherits Rectangle {
             border-top-right-radius: self.border-top-left-radius;
         }
 
-        if day.label != "": Text {
+        if column.label != "": Text {
             x: parent.label-x - parent.x;
             y: parent.height + 4px;
             width: root.label-width;
-            text: day.label;
+            text: column.label;
             font-size: Fonts.hint;
             horizontal-alignment: center;
             color: AppColors.secondary-text;
         }
     }
 
-    if root.summary.taken + root.summary.skipped == 0: Text {
+    if root.empty: Text {
         x: root.axis-width;
         width: root.plot-width;
         height: root.plot-height;
-        text: "No breaks in these days yet";
+        text: root.empty-text;
         font-size: Fonts.body;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -153,82 +195,138 @@ component BreakChart inherits Rectangle {
         x: root.axis-width;
         width: root.plot-width;
         height: root.plot-height;
+        mouse-cursor: root.clickable && root.hovered-index >= 0 && !root.columns[root.hovered-index].future ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if root.clickable && root.hovered-index >= 0 && !root.columns[root.hovered-index].future {
+                root.clicked(root.hovered-index);
+            }
+        }
     }
 }
 
 export component StatisticsView inherits Rectangle {
-    // Set from C++: one entry per day, oldest first, today last.
-    in property <[StatisticsDay]> week-days;
-    in property <[StatisticsDay]> month-days;
-    in property <PeriodSummary> week-summary;
-    in property <PeriodSummary> month-summary;
+    // Set from C++: the columns of the shown period and its summary.
+    in property <[StatisticsColumn]> columns;
+    in property <StatisticsSummary> summary;
     // One line about the whole history.
     in property <string> all-time-text;
-    // 0 shows the last 7 days, 1 the last 30.
-    in-out property <int> period: 0;
 
-    out property <[StatisticsDay]> days: root.period == 0 ? root.week-days : root.month-days;
-    out property <PeriodSummary> summary: root.period == 0 ? root.week-summary : root.month-summary;
-    // The pointed-at day's numbers, or today's.
-    out property <string> detail-text: chart.hovered-index >= 0 ? root.days[chart.hovered-index].detail : root.days.length > 0 ? root.days[root.days.length - 1].detail : "";
+    callback period-selected(int);
+    callback previous-period();
+    callback next-period();
+    callback current-period();
+    // A month of the year, or a day of the month to see its week.
+    callback open-column(int);
 
-    VerticalLayout {
-        padding: 20px;
-        padding-top: 16px;
-        spacing: 12px;
+    // The column under the pointer, or -1.
+    out property <int> hovered-column: breaks-chart.hovered-index;
+    // The line under the chart: the pointed-at column, or today's, or a hint.
+    out property <string> detail: root.has-shown-column ? root.columns[root.shown-column].detail : root.hint;
 
-        HorizontalLayout {
-            alignment: center;
+    private property <string> unit: ["week", "month", "year"][root.summary.period];
+    private property <int> shown-column: root.hovered-column >= 0 ? root.hovered-column : root.summary.current-column;
+    private property <bool> has-shown-column: root.shown-column >= 0 && root.shown-column < root.columns.length;
+    private property <string> hint: root.summary.period == 0 ? "Point at a day for its numbers" : root.summary.period == 1 ? "Point at a day for its numbers, click it for its week" : "Point at a month for its numbers, click it to open it";
 
-            SegmentedControl {
-                options: ["Last 7 days", "Last 30 days"];
-                current-index: root.period;
-                activated(index) => {
-                    root.period = index;
-                }
-            }
-        }
+    // Scrolls only up and down. The content has a position of its own, so the scroll view does
+    // not size itself from it, which would loop: the line under the chart follows the column
+    // under the pointer, which follows the chart width, which would follow the line.
+    ScrollView {
+        content-width: self.visible-width;
+        content-height: content.preferred-height;
 
-        StatCard {
+        content := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            padding: 20px;
+            padding-top: 16px;
+            spacing: 12px;
+
             HorizontalLayout {
-                padding: 12px;
+                alignment: center;
 
-                StatTile {
-                    value: root.summary.taken;
-                    label: "Breaks taken";
-                }
-
-                StatTile {
-                    value: root.summary.skipped;
-                    label: "Skipped";
-                }
-
-                StatTile {
-                    value: root.summary.tracked;
-                    label: "Time tracked";
+                SegmentedControl {
+                    options: ["Week", "Month", "Year"];
+                    current-index: root.summary.period;
+                    activated(index) => {
+                        root.period-selected(index);
+                    }
                 }
             }
-        }
 
-        StatCard {
-            vertical-stretch: 1;
+            HorizontalLayout {
+                spacing: 6px;
 
-            VerticalLayout {
-                padding: 12px;
-                spacing: 10px;
+                Text {
+                    text: root.summary.title;
+                    font-size: Fonts.header;
+                    font-weight: Fonts.header-weight;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
 
+                Button {
+                    text: ["This week", "This month", "This year"][root.summary.period];
+                    enabled: !root.summary.is-current;
+                    clicked => {
+                        root.current-period();
+                    }
+                }
+
+                Button {
+                    text: "‹";
+                    accessible-label: "Previous " + root.unit;
+                    enabled: root.summary.can-go-back;
+                    clicked => {
+                        root.previous-period();
+                    }
+                }
+
+                Button {
+                    text: "›";
+                    accessible-label: "Next " + root.unit;
+                    enabled: root.summary.can-go-forward;
+                    clicked => {
+                        root.next-period();
+                    }
+                }
+            }
+
+            StatCard {
                 HorizontalLayout {
-                    Text {
-                        text: "Breaks per day";
-                        font-size: Fonts.body;
-                        font-weight: Fonts.header-weight;
-                        vertical-alignment: center;
-                        color: Palette.foreground;
+                    padding: 12px;
+
+                    StatTile {
+                        value: root.summary.taken;
+                        label: "Breaks taken";
                     }
 
+                    StatTile {
+                        value: root.summary.skipped;
+                        label: "Skipped";
+                    }
+
+                    StatTile {
+                        value: root.summary.tracked;
+                        label: "Time tracked";
+                    }
+                }
+            }
+
+            StatCard {
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
                     HorizontalLayout {
-                        alignment: end;
                         spacing: 14px;
+
+                        CardTitle {
+                            text: root.summary.period == 2 ? "Breaks per month" : "Breaks per day";
+                        }
 
                         LegendItem {
                             swatch: AppColors.chart-taken;
@@ -240,30 +338,34 @@ export component StatisticsView inherits Rectangle {
                             text: "Skipped";
                         }
                     }
-                }
 
-                chart := BreakChart {
-                    days: root.days;
-                    summary: root.summary;
-                    min-height: 120px;
-                    vertical-stretch: 1;
-                }
+                    breaks-chart := ColumnChart {
+                        columns: root.columns;
+                        axis-max: root.summary.breaks-axis-max;
+                        axis-step: root.summary.breaks-axis-step;
+                        highlight: root.hovered-column;
+                        clickable: root.summary.period != 0;
+                        empty: root.summary.taken + root.summary.skipped == 0;
+                        empty-text: "No breaks in this " + root.unit;
+                        height: 140px;
+                        clicked(index) => {
+                            root.open-column(index);
+                        }
+                    }
 
-                Text {
-                    text: root.detail-text;
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: AppColors.secondary-text;
+                    DetailLine {
+                        text: root.detail;
+                    }
                 }
             }
-        }
 
-        Text {
-            text: root.all-time-text;
-            font-size: Fonts.hint;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-            color: AppColors.secondary-text;
+            Text {
+                text: root.all-time-text;
+                font-size: Fonts.hint;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                color: AppColors.secondary-text;
+            }
         }
     }
 }

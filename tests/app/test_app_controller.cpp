@@ -845,46 +845,63 @@ TEST_F(AppControllerTest, TimerTabCardStartsAgainOnANewDay)
   EXPECT_EQ(Controller().GetUsageHistory().Day(TestHarness::kFirstDay).short_breaks, 1);
 }
 
-TEST_F(AppControllerTest, StatisticsTabShowsTheLastWeekAndMonth)
+/// A history around TestHarness::kFirstDay, Tuesday 15 December 2026: breaks today, on Monday
+/// with time tracked, and ten days earlier, in the week of 30 November.
+UsageHistory StatisticsHistory()
 {
-  const auto days_ago = [](int days)
-  {
-    return std::chrono::year_month_day{std::chrono::sys_days{TestHarness::kFirstDay} -
-                                       std::chrono::days{days}};
-  };
   UsageHistory history;
+  const std::chrono::year_month_day monday{std::chrono::year{2026}, std::chrono::December,
+                                           std::chrono::day{14}};
+  const std::chrono::year_month_day earlier{std::chrono::year{2026}, std::chrono::December,
+                                            std::chrono::day{5}};
   history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, true);
   history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, true);
   history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, false);
   for (int i = 0; i < 4; ++i)
   {
-    history.RecordBreak(days_ago(3), BreakType::kShort, true);
+    history.RecordBreak(monday, BreakType::kShort, true);
   }
-  history.AddTrackedTime(days_ago(3), 90min);
+  history.AddTrackedTime(monday, 90min);
   for (int i = 0; i < 5; ++i)
   {
-    history.RecordBreak(days_ago(10), BreakType::kLong, true);
+    history.RecordBreak(earlier, BreakType::kLong, true);
   }
-  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), history.ToJson()));
+  return history;
+}
 
+/// The Statistics tab's title, with the dash between the days of a week.
+std::string StatisticsTitle(const slint::ComponentHandle<MainWindow>& window)
+{
+  return ToStdString(window->get_statistics_summary().title);
+}
+
+const std::string kTitleDash = "\xE2\x80\x93";
+
+TEST_F(AppControllerTest, StatisticsTabShowsTheCurrentWeek)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
   auto config = QuickConfig();
   config.auto_start = false;
   harness_.Initialize(config);
 
-  const auto week = Window()->get_statistics_week_summary();
-  EXPECT_EQ(week.taken, 6);
-  EXPECT_EQ(week.skipped, 1);
-  EXPECT_EQ(ToStdString(week.tracked), "1 h 30 min");
-  EXPECT_EQ(week.axis_max, 4);
-  EXPECT_EQ(week.gridlines, 4);
-  EXPECT_EQ(Window()->get_statistics_month_summary().taken, 11);
+  const auto summary = Window()->get_statistics_summary();
+  EXPECT_EQ(summary.period, 0);
+  EXPECT_EQ(StatisticsTitle(Window()), "14" + kTitleDash + "20 Dec 2026");
+  EXPECT_TRUE(summary.is_current);
+  EXPECT_TRUE(summary.can_go_back);
+  EXPECT_FALSE(summary.can_go_forward);
+  EXPECT_EQ(summary.taken, 6);
+  EXPECT_EQ(summary.skipped, 1);
+  EXPECT_EQ(ToStdString(summary.tracked), "1 h 30 min");
+  EXPECT_EQ(summary.breaks_axis_max, 4);
+  EXPECT_EQ(summary.current_column, 1);
 
-  const auto week_days = Window()->get_statistics_week_days();
-  ASSERT_EQ(week_days->row_count(), 7U);
-  EXPECT_EQ(ToStdString(week_days->row_data(6)->label), "Tue");
-  EXPECT_EQ(week_days->row_data(6)->taken, 2);
-  EXPECT_EQ(week_days->row_data(3)->taken, 4);
-  EXPECT_EQ(Window()->get_statistics_month_days()->row_count(), 30U);
+  const auto columns = Window()->get_statistics_columns();
+  ASSERT_EQ(columns->row_count(), 7U);
+  EXPECT_EQ(ToStdString(columns->row_data(0)->label), "Mon");
+  EXPECT_EQ(columns->row_data(0)->taken, 4);
+  EXPECT_EQ(columns->row_data(1)->taken, 2);
+  EXPECT_TRUE(columns->row_data(2)->future);
 
   EXPECT_EQ(ToStdString(Window()->get_statistics_detail()),
             "Today: 2 breaks taken, 1 skipped, 0 min tracked");
@@ -892,16 +909,130 @@ TEST_F(AppControllerTest, StatisticsTabShowsTheLastWeekAndMonth)
             "Since 5 Dec 2026: 11 breaks taken, 1 skipped, 1 h 30 min tracked");
 }
 
+TEST_F(AppControllerTest, StatisticsTabSwitchesToTheMonthAndTheYear)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  harness_.Initialize(QuickConfig());
+
+  Window()->invoke_statistics_period_selected(1);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_summary().period, 1);
+  EXPECT_EQ(StatisticsTitle(Window()), "December 2026");
+  EXPECT_EQ(Window()->get_statistics_summary().taken, 11);
+  EXPECT_EQ(Window()->get_statistics_columns()->row_count(), 31U);
+
+  Window()->invoke_statistics_period_selected(2);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_summary().period, 2);
+  EXPECT_EQ(StatisticsTitle(Window()), "2026");
+  EXPECT_EQ(Window()->get_statistics_columns()->row_count(), 12U);
+
+  Window()->invoke_statistics_period_selected(0);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_columns()->row_count(), 7U);
+}
+
+TEST_F(AppControllerTest, StatisticsTabGoesBackAsFarAsTheHistory)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  harness_.Initialize(QuickConfig());
+
+  Window()->invoke_statistics_previous_period();
+  harness_.Pump();
+  EXPECT_EQ(StatisticsTitle(Window()), "7" + kTitleDash + "13 Dec 2026");
+  EXPECT_FALSE(Window()->get_statistics_summary().is_current);
+  EXPECT_TRUE(Window()->get_statistics_summary().can_go_forward);
+  EXPECT_EQ(Window()->get_statistics_summary().current_column, -1);
+
+  Window()->invoke_statistics_previous_period();
+  harness_.Pump();
+  EXPECT_EQ(StatisticsTitle(Window()), "30 Nov " + kTitleDash + " 6 Dec 2026");
+  EXPECT_EQ(Window()->get_statistics_summary().taken, 5);
+  EXPECT_FALSE(Window()->get_statistics_summary().can_go_back) << "the history starts on 5 Dec";
+
+  Window()->invoke_statistics_previous_period();
+  harness_.Pump();
+  EXPECT_EQ(StatisticsTitle(Window()), "30 Nov " + kTitleDash + " 6 Dec 2026");
+}
+
+TEST_F(AppControllerTest, StatisticsTabGoesForwardUpToTheCurrentPeriod)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  harness_.Initialize(QuickConfig());
+  Window()->invoke_statistics_previous_period();
+  Window()->invoke_statistics_previous_period();
+  harness_.Pump();
+
+  Window()->invoke_statistics_next_period();
+  harness_.Pump();
+  EXPECT_EQ(StatisticsTitle(Window()), "7" + kTitleDash + "13 Dec 2026");
+
+  Window()->invoke_statistics_next_period();
+  Window()->invoke_statistics_next_period();
+  harness_.Pump();
+  EXPECT_EQ(StatisticsTitle(Window()), "14" + kTitleDash + "20 Dec 2026");
+  EXPECT_TRUE(Window()->get_statistics_summary().is_current);
+}
+
+TEST_F(AppControllerTest, StatisticsTabReturnsToTheCurrentPeriod)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  harness_.Initialize(QuickConfig());
+  Window()->invoke_statistics_previous_period();
+  Window()->invoke_statistics_previous_period();
+  harness_.Pump();
+  ASSERT_FALSE(Window()->get_statistics_summary().is_current);
+
+  Window()->invoke_statistics_current_period();
+  harness_.Pump();
+
+  EXPECT_EQ(StatisticsTitle(Window()), "14" + kTitleDash + "20 Dec 2026");
+  EXPECT_TRUE(Window()->get_statistics_summary().is_current);
+}
+
+TEST_F(AppControllerTest, StatisticsTabKeepsTheDateWhenThePeriodChanges)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  harness_.Initialize(QuickConfig());
+  // The week of 30 November belongs to December by its Thursday.
+  Window()->invoke_statistics_previous_period();
+  Window()->invoke_statistics_previous_period();
+
+  Window()->invoke_statistics_period_selected(1);
+  harness_.Pump();
+
+  EXPECT_EQ(StatisticsTitle(Window()), "December 2026");
+}
+
+TEST_F(AppControllerTest, StatisticsTabOpensAMonthOfTheYearAndAWeekOfTheMonth)
+{
+  harness_.Initialize(QuickConfig());
+  Window()->invoke_statistics_period_selected(2);
+
+  Window()->invoke_statistics_open_column(10);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_summary().period, 1);
+  EXPECT_EQ(StatisticsTitle(Window()), "November 2026");
+
+  Window()->invoke_statistics_open_column(4);
+  harness_.Pump();
+  EXPECT_EQ(Window()->get_statistics_summary().period, 0);
+  EXPECT_EQ(StatisticsTitle(Window()), "2" + kTitleDash + "8 Nov 2026");
+
+  Window()->invoke_statistics_open_column(3);
+  harness_.Pump();
+  EXPECT_EQ(StatisticsTitle(Window()), "2" + kTitleDash + "8 Nov 2026") << "a week opens nothing";
+}
+
 TEST_F(AppControllerTest, StatisticsTabCountsANewBreak)
 {
   harness_.Initialize(QuickConfig());
-  EXPECT_EQ(Window()->get_statistics_week_summary().taken, 0);
+  EXPECT_EQ(Window()->get_statistics_summary().taken, 0);
 
   harness_.AdvanceTime(71s);
 
-  EXPECT_EQ(Window()->get_statistics_week_summary().taken, 1);
-  EXPECT_EQ(Window()->get_statistics_week_days()->row_data(6)->taken, 1);
-  EXPECT_EQ(Window()->get_statistics_month_days()->row_data(29)->taken, 1);
+  EXPECT_EQ(Window()->get_statistics_summary().taken, 1);
+  EXPECT_EQ(Window()->get_statistics_columns()->row_data(1)->taken, 1);
 }
 
 TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
@@ -912,11 +1043,12 @@ TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
   harness_.SetToday(kSecondDay);
   harness_.AdvanceTime(200ms);
 
-  const auto week_days = Window()->get_statistics_week_days();
-  EXPECT_EQ(week_days->row_data(6)->taken, 0);
-  EXPECT_EQ(ToStdString(week_days->row_data(6)->label), "Wed");
-  EXPECT_EQ(week_days->row_data(5)->taken, 1);
-  EXPECT_EQ(ToStdString(week_days->row_data(5)->detail).rfind("Yesterday: 1 break taken", 0), 0U);
+  EXPECT_EQ(Window()->get_statistics_summary().current_column, 2);
+  const auto columns = Window()->get_statistics_columns();
+  EXPECT_EQ(columns->row_data(2)->taken, 0);
+  EXPECT_FALSE(columns->row_data(2)->future);
+  EXPECT_EQ(columns->row_data(1)->taken, 1);
+  EXPECT_EQ(ToStdString(columns->row_data(1)->detail).rfind("Yesterday: 1 break taken", 0), 0U);
 }
 
 TEST_F(AppControllerTest, HistorySurvivesARestart)

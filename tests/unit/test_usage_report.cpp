@@ -15,17 +15,37 @@ namespace
 {
 
 using namespace std::chrono_literals;
-using std::chrono::December;
-using std::chrono::November;
 using std::chrono::year_month_day;
 
-// A Tuesday.
-constexpr year_month_day kToday{std::chrono::year{2026}, December, std::chrono::day{15}};
+/// UTF-8 for "–".
+const std::string kDash = "\xE2\x80\x93";
+
+constexpr year_month_day Date(int year, unsigned month, unsigned day)
+{
+  return year_month_day{std::chrono::year{year}, std::chrono::month{month}, std::chrono::day{day}};
+}
+
+// A Tuesday: its week runs from Monday 14 to Sunday 20 December.
+constexpr year_month_day kToday = Date(2026, 12, 15);
 
 year_month_day DaysAgo(int days)
 {
   return year_month_day{std::chrono::sys_days{kToday} - std::chrono::days{days}};
 }
+
+void AddBreaks(UsageHistory& history, year_month_day date, int taken, int skipped = 0)
+{
+  for (int i = 0; i < taken; ++i)
+  {
+    history.RecordBreak(date, BreakType::kShort, true);
+  }
+  for (int i = 0; i < skipped; ++i)
+  {
+    history.RecordBreak(date, BreakType::kShort, false);
+  }
+}
+
+// --- Formats and scales ---
 
 TEST(UsageReportTest, TrackedTimeIsInHoursAndMinutes)
 {
@@ -34,8 +54,14 @@ TEST(UsageReportTest, TrackedTimeIsInHoursAndMinutes)
   EXPECT_EQ(FormatTrackedTime(std::int64_t{45} * 60), "45 min");
   EXPECT_EQ(FormatTrackedTime(std::int64_t{5} * 3600), "5 h");
   EXPECT_EQ(FormatTrackedTime((std::int64_t{5} * 3600) + (32 * 60) + 59), "5 h 32 min");
-  EXPECT_EQ(FormatTrackedTime(std::int64_t{130} * 3600), "130 h");
+  EXPECT_EQ(FormatTrackedTime((std::int64_t{99} * 3600) + (59 * 60)), "99 h 59 min");
   EXPECT_EQ(FormatTrackedTime(-10), "0 min");
+}
+
+TEST(UsageReportTest, TrackedTimeFromAHundredHoursOnIsInHours)
+{
+  EXPECT_EQ(FormatTrackedTime(std::int64_t{100} * 3600), "100 h");
+  EXPECT_EQ(FormatTrackedTime((std::int64_t{120} * 3600) + (5 * 60)), "120 h");
 }
 
 TEST(UsageReportTest, ChartAxisNeverEndsBelowFour)
@@ -61,102 +87,206 @@ TEST(UsageReportTest, DateNames)
   EXPECT_EQ(WeekdayName(kToday), "Tue");
   EXPECT_EQ(WeekdayName(DaysAgo(2)), "Sun");
   EXPECT_EQ(ShortDate(kToday), "15 Dec");
-  EXPECT_EQ(ShortDate(year_month_day{std::chrono::year{2026}, November, std::chrono::day{3}}),
-            "3 Nov");
+  EXPECT_EQ(ShortDate(Date(2026, 11, 3)), "3 Nov");
   EXPECT_EQ(LongDate(kToday), "15 Dec 2026");
 }
 
-TEST(UsageReportTest, WeekLabelsEveryDayWithItsWeekday)
-{
-  const PeriodReport report = BuildPeriodReport(UsageHistory{}, kToday, 7);
+// --- Periods ---
 
-  ASSERT_EQ(report.columns.size(), 7U);
-  EXPECT_EQ(report.columns.front().label, "Wed");
-  EXPECT_EQ(report.columns.back().label, "Tue");
+TEST(UsageReportTest, WeekStartsOnMonday)
+{
+  EXPECT_EQ(PeriodStart(UsagePeriod::kWeek, kToday), Date(2026, 12, 14));
+  EXPECT_EQ(PeriodEnd(UsagePeriod::kWeek, kToday), Date(2026, 12, 20));
+  EXPECT_EQ(PeriodStart(UsagePeriod::kWeek, Date(2026, 12, 14)), Date(2026, 12, 14));
+  EXPECT_EQ(PeriodStart(UsagePeriod::kWeek, Date(2026, 12, 20)), Date(2026, 12, 14));
+  EXPECT_EQ(PeriodStart(UsagePeriod::kWeek, Date(2026, 1, 1)), Date(2025, 12, 29));
 }
 
-TEST(UsageReportTest, MonthLabelsEverySeventhDayBackFromToday)
+TEST(UsageReportTest, MonthAndYearAreCalendarOnes)
 {
-  const PeriodReport report = BuildPeriodReport(UsageHistory{}, kToday, 30);
+  EXPECT_EQ(PeriodStart(UsagePeriod::kMonth, kToday), Date(2026, 12, 1));
+  EXPECT_EQ(PeriodEnd(UsagePeriod::kMonth, kToday), Date(2026, 12, 31));
+  EXPECT_EQ(PeriodEnd(UsagePeriod::kMonth, Date(2028, 2, 10)), Date(2028, 2, 29));
+  EXPECT_EQ(PeriodStart(UsagePeriod::kYear, kToday), Date(2026, 1, 1));
+  EXPECT_EQ(PeriodEnd(UsagePeriod::kYear, kToday), Date(2026, 12, 31));
+}
 
-  ASSERT_EQ(report.columns.size(), 30U);
-  EXPECT_EQ(report.columns[29].label, "15 Dec");
-  EXPECT_EQ(report.columns[22].label, "8 Dec");
-  EXPECT_EQ(report.columns[1].label, "17 Nov");
-  EXPECT_EQ(report.columns[28].label, "");
+TEST(UsageReportTest, ShiftPeriodGoesToTheStartOfAnotherPeriod)
+{
+  EXPECT_EQ(ShiftPeriod(UsagePeriod::kWeek, kToday, -1), Date(2026, 12, 7));
+  EXPECT_EQ(ShiftPeriod(UsagePeriod::kWeek, kToday, 3), Date(2027, 1, 4));
+  EXPECT_EQ(ShiftPeriod(UsagePeriod::kMonth, Date(2026, 1, 31), 1), Date(2026, 2, 1));
+  EXPECT_EQ(ShiftPeriod(UsagePeriod::kMonth, kToday, 1), Date(2027, 1, 1));
+  EXPECT_EQ(ShiftPeriod(UsagePeriod::kMonth, kToday, -12), Date(2025, 12, 1));
+  EXPECT_EQ(ShiftPeriod(UsagePeriod::kYear, Date(2028, 2, 29), -1), Date(2027, 1, 1));
+}
+
+TEST(UsageReportTest, PeriodTitles)
+{
+  EXPECT_EQ(PeriodTitle(UsagePeriod::kWeek, kToday), "14" + kDash + "20 Dec 2026");
+  EXPECT_EQ(PeriodTitle(UsagePeriod::kWeek, Date(2026, 12, 1)), "30 Nov " + kDash + " 6 Dec 2026");
+  EXPECT_EQ(PeriodTitle(UsagePeriod::kWeek, Date(2026, 1, 1)),
+            "29 Dec 2025 " + kDash + " 4 Jan 2026");
+  EXPECT_EQ(PeriodTitle(UsagePeriod::kMonth, kToday), "December 2026");
+  EXPECT_EQ(PeriodTitle(UsagePeriod::kYear, kToday), "2026");
+}
+
+// --- Columns ---
+
+TEST(UsageReportTest, WeekLabelsEveryDayWithItsWeekday)
+{
+  const PeriodReport report = BuildPeriodReport(UsageHistory{}, UsagePeriod::kWeek, kToday, kToday);
+
+  EXPECT_EQ(report.first, Date(2026, 12, 14));
+  EXPECT_EQ(report.last, Date(2026, 12, 20));
+  ASSERT_EQ(report.columns.size(), 7U);
+  EXPECT_EQ(report.columns.front().label, "Mon");
+  EXPECT_EQ(report.columns.back().label, "Sun");
+  EXPECT_EQ(report.current_column, 1);
+}
+
+TEST(UsageReportTest, DaysAfterTodayHaveNoDataYet)
+{
+  const PeriodReport report = BuildPeriodReport(UsageHistory{}, UsagePeriod::kWeek, kToday, kToday);
+
+  EXPECT_FALSE(report.columns[1].future);
+  EXPECT_TRUE(report.columns[2].future);
+  EXPECT_EQ(report.columns[2].detail, "Wed 16 Dec: no data yet");
+}
+
+TEST(UsageReportTest, PastWeekHasNoCurrentColumn)
+{
+  const PeriodReport report =
+      BuildPeriodReport(UsageHistory{}, UsagePeriod::kWeek, DaysAgo(7), kToday);
+
+  EXPECT_EQ(report.title, "7" + kDash + "13 Dec 2026");
+  EXPECT_FALSE(report.current_column.has_value());
+  EXPECT_FALSE(report.columns.back().future);
+}
+
+TEST(UsageReportTest, MonthLabelsItsMondays)
+{
+  const PeriodReport report =
+      BuildPeriodReport(UsageHistory{}, UsagePeriod::kMonth, kToday, kToday);
+
+  ASSERT_EQ(report.columns.size(), 31U);
   EXPECT_EQ(report.columns[0].label, "");
+  EXPECT_EQ(report.columns[6].label, "7 Dec");
+  EXPECT_EQ(report.columns[13].label, "14 Dec");
+  EXPECT_EQ(report.columns[27].label, "28 Dec");
+  EXPECT_EQ(report.columns[14].label, "");
+  EXPECT_EQ(report.current_column, 14);
+}
+
+TEST(UsageReportTest, MonthHasAColumnPerDay)
+{
+  EXPECT_EQ(BuildPeriodReport(UsageHistory{}, UsagePeriod::kMonth, Date(2026, 2, 1), kToday)
+                .columns.size(),
+            28U);
+  EXPECT_EQ(BuildPeriodReport(UsageHistory{}, UsagePeriod::kMonth, Date(2028, 2, 1), kToday)
+                .columns.size(),
+            29U);
+}
+
+TEST(UsageReportTest, YearHasAColumnPerMonth)
+{
+  UsageHistory history;
+  AddBreaks(history, Date(2026, 11, 2), 2, 1);
+  AddBreaks(history, Date(2026, 11, 30), 1);
+  history.AddTrackedTime(Date(2026, 11, 2), 4h);
+  history.AddTrackedTime(Date(2026, 11, 30), 6h);
+  AddBreaks(history, kToday, 5);
+
+  const PeriodReport report = BuildPeriodReport(history, UsagePeriod::kYear, kToday, kToday);
+
+  ASSERT_EQ(report.columns.size(), 12U);
+  EXPECT_EQ(report.columns[0].label, "Jan");
+  EXPECT_EQ(report.columns[11].label, "Dec");
+  EXPECT_EQ(report.columns[10].taken, 3);
+  EXPECT_EQ(report.columns[10].skipped, 1);
+  EXPECT_EQ(report.columns[11].taken, 5);
+  EXPECT_EQ(report.current_column, 11);
+  EXPECT_EQ(report.columns[10].detail, "November 2026: 3 breaks taken, 1 skipped, 10 h tracked");
+  EXPECT_EQ(report.columns[0].detail, "January 2026: nothing tracked");
+}
+
+TEST(UsageReportTest, MonthsAfterTodayHaveNoDataYet)
+{
+  const PeriodReport report =
+      BuildPeriodReport(UsageHistory{}, UsagePeriod::kYear, Date(2027, 3, 1), kToday);
+
+  EXPECT_TRUE(report.columns[0].future);
+  EXPECT_EQ(report.columns[0].detail, "January 2027: no data yet");
+  EXPECT_FALSE(report.current_column.has_value());
 }
 
 TEST(UsageReportTest, ColumnsAndTotalsCoverOnlyThePeriod)
 {
   UsageHistory history;
-  history.RecordBreak(kToday, BreakType::kShort, true);
-  history.RecordBreak(kToday, BreakType::kShort, false);
-  history.RecordBreak(DaysAgo(3), BreakType::kLong, true);
-  history.AddTrackedTime(DaysAgo(3), 2h);
-  history.RecordBreak(DaysAgo(10), BreakType::kShort, true);
-  history.AddTrackedTime(DaysAgo(10), 5h);
+  AddBreaks(history, kToday, 1, 1);
+  AddBreaks(history, Date(2026, 12, 14), 1);
+  history.AddTrackedTime(Date(2026, 12, 14), 2h);
+  AddBreaks(history, Date(2026, 12, 13), 1);
+  history.AddTrackedTime(Date(2026, 12, 13), 5h);
+  AddBreaks(history, Date(2026, 11, 20), 4);
 
-  const PeriodReport week = BuildPeriodReport(history, kToday, 7);
-
-  EXPECT_EQ(week.columns[6].taken, 1);
-  EXPECT_EQ(week.columns[6].skipped, 1);
-  EXPECT_EQ(week.columns[3].taken, 1);
+  const PeriodReport week = BuildPeriodReport(history, UsagePeriod::kWeek, kToday, kToday);
+  EXPECT_EQ(week.columns[1].taken, 1);
+  EXPECT_EQ(week.columns[1].skipped, 1);
   EXPECT_EQ(week.breaks_taken, 2);
   EXPECT_EQ(week.breaks_skipped, 1);
   EXPECT_EQ(week.tracked_time, "2 h");
 
-  const PeriodReport month = BuildPeriodReport(history, kToday, 30);
+  const PeriodReport month = BuildPeriodReport(history, UsagePeriod::kMonth, kToday, kToday);
   EXPECT_EQ(month.breaks_taken, 3);
   EXPECT_EQ(month.tracked_time, "7 h");
+
+  const PeriodReport year = BuildPeriodReport(history, UsagePeriod::kYear, kToday, kToday);
+  EXPECT_EQ(year.breaks_taken, 7);
 }
 
-TEST(UsageReportTest, AxisFitsTheBusiestDay)
+TEST(UsageReportTest, AxisFitsTheBusiestColumn)
 {
   UsageHistory history;
-  for (int i = 0; i < 7; ++i)
-  {
-    history.RecordBreak(DaysAgo(1), BreakType::kShort, true);
-  }
-  history.RecordBreak(DaysAgo(1), BreakType::kShort, false);
+  AddBreaks(history, DaysAgo(1), 7, 1);
 
-  EXPECT_EQ(BuildPeriodReport(history, kToday, 7).axis, (ChartAxis{.max = 8, .step = 2}));
+  const PeriodReport report = BuildPeriodReport(history, UsagePeriod::kWeek, kToday, kToday);
+
+  EXPECT_EQ(report.breaks_axis, (ChartAxis{.max = 8, .step = 2}));
 }
 
-TEST(UsageReportTest, DetailNamesTheDayAndGivesItsNumbers)
+TEST(UsageReportTest, DetailsNameTheDayAndGiveItsNumbers)
 {
   UsageHistory history;
-  history.RecordBreak(kToday, BreakType::kShort, true);
-  history.RecordBreak(DaysAgo(1), BreakType::kShort, true);
-  history.RecordBreak(DaysAgo(1), BreakType::kLong, true);
-  history.RecordBreak(DaysAgo(1), BreakType::kShort, false);
+  AddBreaks(history, kToday, 1);
+  AddBreaks(history, DaysAgo(1), 2, 1);
   history.AddTrackedTime(DaysAgo(1), 5h + 32min);
-  history.AddTrackedTime(DaysAgo(4), 10min);
 
-  const PeriodReport report = BuildPeriodReport(history, kToday, 7);
+  const PeriodReport week = BuildPeriodReport(history, UsagePeriod::kWeek, kToday, kToday);
+  EXPECT_EQ(week.columns[1].detail, "Today: 1 break taken, 0 skipped, 0 min tracked");
+  EXPECT_EQ(week.columns[0].detail, "Yesterday: 2 breaks taken, 1 skipped, 5 h 32 min tracked");
 
-  EXPECT_EQ(report.columns[6].detail, "Today: 1 break taken, 0 skipped, 0 min tracked");
-  EXPECT_EQ(report.columns[5].detail, "Yesterday: 2 breaks taken, 1 skipped, 5 h 32 min tracked");
-  EXPECT_EQ(report.columns[2].detail, "Fri 11 Dec: 0 breaks taken, 0 skipped, 10 min tracked");
-  EXPECT_EQ(report.columns[0].detail, "Wed 9 Dec: nothing tracked");
+  const PeriodReport last_week = BuildPeriodReport(history, UsagePeriod::kWeek, DaysAgo(7), kToday);
+  EXPECT_EQ(last_week.columns[4].detail, "Fri 11 Dec: nothing tracked");
 }
+
+// --- All-time summary ---
 
 TEST(UsageReportTest, AllTimeSummaryStartsAtTheFirstDay)
 {
   UsageHistory history;
   history.RecordBreak(DaysAgo(40), BreakType::kShort, true);
   history.RecordBreak(kToday, BreakType::kLong, false);
-  history.AddTrackedTime(DaysAgo(40), 120h + 5min);
+  history.AddTrackedTime(DaysAgo(40), 12h + 5min);
 
   EXPECT_EQ(AllTimeSummary(history, kToday),
-            "Since 5 Nov 2026: 1 break taken, 1 skipped, 120 h 5 min tracked");
+            "Since 5 Nov 2026: 1 break taken, 1 skipped, 12 h 5 min tracked");
 }
 
 TEST(UsageReportTest, AllTimeSummaryForAHistoryThatStartedToday)
 {
   UsageHistory history;
-  history.RecordBreak(kToday, BreakType::kShort, true);
-  history.RecordBreak(kToday, BreakType::kShort, true);
+  AddBreaks(history, kToday, 2);
 
   EXPECT_EQ(AllTimeSummary(history, kToday),
             "Since today: 2 breaks taken, 0 skipped, 0 min tracked");

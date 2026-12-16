@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,18 +14,27 @@
 namespace blinkbreak
 {
 
-/// @brief One day's column in the Statistics tab's chart.
+/// @brief The span of time the Statistics tab shows.
+enum class UsagePeriod
+{
+  kWeek,   ///< Monday to Sunday, a column per day.
+  kMonth,  ///< A calendar month, a column per day.
+  kYear,   ///< A calendar year, a column per month.
+};
+
+/// @brief One column of the Statistics tab's chart: a day, or a month in a year.
 struct ChartColumn
 {
-  std::string label;   ///< The text under the column; empty for none.
-  int taken = 0;       ///< Breaks taken.
-  int skipped = 0;     ///< Breaks skipped.
-  std::string detail;  ///< The day's numbers in a sentence, for the detail line and screen readers.
+  std::string label;    ///< The text under the column; empty for none.
+  int taken = 0;        ///< Breaks taken.
+  int skipped = 0;      ///< Breaks skipped.
+  std::string detail;   ///< The numbers in a sentence, for the detail line and screen readers.
+  bool future = false;  ///< The column starts after today, so it has no data yet.
 
   bool operator==(const ChartColumn&) const = default;
 };
 
-/// @brief The value scale of the chart: gridlines at 0, step, 2 * step, ... up to max.
+/// @brief The value scale of a chart: gridlines at 0, step, 2 * step, ... up to max.
 struct ChartAxis
 {
   int max = 4;
@@ -33,19 +43,26 @@ struct ChartAxis
   bool operator==(const ChartAxis&) const = default;
 };
 
-/// @brief What the Statistics tab shows for the last few days.
+/// @brief What the Statistics tab shows for one week, month or year.
 struct PeriodReport
 {
-  std::vector<ChartColumn> columns;  ///< One per day, oldest first, today last.
-  ChartAxis axis;
+  UsagePeriod period = UsagePeriod::kWeek;
+  std::chrono::year_month_day first{};  ///< The period's first day.
+  std::chrono::year_month_day last{};   ///< The period's last day.
+  std::string title;                    ///< From PeriodTitle().
+  std::vector<ChartColumn> columns;     ///< The days, or the months of a year, in order.
+  std::optional<int> current_column;    ///< Today's column, or this month's in a year.
+  ChartAxis breaks_axis;                ///< Breaks taken and skipped per column.
   int breaks_taken = 0;
   int breaks_skipped = 0;
-  std::string tracked_time;  ///< The time tracked in these days, from FormatTrackedTime().
+  std::int64_t tracked_seconds = 0;
+  std::string tracked_time;  ///< From FormatTrackedTime().
 
   bool operator==(const PeriodReport&) const = default;
 };
 
 /// @brief Formats screen time in hours and minutes: "0 min", "45 min", "5 h", "5 h 32 min".
+/// From 100 hours on, only the hours: "120 h".
 [[nodiscard]] std::string FormatTrackedTime(std::int64_t seconds);
 
 /// @brief A chart scale with round steps (1, 2 or 5 times a power of ten) and at most five
@@ -61,15 +78,33 @@ struct PeriodReport
 /// @brief "15 Dec 2026".
 [[nodiscard]] std::string LongDate(std::chrono::year_month_day date);
 
-/// @brief The chart and the totals for the @p days days up to and including @p today.
+/// @brief The first day of the week (a Monday), month or year that holds @p date.
+[[nodiscard]] std::chrono::year_month_day PeriodStart(UsagePeriod period,
+                                                      std::chrono::year_month_day date);
+
+/// @brief The last day of the week (a Sunday), month or year that holds @p date.
+[[nodiscard]] std::chrono::year_month_day PeriodEnd(UsagePeriod period,
+                                                    std::chrono::year_month_day date);
+
+/// @brief The first day of the period @p count periods after the one that holds @p date, or
+/// before it for a negative @p count.
+[[nodiscard]] std::chrono::year_month_day ShiftPeriod(UsagePeriod period,
+                                                      std::chrono::year_month_day date, int count);
+
+/// @brief The name of the period that holds @p date: "14–20 Dec 2026", "30 Nov – 6 Dec 2026",
+/// "29 Dec 2025 – 4 Jan 2026", "December 2026" or "2026".
+[[nodiscard]] std::string PeriodTitle(UsagePeriod period, std::chrono::year_month_day date);
+
+/// @brief The columns and the totals of the period that holds @p date, as seen on @p today.
 ///
-/// A week labels every column with its weekday. A longer period labels every seventh column,
-/// counting back from today, with its date.
-[[nodiscard]] PeriodReport BuildPeriodReport(const UsageHistory& history,
-                                             std::chrono::year_month_day today, int days);
+/// A week labels every column with its weekday, a month labels its Mondays with their date, and
+/// a year labels its months.
+[[nodiscard]] PeriodReport BuildPeriodReport(const UsageHistory& history, UsagePeriod period,
+                                             std::chrono::year_month_day date,
+                                             std::chrono::year_month_day today);
 
 /// @brief One line about the whole history, such as "Since 3 Dec 2026: 412 breaks taken,
-/// 31 skipped, 120 h 5 min tracked".
+/// 31 skipped, 120 h tracked".
 [[nodiscard]] std::string AllTimeSummary(const UsageHistory& history,
                                          std::chrono::year_month_day today);
 

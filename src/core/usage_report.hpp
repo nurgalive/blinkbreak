@@ -22,14 +22,16 @@ enum class UsagePeriod
   kYear,   ///< A calendar year, a column per month.
 };
 
-/// @brief One column of the Statistics tab's chart: a day, or a month in a year.
+/// @brief One column of the Statistics tab's charts: a day, or a month in a year.
 struct ChartColumn
 {
-  std::string label;    ///< The text under the column; empty for none.
-  int taken = 0;        ///< Breaks taken.
-  int skipped = 0;      ///< Breaks skipped.
-  std::string detail;   ///< The numbers in a sentence, for the detail line and screen readers.
-  bool future = false;  ///< The column starts after today, so it has no data yet.
+  std::string label;                 ///< The text under the column; empty for none.
+  int taken = 0;                     ///< Breaks taken.
+  int skipped = 0;                   ///< Breaks skipped.
+  std::int64_t tracked_seconds = 0;  ///< Time tracked.
+  std::string breaks_detail;  ///< The breaks in a sentence, for the detail line and screen readers.
+  std::string time_detail;    ///< The time tracked in a sentence, likewise.
+  bool future = false;        ///< The column starts after today, so it has no data yet.
 
   bool operator==(const ChartColumn&) const = default;
 };
@@ -53,10 +55,16 @@ struct PeriodReport
   std::vector<ChartColumn> columns;     ///< The days, or the months of a year, in order.
   std::optional<int> current_column;    ///< Today's column, or this month's in a year.
   ChartAxis breaks_axis;                ///< Breaks taken and skipped per column.
+  ChartAxis time_axis;                  ///< Minutes tracked per column.
   int breaks_taken = 0;
   int breaks_skipped = 0;
   std::int64_t tracked_seconds = 0;
+  int active_days = 0;       ///< Days with at least a minute tracked.
   std::string tracked_time;  ///< From FormatTrackedTime().
+  /// The time tracked per active day, or nullopt without one. A day the computer was not used
+  /// does not lower it.
+  std::optional<std::int64_t> average_seconds;
+  std::string daily_average;  ///< average_seconds from FormatTrackedTime(), or a dash.
 
   bool operator==(const PeriodReport&) const = default;
 };
@@ -68,6 +76,10 @@ struct PeriodReport
 /// @brief A chart scale with round steps (1, 2 or 5 times a power of ten) and at most five
 /// gridlines above zero that reaches @p largest. The scale never ends below 4.
 [[nodiscard]] ChartAxis NiceChartAxis(int largest);
+
+/// @brief A scale in minutes that reaches @p largest_seconds: 15-minute steps up to an hour,
+/// then round numbers of hours as in NiceChartAxis().
+[[nodiscard]] ChartAxis NiceTimeAxis(std::int64_t largest_seconds);
 
 /// @brief "Mon" to "Sun".
 [[nodiscard]] std::string WeekdayName(std::chrono::year_month_day date);
@@ -95,7 +107,7 @@ struct PeriodReport
 /// "29 Dec 2025 – 4 Jan 2026", "December 2026" or "2026".
 [[nodiscard]] std::string PeriodTitle(UsagePeriod period, std::chrono::year_month_day date);
 
-/// @brief The columns and the totals of the period that holds @p date, as seen on @p today.
+/// @brief The charts and the totals of the period that holds @p date, as seen on @p today.
 ///
 /// A week labels every column with its weekday, a month labels its Mondays with their date, and
 /// a year labels its months.

@@ -28,6 +28,9 @@ constexpr std::array<std::string_view, 12> kMonthNames = {
 /// UTF-8 for "–", which separates the two ends of a week in its title.
 constexpr std::string_view kEnDash = "\xE2\x80\x93";
 
+/// A day counts towards the daily average from this much time tracked on.
+constexpr std::int64_t kActiveDaySeconds = 60;
+
 year_month_day AddDays(year_month_day date, int count)
 {
   return year_month_day{sys_days{date} + days{count}};
@@ -74,15 +77,24 @@ std::string DayName(year_month_day date, year_month_day today)
   return WeekdayName(date) + " " + ShortDate(date);
 }
 
-/// All the numbers of a day or a month in one sentence: "<name>: 12 breaks taken, 2 skipped,
-/// 5 h 32 min tracked", or "<name>: nothing tracked".
-std::string Detail(const std::string& name, int taken, int skipped, std::int64_t tracked_seconds)
+/// "<name>: 12 breaks taken, 2 skipped", or "<name>: no breaks".
+std::string BreaksDetail(const std::string& name, int taken, int skipped)
 {
-  if (taken == 0 && skipped == 0 && tracked_seconds < 60)
+  if (taken == 0 && skipped == 0)
+  {
+    return name + ": no breaks";
+  }
+  return std::format("{}: {} taken, {} skipped", name, CountOf(taken, "break", "breaks"), skipped);
+}
+
+/// "<name>: 5 h 32 min tracked", or "<name>: nothing tracked".
+std::string TimeDetail(const std::string& name, std::int64_t tracked_seconds)
+{
+  if (tracked_seconds < kActiveDaySeconds)
   {
     return name + ": nothing tracked";
   }
-  return name + ": " + Numbers(taken, skipped, tracked_seconds);
+  return std::format("{}: {} tracked", name, FormatTrackedTime(tracked_seconds));
 }
 
 std::string FutureDetail(const std::string& name)
@@ -99,8 +111,10 @@ void AddDayColumns(PeriodReport& report, const std::vector<DailyUsage>& usage, y
     const auto date = AddDays(report.first, index);
     const std::string name = DayName(date, today);
 
-    ChartColumn column{
-        .taken = day.BreaksTaken(), .skipped = day.BreaksSkipped(), .future = date > today};
+    ChartColumn column{.taken = day.BreaksTaken(),
+                       .skipped = day.BreaksSkipped(),
+                       .tracked_seconds = day.tracked_seconds,
+                       .future = date > today};
     if (report.period == UsagePeriod::kWeek)
     {
       column.label = WeekdayName(date);
@@ -109,8 +123,10 @@ void AddDayColumns(PeriodReport& report, const std::vector<DailyUsage>& usage, y
     {
       column.label = ShortDate(date);
     }
-    column.detail = column.future ? FutureDetail(name)
-                                  : Detail(name, column.taken, column.skipped, day.tracked_seconds);
+    column.breaks_detail =
+        column.future ? FutureDetail(name) : BreaksDetail(name, column.taken, column.skipped);
+    column.time_detail =
+        column.future ? FutureDetail(name) : TimeDetail(name, column.tracked_seconds);
     if (date == today)
     {
       report.current_column = index;
@@ -128,6 +144,7 @@ void AddMonthColumns(PeriodReport& report, const std::vector<DailyUsage>& usage,
     int taken = 0;
     int skipped = 0;
     std::int64_t tracked_seconds = 0;
+    int active_days = 0;
   };
   std::array<MonthSums, 12> sums{};
   for (int index = 0; index < static_cast<int>(usage.size()); ++index)
@@ -137,6 +154,7 @@ void AddMonthColumns(PeriodReport& report, const std::vector<DailyUsage>& usage,
     month.taken += day.BreaksTaken();
     month.skipped += day.BreaksSkipped();
     month.tracked_seconds += day.tracked_seconds;
+    month.active_days += day.tracked_seconds >= kActiveDaySeconds ? 1 : 0;
   }
 
   for (unsigned index = 0; index < sums.size(); ++index)
@@ -149,9 +167,23 @@ void AddMonthColumns(PeriodReport& report, const std::vector<DailyUsage>& usage,
     ChartColumn column{.label = std::string(MonthAbbreviation(first_day.month())),
                        .taken = month.taken,
                        .skipped = month.skipped,
+                       .tracked_seconds = month.tracked_seconds,
                        .future = first_day > today};
-    column.detail = column.future ? FutureDetail(name)
-                                  : Detail(name, month.taken, month.skipped, month.tracked_seconds);
+    if (column.future)
+    {
+      column.breaks_detail = FutureDetail(name);
+      column.time_detail = FutureDetail(name);
+    }
+    else
+    {
+      column.breaks_detail = BreaksDetail(name, month.taken, month.skipped);
+      column.time_detail = TimeDetail(name, month.tracked_seconds);
+      if (month.active_days > 0)
+      {
+        column.time_detail += std::format(
+            ", {} per active day", FormatTrackedTime(month.tracked_seconds / month.active_days));
+      }
+    }
     if (today.year() == first_day.year() && today.month() == first_day.month())
     {
       report.current_column = static_cast<int>(index);
@@ -197,6 +229,20 @@ ChartAxis NiceChartAxis(int largest)
       }
     }
   }
+}
+
+ChartAxis NiceTimeAxis(std::int64_t largest_seconds)
+{
+  constexpr int kMinutesPerHour = 60;
+  constexpr int kQuarterHour = 15;
+  const std::int64_t minutes = (std::max<std::int64_t>(largest_seconds, 0) + 59) / 60;
+  if (minutes <= kMinutesPerHour)
+  {
+    return {.max = kMinutesPerHour, .step = kQuarterHour};
+  }
+  const auto hours = static_cast<int>((minutes + kMinutesPerHour - 1) / kMinutesPerHour);
+  const ChartAxis axis = NiceChartAxis(hours);
+  return {.max = axis.max * kMinutesPerHour, .step = axis.step * kMinutesPerHour};
 }
 
 std::string WeekdayName(year_month_day date)
@@ -301,6 +347,7 @@ PeriodReport BuildPeriodReport(const UsageHistory& history, UsagePeriod period, 
     report.breaks_taken += day.BreaksTaken();
     report.breaks_skipped += day.BreaksSkipped();
     report.tracked_seconds += day.tracked_seconds;
+    report.active_days += day.tracked_seconds >= kActiveDaySeconds ? 1 : 0;
   }
 
   if (period == UsagePeriod::kYear)
@@ -313,12 +360,24 @@ PeriodReport BuildPeriodReport(const UsageHistory& history, UsagePeriod period, 
   }
 
   int most_breaks = 0;
+  std::int64_t most_seconds = 0;
   for (const ChartColumn& column : report.columns)
   {
     most_breaks = std::max(most_breaks, column.taken + column.skipped);
+    most_seconds = std::max(most_seconds, column.tracked_seconds);
   }
   report.breaks_axis = NiceChartAxis(most_breaks);
+  report.time_axis = NiceTimeAxis(most_seconds);
   report.tracked_time = FormatTrackedTime(report.tracked_seconds);
+  if (report.active_days > 0)
+  {
+    report.average_seconds = report.tracked_seconds / report.active_days;
+    report.daily_average = FormatTrackedTime(*report.average_seconds);
+  }
+  else
+  {
+    report.daily_average = std::string(kEnDash);
+  }
   return report;
 }
 

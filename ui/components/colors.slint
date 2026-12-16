@@ -21,4 +21,8 @@ export global AppColors {
     out property <brush> chart-grid: Palette.foreground.with-alpha(0.08);
     out property <brush> chart-baseline: Palette.foreground.with-alpha(0.22);
     out property <brush> chart-hover: Palette.foreground.with-alpha(0.05);
+    // Time tracked is the only series of its chart, so it takes the accent too. The daily average
+    // crosses it as a line in the text color.
+    out property <brush> chart-time: Palette.accent-background;
+    out property <brush> chart-average: Palette.foreground.with-alpha(0.75);
 }

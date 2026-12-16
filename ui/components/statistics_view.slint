@@ -1,5 +1,5 @@
-// The Statistics tab: breaks per day of a week or month, or per month of a year, and the
-// totals.
+// The Statistics tab: breaks and time tracked per day of a week or month, or per month of a
+// year, and the totals.
 // Import with: import { StatisticsView, StatisticsColumn, StatisticsSummary } from "components/statistics_view.slint";
 
 import { Button, Palette, ScrollView } from "std-widgets.slint";
@@ -9,19 +9,22 @@ import { SegmentedControl } from "segmented_control.slint";
 import { StatCard, StatTile } from "stat_tile.slint";
 import { Fonts } from "typography.slint";
 
-// One column of the chart: a day, or a month in a year.
+// One column of the charts: a day, or a month in a year.
 export struct StatisticsColumn {
     // The text under the column; empty for none.
     label: string,
     taken: int,
     skipped: int,
-    // The numbers in a sentence, for the line under the chart and for screen readers.
-    detail: string,
+    // Time tracked, in whole minutes.
+    minutes: int,
+    // The numbers in a sentence, for the line under each chart and for screen readers.
+    breaks-detail: string,
+    time-detail: string,
     // After today: no data yet, and nothing to open.
     future: bool,
 }
 
-// What the tab shows, apart from the rows of the chart.
+// What the tab shows, apart from the rows of the charts.
 export struct StatisticsSummary {
     // 0 for a week, 1 for a month, 2 for a year.
     period: int,
@@ -33,24 +36,32 @@ export struct StatisticsSummary {
     taken: int,
     skipped: int,
     tracked: string,
-    // The column the line under the chart shows while none is pointed at, or -1.
+    tracked-minutes: int,
+    // The time tracked per day with at least a minute of it.
+    daily-average: string,
+    // The column the lines under the charts show while none is pointed at, or -1.
     current-column: int,
-    // The values at the top of the chart and between its gridlines.
+    // The values at the top of the charts and between their gridlines; minutes for the time.
     breaks-axis-max: int,
     breaks-axis-step: int,
+    time-axis-max: int,
+    time-axis-step: int,
+    // The daily average as a line across the time chart, in minutes; 0 for none.
+    average-minutes: int,
 }
 
-// A color key and its name.
+// A color key and its name: a square, or a short line for a line in the chart.
 component LegendItem inherits HorizontalLayout {
     in property <brush> swatch;
     in property <string> text;
+    in property <bool> line: false;
     spacing: 6px;
 
     Rectangle {
-        width: 10px;
-        height: 10px;
+        width: root.line ? 14px : 10px;
+        height: root.line ? 2px : 10px;
         y: (parent.height - self.height) / 2;
-        border-radius: 2px;
+        border-radius: root.line ? 1px : 2px;
         background: root.swatch;
     }
 
@@ -79,14 +90,19 @@ component DetailLine inherits Text {
     color: AppColors.secondary-text;
 }
 
-// Columns over a value scale with gridlines, values on the left and labels underneath: the taken
-// breaks in the accent color with the skipped ones stacked on top in gray, 2px apart.
+// Columns over a value scale with gridlines, values on the left and labels underneath. With
+// time set, a column is the minutes tracked; otherwise the taken breaks in the accent color with
+// the skipped ones stacked on top in gray, 2px apart. Both charts have the same margins, so
+// their columns line up.
 component ColumnChart inherits Rectangle {
     in property <[StatisticsColumn]> columns;
+    in property <bool> time: false;
     in property <int> axis-max: 4;
     in property <int> axis-step: 1;
-    // The column to highlight, or -1.
+    // The column to highlight, the same in both charts, or -1.
     in property <int> highlight: -1;
+    // A line across the chart at this value; 0 for none.
+    in property <int> average: 0;
     in property <bool> clickable: false;
     in property <bool> empty: false;
     in property <string> empty-text;
@@ -111,6 +127,11 @@ component ColumnChart inherits Rectangle {
         max(0, min(root.columns.length - 1, floor(x / root.slot)))
     }
 
+    // Whole hours as "2 h", less than an hour in minutes.
+    pure function scale-label(value: int) -> string {
+        !root.time || value == 0 ? "\{value}" : value < 60 ? "\{value} min" : "\{floor(value / 60)} h"
+    }
+
     // Gridlines, the baseline darker, with their values on the left.
     for line in root.gridlines + 1: Rectangle {
         x: root.axis-width;
@@ -124,7 +145,7 @@ component ColumnChart inherits Rectangle {
             y: -8px;
             width: root.axis-width - 8px;
             height: 16px;
-            text: "\{line * root.axis-step}";
+            text: root.scale-label(line * root.axis-step);
             font-size: Fonts.hint;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -135,6 +156,7 @@ component ColumnChart inherits Rectangle {
     for column[index] in root.columns: Rectangle {
         property <length> taken-height: root.plot-height * column.taken * root.scale;
         property <length> skipped-height: root.plot-height * column.skipped * root.scale;
+        property <length> time-height: root.plot-height * column.minutes * root.scale;
         property <length> column-x: (self.width - root.column-width) / 2;
         // Where the label would start centered under the column, kept inside the chart.
         property <length> label-x: max(0px, min(root.width - root.label-width, self.x + (self.width - root.label-width) / 2));
@@ -145,10 +167,10 @@ component ColumnChart inherits Rectangle {
         height: root.plot-height;
         background: index == root.highlight ? AppColors.chart-hover : transparent;
         accessible-role: text;
-        accessible-label: column.detail;
+        accessible-label: root.time ? column.time-detail : column.breaks-detail;
 
         // The data end is rounded, the baseline end square.
-        if column.taken > 0: Rectangle {
+        if !root.time && column.taken > 0: Rectangle {
             x: parent.column-x;
             width: root.column-width;
             height: max(1px, parent.taken-height);
@@ -158,13 +180,23 @@ component ColumnChart inherits Rectangle {
             border-top-right-radius: self.border-top-left-radius;
         }
 
-        if column.skipped > 0: Rectangle {
+        if !root.time && column.skipped > 0: Rectangle {
             property <length> gap: column.taken > 0 ? 2px : 0px;
             x: parent.column-x;
             width: root.column-width;
             height: max(1px, parent.skipped-height - self.gap);
             y: parent.height - parent.taken-height - self.gap - self.height;
             background: AppColors.chart-skipped;
+            border-top-left-radius: min(4px, self.height / 2);
+            border-top-right-radius: self.border-top-left-radius;
+        }
+
+        if root.time && column.minutes > 0: Rectangle {
+            x: parent.column-x;
+            width: root.column-width;
+            height: max(1px, parent.time-height);
+            y: parent.height - self.height;
+            background: AppColors.chart-time;
             border-top-left-radius: min(4px, self.height / 2);
             border-top-right-radius: self.border-top-left-radius;
         }
@@ -177,6 +209,21 @@ component ColumnChart inherits Rectangle {
             font-size: Fonts.hint;
             horizontal-alignment: center;
             color: AppColors.secondary-text;
+        }
+    }
+
+    // Drawn over the columns, with a ring in the card color so it stays visible on them.
+    if root.average > 0: Rectangle {
+        x: root.axis-width;
+        y: root.plot-height * (1 - min(1, root.average * root.scale)) - 2px;
+        width: root.plot-width;
+        height: 4px;
+        background: AppColors.card-background;
+
+        Rectangle {
+            y: 1px;
+            height: 2px;
+            background: AppColors.chart-average;
         }
     }
 
@@ -218,10 +265,11 @@ export component StatisticsView inherits Rectangle {
     // A month of the year, or a day of the month to see its week.
     callback open-column(int);
 
-    // The column under the pointer, or -1.
-    out property <int> hovered-column: breaks-chart.hovered-index;
-    // The line under the chart: the pointed-at column, or today's, or a hint.
-    out property <string> detail: root.has-shown-column ? root.columns[root.shown-column].detail : root.hint;
+    // The column under the pointer in either chart, or -1.
+    out property <int> hovered-column: breaks-chart.hovered-index >= 0 ? breaks-chart.hovered-index : time-chart.hovered-index;
+    // The lines under the charts: the pointed-at column, or today's, or a hint.
+    out property <string> breaks-detail: root.has-shown-column ? root.columns[root.shown-column].breaks-detail : root.hint;
+    out property <string> time-detail: root.has-shown-column ? root.columns[root.shown-column].time-detail : root.hint;
 
     private property <string> unit: ["week", "month", "year"][root.summary.period];
     private property <int> shown-column: root.hovered-column >= 0 ? root.hovered-column : root.summary.current-column;
@@ -229,8 +277,8 @@ export component StatisticsView inherits Rectangle {
     private property <string> hint: root.summary.period == 0 ? "Point at a day for its numbers" : root.summary.period == 1 ? "Point at a day for its numbers, click it for its week" : "Point at a month for its numbers, click it to open it";
 
     // Scrolls only up and down. The content has a position of its own, so the scroll view does
-    // not size itself from it, which would loop: the line under the chart follows the column
-    // under the pointer, which follows the chart width, which would follow the line.
+    // not size itself from it, which would loop: the lines under the charts follow the column
+    // under the pointer, which follows the chart width, which would follow the lines.
     ScrollView {
         content-width: self.visible-width;
         content-height: content.preferred-height;
@@ -313,6 +361,11 @@ export component StatisticsView inherits Rectangle {
                         value: root.summary.tracked;
                         label: "Time tracked";
                     }
+
+                    StatTile {
+                        value: root.summary.daily-average;
+                        label: "Per active day";
+                    }
                 }
             }
 
@@ -354,7 +407,48 @@ export component StatisticsView inherits Rectangle {
                     }
 
                     DetailLine {
-                        text: root.detail;
+                        text: root.breaks-detail;
+                    }
+                }
+            }
+
+            StatCard {
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 14px;
+
+                        CardTitle {
+                            text: root.summary.period == 2 ? "Time tracked per month" : "Time tracked per day";
+                        }
+
+                        if root.summary.average-minutes > 0: LegendItem {
+                            swatch: AppColors.chart-average;
+                            text: "Average per active day";
+                            line: true;
+                        }
+                    }
+
+                    time-chart := ColumnChart {
+                        columns: root.columns;
+                        time: true;
+                        axis-max: root.summary.time-axis-max;
+                        axis-step: root.summary.time-axis-step;
+                        highlight: root.hovered-column;
+                        average: root.summary.average-minutes;
+                        clickable: root.summary.period != 0;
+                        empty: root.summary.tracked-minutes == 0;
+                        empty-text: "Nothing tracked in this " + root.unit;
+                        height: 140px;
+                        clicked(index) => {
+                            root.open-column(index);
+                        }
+                    }
+
+                    DetailLine {
+                        text: root.time-detail;
                     }
                 }
             }

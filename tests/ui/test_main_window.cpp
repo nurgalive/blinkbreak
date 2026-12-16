@@ -176,15 +176,17 @@ std::shared_ptr<slint::VectorModel<ui_test_main_window::StatisticsColumn>> TwoSt
 {
   auto columns = std::make_shared<slint::VectorModel<ui_test_main_window::StatisticsColumn>>();
   ui_test_main_window::StatisticsColumn yesterday{};
-  yesterday.detail = "Yesterday: 3 breaks taken, 0 skipped, 1 h tracked";
+  yesterday.breaks_detail = "Yesterday: 3 breaks taken, 0 skipped";
+  yesterday.time_detail = "Yesterday: 1 h tracked";
   ui_test_main_window::StatisticsColumn today{};
-  today.detail = "Today: 1 break taken, 0 skipped, 20 min tracked";
+  today.breaks_detail = "Today: 1 break taken, 0 skipped";
+  today.time_detail = "Today: 20 min tracked";
   columns->push_back(yesterday);
   columns->push_back(today);
   return columns;
 }
 
-/// @test Without a pointer over the chart, the line under it gives the current column.
+/// @test Without a pointer over the charts, the lines under them give the current column.
 TEST(MainWindowUiTest, StatisticsDetailShowsTheCurrentColumn)
 {
   auto window = MainWindow::create();
@@ -193,11 +195,11 @@ TEST(MainWindowUiTest, StatisticsDetailShowsTheCurrentColumn)
   summary.current_column = 1;
   window->set_statistics_summary(summary);
 
-  EXPECT_EQ(ToStdString(window->get_statistics_detail()),
-            "Today: 1 break taken, 0 skipped, 20 min tracked");
+  EXPECT_EQ(ToStdString(window->get_statistics_breaks_detail()), "Today: 1 break taken, 0 skipped");
+  EXPECT_EQ(ToStdString(window->get_statistics_time_detail()), "Today: 20 min tracked");
 }
 
-/// @test A period without today shows a hint under the chart instead.
+/// @test A period without today shows a hint under the charts instead.
 TEST(MainWindowUiTest, StatisticsDetailWithoutACurrentColumnIsAHint)
 {
   auto window = MainWindow::create();
@@ -205,11 +207,11 @@ TEST(MainWindowUiTest, StatisticsDetailWithoutACurrentColumnIsAHint)
   ui_test_main_window::StatisticsSummary summary{};
   summary.current_column = -1;
   window->set_statistics_summary(summary);
-  EXPECT_EQ(ToStdString(window->get_statistics_detail()), "Point at a day for its numbers");
+  EXPECT_EQ(ToStdString(window->get_statistics_breaks_detail()), "Point at a day for its numbers");
 
   summary.period = 2;
   window->set_statistics_summary(summary);
-  EXPECT_EQ(ToStdString(window->get_statistics_detail()),
+  EXPECT_EQ(ToStdString(window->get_statistics_time_detail()),
             "Point at a month for its numbers, click it to open it");
 }
 
@@ -227,6 +229,8 @@ slint::ComponentHandle<MainWindow> StatisticsWindow(
   window->set_current_tab(1);
   summary.breaks_axis_max = 4;
   summary.breaks_axis_step = 1;
+  summary.time_axis_max = 60;
+  summary.time_axis_step = 15;
   window->set_statistics_summary(summary);
   window->set_statistics_columns(columns);
   return window;
@@ -260,28 +264,49 @@ float ScanDown(float from, Reached reached)
   return -1;
 }
 
-/// @test Pointing at a column gives its numbers under the chart; leaving it, today's again.
-TEST(MainWindowUiTest, StatisticsPointerShowsTheColumnUnderTheChart)
+/// @test Pointing at a column of either chart shows that column under both charts.
+TEST(MainWindowUiTest, StatisticsPointerShowsTheColumnUnderBothCharts)
 {
   ui_test_main_window::StatisticsSummary summary{};
   summary.current_column = 1;
   summary.taken = 4;
+  summary.tracked_minutes = 80;
   auto window = StatisticsWindow(TwoStatisticsDays(), summary);
-  const auto detail = [&] { return ToStdString(window->get_statistics_detail()); };
-  const std::string today = "Today: 1 break taken, 0 skipped, 20 min tracked";
+  const auto breaks_detail = [&] { return ToStdString(window->get_statistics_breaks_detail()); };
+  const auto time_detail = [&] { return ToStdString(window->get_statistics_time_detail()); };
+  // The left half of the charts is the first of the two columns.
+  const float x = 150;
 
-  // The left half of the chart is the first of the two columns.
-  const float chart = ScanDown(kBelowTheTabs,
-                               [&](float y)
-                               {
-                                 MovePointer(window, 150, y);
-                                 return detail() != today;
-                               });
-  ASSERT_GE(chart, 0) << "no column under the pointer";
-  EXPECT_EQ(detail(), "Yesterday: 3 breaks taken, 0 skipped, 1 h tracked");
+  const float breaks_chart = ScanDown(kBelowTheTabs,
+                                      [&](float y)
+                                      {
+                                        MovePointer(window, x, y);
+                                        return breaks_detail() != "Today: 1 break taken, 0 skipped";
+                                      });
+  ASSERT_GE(breaks_chart, 0) << "no column under the pointer";
+  EXPECT_EQ(breaks_detail(), "Yesterday: 3 breaks taken, 0 skipped");
+  EXPECT_EQ(time_detail(), "Yesterday: 1 h tracked");
 
   window->window().dispatch_pointer_exit_event();
-  EXPECT_EQ(detail(), today);
+  EXPECT_EQ(breaks_detail(), "Today: 1 break taken, 0 skipped");
+
+  // Below the breaks chart, then on the time chart.
+  const float gap = ScanDown(breaks_chart,
+                             [&](float y)
+                             {
+                               MovePointer(window, x, y);
+                               return breaks_detail() == "Today: 1 break taken, 0 skipped";
+                             });
+  ASSERT_GE(gap, 0);
+  const float time_chart = ScanDown(gap,
+                                    [&](float y)
+                                    {
+                                      MovePointer(window, x, y);
+                                      return breaks_detail() != "Today: 1 break taken, 0 skipped";
+                                    });
+  ASSERT_GE(time_chart, 0) << "the time chart does not show the column under the pointer";
+  EXPECT_EQ(time_detail(), "Yesterday: 1 h tracked");
+  EXPECT_EQ(breaks_detail(), "Yesterday: 3 breaks taken, 0 skipped");
 }
 
 /// @test A click on a column of a month or a year opens it; a week's columns open nothing.

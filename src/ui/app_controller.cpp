@@ -5,11 +5,13 @@
 
 #include <slint.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <format>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -60,13 +62,21 @@ using blinkbreak_main_window_ui::StatisticsSummary;
 /// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
 constexpr int kSettingsTab = 2;
 
+int WholeMinutes(std::int64_t seconds)
+{
+  return static_cast<int>(
+      std::clamp<std::int64_t>(seconds / 60, 0, std::numeric_limits<int>::max()));
+}
+
 StatisticsColumn ToStatisticsColumn(const ChartColumn& column)
 {
   StatisticsColumn row{};
   row.label = slint::SharedString(column.label);
   row.taken = column.taken;
   row.skipped = column.skipped;
-  row.detail = slint::SharedString(column.detail);
+  row.minutes = WholeMinutes(column.tracked_seconds);
+  row.breaks_detail = slint::SharedString(column.breaks_detail);
+  row.time_detail = slint::SharedString(column.time_detail);
   row.future = column.future;
   return row;
 }
@@ -84,9 +94,17 @@ StatisticsSummary ToStatisticsSummary(const PeriodReport& report, std::chrono::y
   summary.taken = report.breaks_taken;
   summary.skipped = report.breaks_skipped;
   summary.tracked = slint::SharedString(report.tracked_time);
+  summary.tracked_minutes = WholeMinutes(report.tracked_seconds);
+  summary.daily_average = slint::SharedString(report.daily_average);
   summary.current_column = report.current_column.value_or(-1);
   summary.breaks_axis_max = report.breaks_axis.max;
   summary.breaks_axis_step = report.breaks_axis.step;
+  summary.time_axis_max = report.time_axis.max;
+  summary.time_axis_step = report.time_axis.step;
+  // A year's columns are months, which a daily average does not compare with.
+  summary.average_minutes = report.period != UsagePeriod::kYear && report.average_seconds
+                                ? WholeMinutes(*report.average_seconds)
+                                : 0;
   return summary;
 }
 

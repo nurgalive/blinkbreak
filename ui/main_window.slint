@@ -122,7 +122,8 @@ export component MainWindow inherits Window {
     in property <[StatisticsColumn]> statistics-columns;
     in property <StatisticsSummary> statistics-summary;
     in property <string> statistics-all-time;
-    out property <string> statistics-detail: statistics_view.detail;
+    out property <string> statistics-breaks-detail: statistics_view.breaks-detail;
+    out property <string> statistics-time-detail: statistics_view.time-detail;
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
     in property <bool> can-break-now: false;

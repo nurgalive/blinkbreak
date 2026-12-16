@@ -893,18 +893,23 @@ TEST_F(AppControllerTest, StatisticsTabShowsTheCurrentWeek)
   EXPECT_EQ(summary.taken, 6);
   EXPECT_EQ(summary.skipped, 1);
   EXPECT_EQ(ToStdString(summary.tracked), "1 h 30 min");
+  EXPECT_EQ(ToStdString(summary.daily_average), "1 h 30 min");
+  EXPECT_EQ(summary.average_minutes, 90);
   EXPECT_EQ(summary.breaks_axis_max, 4);
+  EXPECT_EQ(summary.time_axis_max, 240);
   EXPECT_EQ(summary.current_column, 1);
 
   const auto columns = Window()->get_statistics_columns();
   ASSERT_EQ(columns->row_count(), 7U);
   EXPECT_EQ(ToStdString(columns->row_data(0)->label), "Mon");
   EXPECT_EQ(columns->row_data(0)->taken, 4);
+  EXPECT_EQ(columns->row_data(0)->minutes, 90);
   EXPECT_EQ(columns->row_data(1)->taken, 2);
   EXPECT_TRUE(columns->row_data(2)->future);
 
-  EXPECT_EQ(ToStdString(Window()->get_statistics_detail()),
-            "Today: 2 breaks taken, 1 skipped, 0 min tracked");
+  EXPECT_EQ(ToStdString(Window()->get_statistics_breaks_detail()),
+            "Today: 2 breaks taken, 1 skipped");
+  EXPECT_EQ(ToStdString(Window()->get_statistics_time_detail()), "Today: nothing tracked");
   EXPECT_EQ(ToStdString(Window()->get_statistics_all_time()),
             "Since 5 Dec 2026: 11 breaks taken, 1 skipped, 1 h 30 min tracked");
 }
@@ -923,8 +928,9 @@ TEST_F(AppControllerTest, StatisticsTabSwitchesToTheMonthAndTheYear)
 
   Window()->invoke_statistics_period_selected(2);
   harness_.Pump();
-  EXPECT_EQ(Window()->get_statistics_summary().period, 2);
+  const auto summary = Window()->get_statistics_summary();
   EXPECT_EQ(StatisticsTitle(Window()), "2026");
+  EXPECT_EQ(summary.average_minutes, 0) << "no daily average across monthly columns";
   EXPECT_EQ(Window()->get_statistics_columns()->row_count(), 12U);
 
   Window()->invoke_statistics_period_selected(0);
@@ -1033,6 +1039,7 @@ TEST_F(AppControllerTest, StatisticsTabCountsANewBreak)
 
   EXPECT_EQ(Window()->get_statistics_summary().taken, 1);
   EXPECT_EQ(Window()->get_statistics_columns()->row_data(1)->taken, 1);
+  EXPECT_EQ(Window()->get_statistics_columns()->row_data(1)->minutes, 1);
 }
 
 TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
@@ -1048,7 +1055,8 @@ TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
   EXPECT_EQ(columns->row_data(2)->taken, 0);
   EXPECT_FALSE(columns->row_data(2)->future);
   EXPECT_EQ(columns->row_data(1)->taken, 1);
-  EXPECT_EQ(ToStdString(columns->row_data(1)->detail).rfind("Yesterday: 1 break taken", 0), 0U);
+  EXPECT_EQ(ToStdString(columns->row_data(1)->breaks_detail),
+            "Yesterday: 1 break taken, 0 skipped");
 }
 
 TEST_F(AppControllerTest, HistorySurvivesARestart)

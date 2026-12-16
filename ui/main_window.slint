@@ -88,6 +88,7 @@ export component MainWindow inherits Window {
     callback statistics-open-column(int);
     // A day of the year calendar, to see its week.
     callback statistics-open-calendar-day(int);
+    callback statistics-clear-history();
 
     // Set from C++: the version from version.hpp, and the build date and commit.
     in property <string> app-version: "0.0.0";
@@ -129,6 +130,7 @@ export component MainWindow inherits Window {
     out property <string> statistics-breaks-detail: statistics_view.breaks-detail;
     out property <string> statistics-time-detail: statistics_view.time-detail;
     out property <string> statistics-calendar-detail: statistics_view.calendar-default-detail;
+    out property <bool> statistics-confirming-clear: statistics_view.confirming-clear;
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
     in property <bool> can-break-now: false;
@@ -185,6 +187,19 @@ export component MainWindow inherits Window {
     private property <ColorScheme> active-color-scheme: root.theme-follow-system ? ColorScheme.unknown : (root.theme-dark-mode ? ColorScheme.dark : ColorScheme.light);
 
     in-out property <ColorScheme> palette-color-scheme <=> Palette.color-scheme;
+    // What the Statistics tab's Clear history, Cancel and Delete history buttons do.
+    public function statistics-request-clear() {
+        statistics_view.request-clear();
+    }
+
+    public function statistics-cancel-clear() {
+        statistics_view.cancel-clear();
+    }
+
+    public function statistics-confirm-clear() {
+        statistics_view.confirm-clear();
+    }
+
     init => {
         root.palette-color-scheme = root.active-color-scheme;
     }
@@ -327,6 +342,9 @@ export component MainWindow inherits Window {
                 }
                 open-calendar-day(index) => {
                     root.statistics-open-calendar-day(index);
+                }
+                clear-history => {
+                    root.statistics-clear-history();
                 }
             }
         }

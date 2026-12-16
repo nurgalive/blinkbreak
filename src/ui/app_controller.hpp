@@ -308,6 +308,10 @@ private:
   /// @brief Handles a click on a day of the year calendar: opens its week. UI thread.
   void OnStatisticsCalendarDayOpened(int index);
 
+  /// @brief Deletes the usage history, after the user confirmed it on the Statistics tab. The
+  /// timer thread writes the empty history at its next tick. UI thread.
+  void OnClearUsageHistory();
+
   /// @brief Handles the idle detector's idle event, relayed to the UI thread.
   void OnUserIdle();
 
@@ -341,9 +345,10 @@ private:
   /// @brief Today's date, from the options or the local clock.
   [[nodiscard]] std::chrono::year_month_day Today() const;
 
-  /// @brief Writes the usage history to statistics.json when a break was counted, or when time
-  /// was tracked and the save interval has passed; with @p final_save, after any change. Do not
-  /// hold mutex_. Call it on the timer thread, or once the timer thread has stopped.
+  /// @brief Writes the usage history to statistics.json when a break was counted or the history
+  /// cleared, or when time was tracked and the save interval has passed; with @p final_save,
+  /// after any change. Do not hold mutex_. Call it on the timer thread, or once the timer thread
+  /// has stopped, so that only one thread writes the file.
   void PersistUsageHistory(bool final_save);
 
   /// @brief Formats duration as MM:SS string.
@@ -408,8 +413,9 @@ private:
   // Usage history, guarded by mutex_ except for the path, which Initialize() sets.
   UsageHistory usage_history_;
   std::filesystem::path statistics_path_;
-  bool usage_breaks_unsaved_ = false;  ///< A break was counted since the last save.
-  DurationMs usage_time_unsaved_{0};   ///< Time tracked since the last save.
+  /// A break was counted or the history cleared since the last save.
+  bool usage_save_due_ = false;
+  DurationMs usage_time_unsaved_{0};                      ///< Time tracked since the last save.
   std::chrono::steady_clock::time_point usage_saved_at_;  ///< When the history was last saved.
   bool usage_save_failing_ = false;   ///< The last save failed. Only PersistUsageHistory() uses it.
   std::uint64_t usage_revision_ = 0;  ///< Grows when a number the Statistics tab shows changes.

@@ -1,5 +1,5 @@
 // The Statistics tab: breaks and time tracked per day of a week or month, or per month of a
-// year with a calendar of its days, and the totals.
+// year with a calendar of its days, the totals, and clearing the history.
 // Import with: import { StatisticsView, StatisticsColumn, StatisticsSummary, StatisticsCalendarDay, StatisticsCalendarMonth } from "components/statistics_view.slint";
 
 import { Button, Palette, ScrollView } from "std-widgets.slint";
@@ -68,6 +68,7 @@ export struct StatisticsSummary {
     // The year calendar's columns, and today's day in it or -1.
     calendar-weeks: int,
     calendar-today: int,
+    has-history: bool,
 }
 
 // A color key and its name: a square, or a short line for a line in the chart.
@@ -369,6 +370,7 @@ export component StatisticsView inherits Rectangle {
     callback open-column(int);
     // A day of the year calendar, to see its week.
     callback open-calendar-day(int);
+    callback clear-history();
 
     // The column under the pointer in either chart, or -1.
     out property <int> hovered-column: breaks-chart.hovered-index >= 0 ? breaks-chart.hovered-index : time-chart.hovered-index;
@@ -377,11 +379,26 @@ export component StatisticsView inherits Rectangle {
     out property <string> time-detail: root.has-shown-column ? root.columns[root.shown-column].time-detail : root.hint;
     // The line under the calendar while no day is pointed at.
     out property <string> calendar-default-detail: root.summary.calendar-today >= 0 && root.summary.calendar-today < root.calendar-days.length ? root.calendar-days[root.summary.calendar-today].detail : "Point at a day for its numbers, click it for its week";
+    // Clear history waits for a second button, so one click cannot delete it.
+    out property <bool> confirming-clear: false;
 
     private property <string> unit: ["week", "month", "year"][root.summary.period];
     private property <int> shown-column: root.hovered-column >= 0 ? root.hovered-column : root.summary.current-column;
     private property <bool> has-shown-column: root.shown-column >= 0 && root.shown-column < root.columns.length;
     private property <string> hint: root.summary.period == 0 ? "Point at a day for its numbers" : root.summary.period == 1 ? "Point at a day for its numbers, click it for its week" : "Point at a month for its numbers, click it to open it";
+
+    public function request-clear() {
+        root.confirming-clear = true;
+    }
+
+    public function cancel-clear() {
+        root.confirming-clear = false;
+    }
+
+    public function confirm-clear() {
+        root.confirming-clear = false;
+        root.clear-history();
+    }
 
     // Scrolls only up and down. The content has a position of its own, so the scroll view does
     // not size itself from it, which would loop: the lines under the charts follow the column
@@ -606,12 +623,39 @@ export component StatisticsView inherits Rectangle {
                 }
             }
 
-            Text {
-                text: root.all-time-text;
-                font-size: Fonts.hint;
-                horizontal-alignment: center;
-                wrap: word-wrap;
-                color: AppColors.secondary-text;
+            HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: root.confirming-clear ? "Delete the whole history? This cannot be undone." : root.all-time-text;
+                    font-size: Fonts.hint;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: root.confirming-clear ? Palette.foreground : AppColors.secondary-text;
+                }
+
+                if root.confirming-clear: Button {
+                    text: "Delete history";
+                    primary: true;
+                    clicked => {
+                        root.confirm-clear();
+                    }
+                }
+
+                // Keeps its width when its text changes, so a double click lands on Cancel.
+                Button {
+                    text: root.confirming-clear ? "Cancel" : "Clear history";
+                    min-width: 120px;
+                    enabled: root.confirming-clear || root.summary.has-history;
+                    clicked => {
+                        if root.confirming-clear {
+                            root.cancel-clear();
+                        } else {
+                            root.request-clear();
+                        }
+                    }
+                }
             }
         }
     }

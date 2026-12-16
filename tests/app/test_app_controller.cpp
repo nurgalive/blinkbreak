@@ -898,6 +898,7 @@ TEST_F(AppControllerTest, StatisticsTabShowsTheCurrentWeek)
   EXPECT_EQ(summary.breaks_axis_max, 4);
   EXPECT_EQ(summary.time_axis_max, 240);
   EXPECT_EQ(summary.current_column, 1);
+  EXPECT_TRUE(summary.has_history);
 
   const auto columns = Window()->get_statistics_columns();
   ASSERT_EQ(columns->row_count(), 7U);
@@ -1083,12 +1084,14 @@ TEST_F(AppControllerTest, StatisticsTabCountsANewBreak)
 {
   harness_.Initialize(QuickConfig());
   EXPECT_EQ(Window()->get_statistics_summary().taken, 0);
+  EXPECT_FALSE(Window()->get_statistics_summary().has_history);
 
   harness_.AdvanceTime(71s);
 
   EXPECT_EQ(Window()->get_statistics_summary().taken, 1);
   EXPECT_EQ(Window()->get_statistics_columns()->row_data(1)->taken, 1);
   EXPECT_EQ(Window()->get_statistics_columns()->row_data(1)->minutes, 1);
+  EXPECT_TRUE(Window()->get_statistics_summary().has_history);
 }
 
 TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
@@ -1106,6 +1109,38 @@ TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
   EXPECT_EQ(columns->row_data(1)->taken, 1);
   EXPECT_EQ(ToStdString(columns->row_data(1)->breaks_detail),
             "Yesterday: 1 break taken, 0 skipped");
+}
+
+TEST_F(AppControllerTest, ClearHistoryEmptiesTheTabAndTheTimerCard)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  harness_.Initialize(QuickConfig());
+  ASSERT_EQ(Window()->get_today_breaks_taken(), 2);
+  Window()->invoke_statistics_previous_period();
+
+  Window()->invoke_statistics_clear_history();
+  harness_.Pump();
+
+  EXPECT_TRUE(Controller().GetUsageHistory().Entries().empty());
+  EXPECT_EQ(Window()->get_today_breaks_taken(), 0);
+  EXPECT_EQ(Window()->get_statistics_summary().taken, 0);
+  EXPECT_FALSE(Window()->get_statistics_summary().has_history);
+  EXPECT_TRUE(Window()->get_statistics_summary().is_current) << "back to the current week";
+  EXPECT_EQ(ToStdString(Window()->get_statistics_all_time()), "No history yet.");
+}
+
+TEST_F(AppControllerTest, ClearedHistoryIsSavedAtTheNextTick)
+{
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), StatisticsHistory().ToJson()));
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+
+  Window()->invoke_statistics_clear_history();
+  harness_.AdvanceTime(100ms);
+
+  EXPECT_TRUE(std::filesystem::exists(harness_.GetStatisticsPath()));
+  EXPECT_TRUE(LoadUsageHistory(harness_.GetStatisticsPath()).Entries().empty());
 }
 
 TEST_F(AppControllerTest, HistorySurvivesARestart)

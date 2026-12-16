@@ -406,6 +406,37 @@ TEST(MainWindowUiTest, StatisticsCalendarClickGivesTheDay)
   EXPECT_TRUE(opened.empty()) << "day 8 is after today";
 }
 
+/// @test Clear history asks first: only the second button deletes the history.
+TEST(MainWindowUiTest, StatisticsClearHistoryNeedsASecondButton)
+{
+  auto window = MainWindow::create();
+  CallbackSpy clear_spy;
+  window->on_statistics_clear_history([&clear_spy]() { clear_spy(); });
+  EXPECT_FALSE(window->get_statistics_confirming_clear());
+
+  window->invoke_statistics_request_clear();
+  EXPECT_TRUE(window->get_statistics_confirming_clear());
+  EXPECT_EQ(clear_spy.count, 0);
+
+  window->invoke_statistics_confirm_clear();
+  EXPECT_FALSE(window->get_statistics_confirming_clear());
+  EXPECT_EQ(clear_spy.count, 1);
+}
+
+/// @test Cancel keeps the history.
+TEST(MainWindowUiTest, StatisticsClearHistoryCanBeCancelled)
+{
+  auto window = MainWindow::create();
+  CallbackSpy clear_spy;
+  window->on_statistics_clear_history([&clear_spy]() { clear_spy(); });
+
+  window->invoke_statistics_request_clear();
+  window->invoke_statistics_cancel_clear();
+
+  EXPECT_FALSE(window->get_statistics_confirming_clear());
+  EXPECT_EQ(clear_spy.count, 0);
+}
+
 /// @test Verifies theme properties round-trip on the main window.
 TEST(MainWindowUiTest, ThemePropertiesRoundTrip)
 {

@@ -103,7 +103,7 @@ StatisticsCalendarMonth ToStatisticsCalendarMonth(const CalendarMonth& month)
 
 /// What the Statistics tab shows of @p report, apart from its rows.
 StatisticsSummary ToStatisticsSummary(const PeriodReport& report, std::chrono::year_month_day today,
-                                      bool can_go_back)
+                                      bool can_go_back, bool has_history)
 {
   StatisticsSummary summary{};
   summary.period = static_cast<int>(report.period);
@@ -127,6 +127,7 @@ StatisticsSummary ToStatisticsSummary(const PeriodReport& report, std::chrono::y
                                 : 0;
   summary.calendar_weeks = report.calendar.weeks;
   summary.calendar_today = report.calendar.today.value_or(-1);
+  summary.has_history = has_history;
   return summary;
 }
 
@@ -435,7 +436,7 @@ bool AppController::Initialize()
         {
           std::lock_guard lock(mutex_);
           usage_history_.RecordBreak(Today(), info.type, info.duration.count() > 0);
-          usage_breaks_unsaved_ = true;
+          usage_save_due_ = true;
           ++usage_revision_;
           if (info.duration.count() > 0)
           {
@@ -586,6 +587,7 @@ bool AppController::Initialize()
   ui->on_statistics_current_period([this]() { ShowStatisticsPeriod(statistics_period_, Today()); });
   ui->on_statistics_open_column([this](int index) { OnStatisticsColumnOpened(index); });
   ui->on_statistics_open_calendar_day([this](int index) { OnStatisticsCalendarDayOpened(index); });
+  ui->on_statistics_clear_history([this]() { OnClearUsageHistory(); });
   UpdateStatisticsView();
   ui->set_is_running(is_running_);
   ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
@@ -1426,12 +1428,12 @@ void AppController::PersistUsageHistory(bool final_save)
     const bool time_due =
         usage_time_unsaved_ > DurationMs::zero() &&
         (final_save || now - usage_saved_at_ >= options_.statistics_save_interval);
-    if ((!usage_breaks_unsaved_ && !time_due) || statistics_path_.empty())
+    if ((!usage_save_due_ && !time_due) || statistics_path_.empty())
     {
       return;
     }
     json = usage_history_.ToJson();
-    usage_breaks_unsaved_ = false;
+    usage_save_due_ = false;
     usage_time_unsaved_ = DurationMs::zero();
     usage_saved_at_ = now;
   }
@@ -1636,7 +1638,7 @@ void AppController::UpdateUI()
         ++short_break_count_;
         ++short_idle_skipped_count_;
         usage_history_.RecordIdleBreak(Today(), BreakType::kShort);
-        usage_breaks_unsaved_ = true;
+        usage_save_due_ = true;
         ++usage_revision_;
       }
     }
@@ -1660,7 +1662,7 @@ void AppController::UpdateUI()
         ++long_break_count_;
         ++long_idle_skipped_count_;
         usage_history_.RecordIdleBreak(Today(), BreakType::kLong);
-        usage_breaks_unsaved_ = true;
+        usage_save_due_ = true;
         ++usage_revision_;
       }
     }
@@ -1745,6 +1747,7 @@ void AppController::UpdateStatisticsView()
   PeriodReport report;
   std::string all_time;
   std::chrono::year_month_day today;
+  bool has_history = false;
   {
     std::lock_guard lock(mutex_);
     today = Today();
@@ -1758,6 +1761,7 @@ void AppController::UpdateStatisticsView()
                                today);
     all_time = AllTimeSummary(usage_history_, today);
     const auto first_day = usage_history_.FirstDay();
+    has_history = first_day.has_value();
     statistics_can_go_back_ = first_day && *first_day < report.first;
   }
 
@@ -1769,7 +1773,8 @@ void AppController::UpdateStatisticsView()
   ShowRows(*statistics_columns_model_, report.columns, ToStatisticsColumn);
   ShowRows(*statistics_calendar_model_, report.calendar.days, ToStatisticsCalendarDay);
   ShowRows(*statistics_months_model_, report.calendar.months, ToStatisticsCalendarMonth);
-  ui->set_statistics_summary(ToStatisticsSummary(report, today, statistics_can_go_back_));
+  ui->set_statistics_summary(
+      ToStatisticsSummary(report, today, statistics_can_go_back_, has_history));
   ui->set_statistics_all_time(slint::SharedString(all_time));
 }
 
@@ -1826,6 +1831,21 @@ void AppController::OnStatisticsCalendarDayOpened(int index)
   {
     ShowStatisticsPeriod(UsagePeriod::kWeek, day);
   }
+}
+
+void AppController::OnClearUsageHistory()
+{
+  {
+    std::lock_guard lock(mutex_);
+    usage_history_ = UsageHistory{};
+    usage_save_due_ = true;
+    usage_time_unsaved_ = DurationMs::zero();
+    usage_tracked_minutes_ = 0;
+    ++usage_revision_;
+  }
+  spdlog::info("Statistics: the history was cleared");
+  statistics_date_.reset();
+  UpdateUI();
 }
 
 std::string AppController::FormatDuration(Duration duration)

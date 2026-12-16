@@ -13,4 +13,12 @@ export global AppColors {
     // Translucent red reads on both themes; the message itself uses the foreground color.
     out property <brush> error-background: #E81123.with-alpha(0.16);
     out property <brush> error-marker: #E81123;
+
+    // The Statistics tab's chart. Taken breaks wear the accent; skipped ones a gray with at least
+    // 3:1 contrast on the card, and apart from the accent for color-blind eyes, in both themes.
+    out property <brush> chart-taken: Palette.accent-background;
+    out property <brush> chart-skipped: #868686;
+    out property <brush> chart-grid: Palette.foreground.with-alpha(0.08);
+    out property <brush> chart-baseline: Palette.foreground.with-alpha(0.22);
+    out property <brush> chart-hover: Palette.foreground.with-alpha(0.05);
 }

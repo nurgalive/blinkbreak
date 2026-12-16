@@ -42,7 +42,7 @@ void PressKey(const slint::ComponentHandle<MainWindow>& window, const char* key)
 /// @return False if the field never got the focus.
 bool FocusShortIntervalField(const slint::ComponentHandle<MainWindow>& window)
 {
-  window->set_current_tab(1);
+  window->set_current_tab(2);
   // The tab bar comes first in the focus chain. Tab navigation selects the whole text of a line
   // edit, so typing replaces it and shows which field has the focus.
   for (int attempt = 0; attempt < 5; ++attempt)
@@ -588,7 +588,7 @@ TEST(SettingsViewUiTest, BreakFieldsCannotBeEditedWhileTheirSwitchIsOff)
   auto short_off = MainWindow::create();
   short_off->set_short_enabled(false);
   short_off->set_overlay_allow_snooze(false);
-  short_off->set_current_tab(1);
+  short_off->set_current_tab(2);
 
   PressInEveryField(short_off, "9");
 
@@ -600,7 +600,7 @@ TEST(SettingsViewUiTest, BreakFieldsCannotBeEditedWhileTheirSwitchIsOff)
 
   auto long_off = MainWindow::create();
   long_off->set_long_enabled(false);
-  long_off->set_current_tab(1);
+  long_off->set_current_tab(2);
 
   PressInEveryField(long_off, "9");
 

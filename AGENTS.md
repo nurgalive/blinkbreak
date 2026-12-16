@@ -64,7 +64,7 @@ src/platform/      platform interfaces, windows/ backends, null_tray_icon.cpp, u
 src/ui/            AppController, OverlayManager, TrayManager, ui_thread (PostToUiThread), slint_generated_odr_guard.cpp
 src/main.cpp       entry point
 include/blinkbreak/  types.hpp, events.hpp, version.hpp
-ui/                main_window.slint, overlay.slint, components/ (settings dialog, timer display, colors, typography)
+ui/                main_window.slint, overlay.slint, components/ (settings dialog, statistics view, timer display, segmented control, stat tile, colors, typography)
 tests/unit/        blinkbreak_tests
 tests/app/         blinkbreak_app_tests: AppController, OverlayManager, TrayManager (prefix app_)
 tests/integration/ blinkbreak_integration_tests: cross-component flows through TestHarness
@@ -97,7 +97,7 @@ ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 ```
 
-The last full run had 510 tests: 508 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 563 tests: 561 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -105,7 +105,7 @@ The last full run had 510 tests: 508 passed and the 2 system tests skipped (see 
 - The log is `%APPDATA%\BlinkBreak\logs\blinkbreak.log`, next to the config, so a test `APPDATA` folder gets its own log. The level defaults to `debug` in Debug builds and `info` in Release; `--log-level <level>` or `BLINKBREAK_LOG_LEVEL` override it. stdout gets the log too when it is redirected.
 - Only one instance runs per logon session (mutex `Local\BlinkBreak.SingleInstance`). A second start asks the first to show its main window and exits with code 0 without logging, so quit a running copy (including your own everyday one) before a manual test.
 - The app reads and writes `%APPDATA%\BlinkBreak\config.json`, and keeps the usage history in `statistics.json` next to it. For manual tests, point `APPDATA` at a folder under `tmp/` with a short-interval config (for example `short_break.interval` 8 s, `duration` 4 s, `auto_start` true), so the user's real config is not touched. For toasts, also create `Microsoft\Windows\Start Menu\Programs` in that folder: WinToast saves its shortcut there and does not create the folder, so without it `WinToast: initialize failed` is logged and no toast is shown.
-- To drive the app with UI Automation, find the window titled `BlinkBreak` with `EnumWindows`: `Process.MainWindowHandle` is winit's hidden `Winit Thread Event Target` window. Only controls on screen are in the accessibility tree, so select the tab and scroll before searching for one. `PrintWindow` with `PW_RENDERFULLCONTENT` captures the window even when it is covered.
+- To drive the app with UI Automation, find the window titled `BlinkBreak` with `EnumWindows`: `Process.MainWindowHandle` is winit's hidden `Winit Thread Event Target` window. Only controls on screen are in the accessibility tree, so select the tab and scroll before searching for one; posting `WM_MOUSEWHEEL` to the window scrolls without moving the pointer. The options of a segmented control are radio buttons: select them with `SelectionItemPattern`, as they have no `InvokePattern`. `PrintWindow` with `PW_RENDERFULLCONTENT` captures the window even when it is covered.
 - A scratch `APPDATA` does not cover the registry: the **Start with Windows** switch writes the real `BlinkBreak` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, pointing at the build you run. Turn it off again after a manual test.
 - Exit through the tray menu's **Quit**. Closing the main window only hides it, and a `WM_QUIT` posted to the UI thread does not end the app.
 - Environment switches for diagnosis: `BLINKBREAK_LOG_LEVEL`, `BLINKBREAK_DISABLE_TRAY` and `BLINKBREAK_DISABLE_DND` (any non-empty value except `0`), and `SLINT_BACKEND` to override the default `winit-software` renderer.

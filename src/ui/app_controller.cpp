@@ -22,6 +22,7 @@
 #include "blinkbreak/version.hpp"
 #include "core/build_info.hpp"
 #include "core/settings_form.hpp"
+#include "core/usage_report.hpp"
 #include "main_window.h"
 #include "platform/platform_interface.hpp"
 #include "tray_manager.hpp"
@@ -51,6 +52,56 @@ std::unique_ptr<T> CreateWith(const std::function<std::unique_ptr<T>()>& factory
                               std::unique_ptr<T> (*fallback)())
 {
   return factory ? factory() : fallback();
+}
+
+using blinkbreak_main_window_ui::PeriodSummary;
+using blinkbreak_main_window_ui::StatisticsDay;
+
+/// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
+constexpr int kSettingsTab = 2;
+
+PeriodSummary ToPeriodSummary(const PeriodReport& report)
+{
+  PeriodSummary summary;
+  summary.taken = report.breaks_taken;
+  summary.skipped = report.breaks_skipped;
+  summary.tracked = slint::SharedString(report.tracked_time);
+  summary.axis_max = report.axis.max;
+  summary.axis_step = report.axis.step;
+  summary.gridlines = report.axis.max / report.axis.step;
+  return summary;
+}
+
+/// Puts @p columns into @p model, changing only the rows that differ, so the chart keeps its
+/// columns instead of building them again every minute.
+void ShowDays(slint::VectorModel<StatisticsDay>& model, const std::vector<ChartColumn>& columns)
+{
+  std::vector<StatisticsDay> rows;
+  rows.reserve(columns.size());
+  for (const ChartColumn& column : columns)
+  {
+    StatisticsDay row;
+    row.label = slint::SharedString(column.label);
+    row.taken = column.taken;
+    row.skipped = column.skipped;
+    row.detail = slint::SharedString(column.detail);
+    rows.push_back(std::move(row));
+  }
+
+  if (model.row_count() != rows.size())
+  {
+    model.set_vector(std::move(rows));
+    return;
+  }
+  for (std::size_t i = 0; i < rows.size(); ++i)
+  {
+    const auto shown = model.row_data(i);
+    if (!shown || shown->label != rows[i].label || shown->taken != rows[i].taken ||
+        shown->skipped != rows[i].skipped || shown->detail != rows[i].detail)
+    {
+      model.set_row_data(i, rows[i]);
+    }
+  }
 }
 
 template <typename T>
@@ -333,6 +384,7 @@ bool AppController::Initialize()
           std::lock_guard lock(mutex_);
           usage_history_.RecordBreak(Today(), info.type, info.duration.count() > 0);
           usage_breaks_unsaved_ = true;
+          ++usage_revision_;
           if (info.duration.count() > 0)
           {
             if (info.type == BreakType::kShort)
@@ -438,6 +490,11 @@ bool AppController::Initialize()
   ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
   ui->set_today_tracked_time(
       slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
+  week_days_model_ = std::make_shared<slint::VectorModel<StatisticsDay>>();
+  month_days_model_ = std::make_shared<slint::VectorModel<StatisticsDay>>();
+  ui->set_statistics_week_days(week_days_model_);
+  ui->set_statistics_month_days(month_days_model_);
+  UpdateStatisticsView();
   ui->set_is_running(is_running_);
   ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
   ui->set_show_idle_timer(show_idle_timer_);
@@ -763,7 +820,7 @@ void AppController::OnOpenSettings()
   }
 
   PopulateSettingsTab();
-  (*main_window_)->set_current_tab(1);
+  (*main_window_)->set_current_tab(kSettingsTab);
   // The tray menu can open settings while the main window is hidden or minimized.
   ShowMainWindow();
 }
@@ -1336,8 +1393,16 @@ void AppController::Tick(DurationMs elapsed)
       tracked_duration_ms_ += elapsed;
       tracked_duration_ = std::chrono::duration_cast<Duration>(tracked_duration_ms_);
       tracked_time_ = FormatDuration(tracked_duration_);
-      usage_history_.AddTrackedTime(Today(), elapsed);
+      const auto today = Today();
+      usage_history_.AddTrackedTime(today, elapsed);
       usage_time_unsaved_ += elapsed;
+      // The Statistics tab shows whole minutes.
+      if (const auto minutes = usage_history_.Day(today).tracked_seconds / 60;
+          minutes != usage_tracked_minutes_)
+      {
+        usage_tracked_minutes_ = minutes;
+        ++usage_revision_;
+      }
     }
   }
   PersistUsageHistory(false);
@@ -1480,6 +1545,7 @@ void AppController::UpdateUI()
         ++short_idle_skipped_count_;
         usage_history_.RecordIdleBreak(Today(), BreakType::kShort);
         usage_breaks_unsaved_ = true;
+        ++usage_revision_;
       }
     }
 
@@ -1503,6 +1569,7 @@ void AppController::UpdateUI()
         ++long_idle_skipped_count_;
         usage_history_.RecordIdleBreak(Today(), BreakType::kLong);
         usage_breaks_unsaved_ = true;
+        ++usage_revision_;
       }
     }
 
@@ -1577,6 +1644,39 @@ void AppController::UpdateUI()
   ui->set_next_break_long(next_break_type == BreakType::kLong);
   ui->set_show_idle_timer(show_idle_timer);
   ui->set_idle_time(slint::SharedString(idle_time));
+
+  UpdateStatisticsView();
+}
+
+void AppController::UpdateStatisticsView()
+{
+  PeriodReport week;
+  PeriodReport month;
+  std::string all_time;
+  {
+    std::lock_guard lock(mutex_);
+    const auto today = Today();
+    if (shown_usage_revision_ == usage_revision_ && shown_usage_day_ == today)
+    {
+      return;
+    }
+    shown_usage_revision_ = usage_revision_;
+    shown_usage_day_ = today;
+    week = BuildPeriodReport(usage_history_, today, 7);
+    month = BuildPeriodReport(usage_history_, today, 30);
+    all_time = AllTimeSummary(usage_history_, today);
+  }
+
+  if (!main_window_ || !week_days_model_ || !month_days_model_)
+  {
+    return;
+  }
+  auto& ui = *main_window_;
+  ShowDays(*week_days_model_, week.columns);
+  ShowDays(*month_days_model_, month.columns);
+  ui->set_statistics_week_summary(ToPeriodSummary(week));
+  ui->set_statistics_month_summary(ToPeriodSummary(month));
+  ui->set_statistics_all_time(slint::SharedString(all_time));
 }
 
 std::string AppController::FormatDuration(Duration duration)

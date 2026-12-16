@@ -725,7 +725,7 @@ TEST_F(AppControllerTest, TraySettingsOpensTheSettingsTab)
   ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Settings..."));
   harness_.Pump();
 
-  EXPECT_EQ(Window()->get_current_tab(), 1);
+  EXPECT_EQ(Window()->get_current_tab(), 2);
   EXPECT_TRUE(WindowVisible());
 }
 
@@ -843,6 +843,80 @@ TEST_F(AppControllerTest, TimerTabCardStartsAgainOnANewDay)
 
   EXPECT_EQ(Window()->get_today_breaks_taken(), 0);
   EXPECT_EQ(Controller().GetUsageHistory().Day(TestHarness::kFirstDay).short_breaks, 1);
+}
+
+TEST_F(AppControllerTest, StatisticsTabShowsTheLastWeekAndMonth)
+{
+  const auto days_ago = [](int days)
+  {
+    return std::chrono::year_month_day{std::chrono::sys_days{TestHarness::kFirstDay} -
+                                       std::chrono::days{days}};
+  };
+  UsageHistory history;
+  history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, true);
+  history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, true);
+  history.RecordBreak(TestHarness::kFirstDay, BreakType::kShort, false);
+  for (int i = 0; i < 4; ++i)
+  {
+    history.RecordBreak(days_ago(3), BreakType::kShort, true);
+  }
+  history.AddTrackedTime(days_ago(3), 90min);
+  for (int i = 0; i < 5; ++i)
+  {
+    history.RecordBreak(days_ago(10), BreakType::kLong, true);
+  }
+  ASSERT_FALSE(SaveUsageHistory(harness_.GetStatisticsPath(), history.ToJson()));
+
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+
+  const auto week = Window()->get_statistics_week_summary();
+  EXPECT_EQ(week.taken, 6);
+  EXPECT_EQ(week.skipped, 1);
+  EXPECT_EQ(ToStdString(week.tracked), "1 h 30 min");
+  EXPECT_EQ(week.axis_max, 4);
+  EXPECT_EQ(week.gridlines, 4);
+  EXPECT_EQ(Window()->get_statistics_month_summary().taken, 11);
+
+  const auto week_days = Window()->get_statistics_week_days();
+  ASSERT_EQ(week_days->row_count(), 7U);
+  EXPECT_EQ(ToStdString(week_days->row_data(6)->label), "Tue");
+  EXPECT_EQ(week_days->row_data(6)->taken, 2);
+  EXPECT_EQ(week_days->row_data(3)->taken, 4);
+  EXPECT_EQ(Window()->get_statistics_month_days()->row_count(), 30U);
+
+  EXPECT_EQ(ToStdString(Window()->get_statistics_detail()),
+            "Today: 2 breaks taken, 1 skipped, 0 min tracked");
+  EXPECT_EQ(ToStdString(Window()->get_statistics_all_time()),
+            "Since 5 Dec 2026: 11 breaks taken, 1 skipped, 1 h 30 min tracked");
+}
+
+TEST_F(AppControllerTest, StatisticsTabCountsANewBreak)
+{
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(Window()->get_statistics_week_summary().taken, 0);
+
+  harness_.AdvanceTime(71s);
+
+  EXPECT_EQ(Window()->get_statistics_week_summary().taken, 1);
+  EXPECT_EQ(Window()->get_statistics_week_days()->row_data(6)->taken, 1);
+  EXPECT_EQ(Window()->get_statistics_month_days()->row_data(29)->taken, 1);
+}
+
+TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(71s);
+
+  harness_.SetToday(kSecondDay);
+  harness_.AdvanceTime(200ms);
+
+  const auto week_days = Window()->get_statistics_week_days();
+  EXPECT_EQ(week_days->row_data(6)->taken, 0);
+  EXPECT_EQ(ToStdString(week_days->row_data(6)->label), "Wed");
+  EXPECT_EQ(week_days->row_data(5)->taken, 1);
+  EXPECT_EQ(ToStdString(week_days->row_data(5)->detail).rfind("Yesterday: 1 break taken", 0), 0U);
 }
 
 TEST_F(AppControllerTest, HistorySurvivesARestart)

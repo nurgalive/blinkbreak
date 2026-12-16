@@ -9,30 +9,10 @@ import {
 
 import { AppColors } from "components/colors.slint";
 import { SettingsView } from "components/settings_dialog.slint";
+import { StatCard, StatTile } from "components/stat_tile.slint";
+import { PeriodSummary, StatisticsDay, StatisticsView } from "components/statistics_view.slint";
 import { TimerRing } from "components/timer_display.slint";
 import { Fonts } from "components/typography.slint";
-
-// One figure in the Timer tab's statistics row.
-component StatTile inherits VerticalLayout {
-    in property <string> value;
-    in property <string> label;
-    spacing: 2px;
-
-    Text {
-        text: root.value;
-        font-size: Fonts.title;
-        font-weight: Fonts.header-weight;
-        horizontal-alignment: center;
-        color: Palette.foreground;
-    }
-
-    Text {
-        text: root.label;
-        font-size: Fonts.hint;
-        horizontal-alignment: center;
-        color: AppColors.secondary-text;
-    }
-}
 
 // A link in the About tab. Opens with a click, with Enter or Space when it has the focus, or from a
 // screen reader.
@@ -130,6 +110,17 @@ export component MainWindow inherits Window {
     in property <int> today-breaks-taken: 0;
     in property <int> today-breaks-skipped: 0;
     in property <string> today-tracked-time: "00:00";
+    // The Statistics tab, set from C++: the days of the last week and month, oldest first, their
+    // totals and chart scales, and one line about the whole history.
+    in property <[StatisticsDay]> statistics-week-days;
+    in property <[StatisticsDay]> statistics-month-days;
+    in property <PeriodSummary> statistics-week-summary;
+    in property <PeriodSummary> statistics-month-summary;
+    in property <string> statistics-all-time;
+    // 0 shows the last 7 days, 1 the last 30.
+    in-out property <int> statistics-period: 0;
+    out property <PeriodSummary> statistics-summary: statistics_view.summary;
+    out property <string> statistics-detail: statistics_view.detail-text;
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
     in property <bool> can-break-now: false;
@@ -269,12 +260,7 @@ export component MainWindow inherits Window {
                 }
 
                 // Today's totals, kept across restarts in statistics.json.
-                Rectangle {
-                    border-radius: 8px;
-                    border-width: 1px;
-                    border-color: AppColors.card-border;
-                    background: AppColors.card-background;
-
+                StatCard {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
@@ -304,6 +290,19 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+
+        Tab {
+            title: "Statistics";
+
+            statistics_view := StatisticsView {
+                week-days: root.statistics-week-days;
+                month-days: root.statistics-month-days;
+                week-summary: root.statistics-week-summary;
+                month-summary: root.statistics-month-summary;
+                all-time-text: root.statistics-all-time;
+                period <=> root.statistics-period;
             }
         }
 

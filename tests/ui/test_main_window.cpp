@@ -1,6 +1,8 @@
 /// @file test_main_window.cpp
 /// @brief UI tests for MainWindow Slint component.
 
+#include <memory>
+
 #include <gtest/gtest.h>
 
 #include "main_window.h"
@@ -165,6 +167,46 @@ TEST(MainWindowUiTest, BreakNowFollowsCanBreakNow)
 
   window->invoke_break_now_clicked();
   EXPECT_EQ(break_now_spy.count, 1);
+}
+
+/// @test The Statistics tab shows the week or the month.
+TEST(MainWindowUiTest, StatisticsPeriodPicksTheWeekOrTheMonth)
+{
+  auto window = MainWindow::create();
+  ui_test_main_window::PeriodSummary week;
+  week.taken = 12;
+  week.tracked = "3 h";
+  ui_test_main_window::PeriodSummary month;
+  month.taken = 40;
+  month.tracked = "20 h";
+  window->set_statistics_week_summary(week);
+  window->set_statistics_month_summary(month);
+
+  EXPECT_EQ(window->get_statistics_period(), 0);
+  EXPECT_EQ(window->get_statistics_summary().taken, 12);
+
+  window->set_statistics_period(1);
+  EXPECT_EQ(window->get_statistics_summary().taken, 40);
+  EXPECT_EQ(ToStdString(window->get_statistics_summary().tracked), "20 h");
+}
+
+/// @test Without a pointer over the chart, the line under it gives today's numbers.
+TEST(MainWindowUiTest, StatisticsDetailShowsTheLastDay)
+{
+  auto window = MainWindow::create();
+  EXPECT_EQ(ToStdString(window->get_statistics_detail()), "");
+
+  auto days = std::make_shared<slint::VectorModel<ui_test_main_window::StatisticsDay>>();
+  ui_test_main_window::StatisticsDay yesterday;
+  yesterday.detail = "Yesterday: 3 breaks taken, 0 skipped, 1 h tracked";
+  ui_test_main_window::StatisticsDay today;
+  today.detail = "Today: 1 break taken, 0 skipped, 20 min tracked";
+  days->push_back(yesterday);
+  days->push_back(today);
+  window->set_statistics_week_days(days);
+
+  EXPECT_EQ(ToStdString(window->get_statistics_detail()),
+            "Today: 1 break taken, 0 skipped, 20 min tracked");
 }
 
 /// @test Verifies theme properties round-trip on the main window.

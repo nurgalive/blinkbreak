@@ -1,0 +1,269 @@
+// The Statistics tab: breaks per day for the last week or month, with totals.
+// Import with: import { StatisticsView, StatisticsDay, PeriodSummary } from "components/statistics_view.slint";
+
+import { Palette } from "std-widgets.slint";
+
+import { AppColors } from "colors.slint";
+import { SegmentedControl } from "segmented_control.slint";
+import { StatCard, StatTile } from "stat_tile.slint";
+import { Fonts } from "typography.slint";
+
+// One day in the chart.
+export struct StatisticsDay {
+    // The text under the column; empty for none.
+    label: string,
+    taken: int,
+    skipped: int,
+    // The day's numbers in a sentence, for the line under the chart and for screen readers.
+    detail: string,
+}
+
+// The totals and the chart scale for one period.
+export struct PeriodSummary {
+    taken: int,
+    skipped: int,
+    tracked: string,
+    // The value at the top of the chart, the value between gridlines, and the number of
+    // gridlines above zero (axis-max / axis-step).
+    axis-max: int,
+    axis-step: int,
+    gridlines: int,
+}
+
+// A color key and its name.
+component LegendItem inherits HorizontalLayout {
+    in property <brush> swatch;
+    in property <string> text;
+    spacing: 6px;
+
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: root.swatch;
+    }
+
+    Text {
+        text: root.text;
+        font-size: Fonts.hint;
+        vertical-alignment: center;
+        color: AppColors.secondary-text;
+    }
+}
+
+// Columns of breaks per day: the taken breaks in the accent color, the skipped ones stacked on
+// top in gray, 2px apart. Values on the left, labels under the columns.
+component BreakChart inherits Rectangle {
+    in property <[StatisticsDay]> days;
+    in property <PeriodSummary> summary;
+    // The column under the pointer, or -1.
+    out property <int> hovered-index: touch.has-hover && root.days.length > 0 ? max(0, min(root.days.length - 1, floor(touch.mouse-x / root.slot))) : -1;
+
+    private property <length> axis-width: 30px;
+    private property <length> label-height: 20px;
+    private property <length> plot-width: root.width - root.axis-width;
+    private property <length> plot-height: root.height - root.label-height;
+    private property <length> slot: root.plot-width / max(1, root.days.length);
+    private property <length> column-width: min(24px, root.slot * 0.6);
+    private property <length> label-width: 48px;
+    private property <float> scale: 1 / max(1, root.summary.axis-max);
+
+    // Gridlines, the baseline darker, with their values on the left.
+    for line in root.summary.gridlines + 1: Rectangle {
+        x: root.axis-width;
+        y: root.plot-height - (root.plot-height * line / max(1, root.summary.gridlines));
+        width: root.plot-width;
+        height: 1px;
+        background: line == 0 ? AppColors.chart-baseline : AppColors.chart-grid;
+
+        Text {
+            x: -root.axis-width;
+            y: -8px;
+            width: root.axis-width - 8px;
+            height: 16px;
+            text: line * root.summary.axis-step;
+            font-size: Fonts.hint;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            color: AppColors.secondary-text;
+        }
+    }
+
+    for day[index] in root.days: Rectangle {
+        property <length> taken-height: root.plot-height * day.taken * root.scale;
+        property <length> skipped-height: root.plot-height * day.skipped * root.scale;
+        property <length> column-x: (self.width - root.column-width) / 2;
+        // Where the label would start centered under the column, kept inside the chart.
+        property <length> label-x: max(0px, min(root.width - root.label-width, self.x + (self.width - root.label-width) / 2));
+
+        x: root.axis-width + index * root.slot;
+        y: 0;
+        width: root.slot;
+        height: root.plot-height;
+        background: index == root.hovered-index ? AppColors.chart-hover : transparent;
+        accessible-role: text;
+        accessible-label: day.detail;
+
+        // The data end is rounded, the baseline end square.
+        if day.taken > 0: Rectangle {
+            x: parent.column-x;
+            width: root.column-width;
+            height: max(1px, parent.taken-height);
+            y: parent.height - self.height;
+            background: AppColors.chart-taken;
+            border-top-left-radius: day.skipped > 0 ? 0 : min(4px, self.height / 2);
+            border-top-right-radius: self.border-top-left-radius;
+        }
+
+        if day.skipped > 0: Rectangle {
+            property <length> gap: day.taken > 0 ? 2px : 0px;
+            x: parent.column-x;
+            width: root.column-width;
+            height: max(1px, parent.skipped-height - self.gap);
+            y: parent.height - parent.taken-height - self.gap - self.height;
+            background: AppColors.chart-skipped;
+            border-top-left-radius: min(4px, self.height / 2);
+            border-top-right-radius: self.border-top-left-radius;
+        }
+
+        if day.label != "": Text {
+            x: parent.label-x - parent.x;
+            y: parent.height + 4px;
+            width: root.label-width;
+            text: day.label;
+            font-size: Fonts.hint;
+            horizontal-alignment: center;
+            color: AppColors.secondary-text;
+        }
+    }
+
+    if root.summary.taken + root.summary.skipped == 0: Text {
+        x: root.axis-width;
+        width: root.plot-width;
+        height: root.plot-height;
+        text: "No breaks in these days yet";
+        font-size: Fonts.body;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: AppColors.secondary-text;
+    }
+
+    touch := TouchArea {
+        x: root.axis-width;
+        width: root.plot-width;
+        height: root.plot-height;
+    }
+}
+
+export component StatisticsView inherits Rectangle {
+    // Set from C++: one entry per day, oldest first, today last.
+    in property <[StatisticsDay]> week-days;
+    in property <[StatisticsDay]> month-days;
+    in property <PeriodSummary> week-summary;
+    in property <PeriodSummary> month-summary;
+    // One line about the whole history.
+    in property <string> all-time-text;
+    // 0 shows the last 7 days, 1 the last 30.
+    in-out property <int> period: 0;
+
+    out property <[StatisticsDay]> days: root.period == 0 ? root.week-days : root.month-days;
+    out property <PeriodSummary> summary: root.period == 0 ? root.week-summary : root.month-summary;
+    // The pointed-at day's numbers, or today's.
+    out property <string> detail-text: chart.hovered-index >= 0 ? root.days[chart.hovered-index].detail : root.days.length > 0 ? root.days[root.days.length - 1].detail : "";
+
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 16px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            alignment: center;
+
+            SegmentedControl {
+                options: ["Last 7 days", "Last 30 days"];
+                current-index: root.period;
+                activated(index) => {
+                    root.period = index;
+                }
+            }
+        }
+
+        StatCard {
+            HorizontalLayout {
+                padding: 12px;
+
+                StatTile {
+                    value: root.summary.taken;
+                    label: "Breaks taken";
+                }
+
+                StatTile {
+                    value: root.summary.skipped;
+                    label: "Skipped";
+                }
+
+                StatTile {
+                    value: root.summary.tracked;
+                    label: "Time tracked";
+                }
+            }
+        }
+
+        StatCard {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    Text {
+                        text: "Breaks per day";
+                        font-size: Fonts.body;
+                        font-weight: Fonts.header-weight;
+                        vertical-alignment: center;
+                        color: Palette.foreground;
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 14px;
+
+                        LegendItem {
+                            swatch: AppColors.chart-taken;
+                            text: "Taken";
+                        }
+
+                        LegendItem {
+                            swatch: AppColors.chart-skipped;
+                            text: "Skipped";
+                        }
+                    }
+                }
+
+                chart := BreakChart {
+                    days: root.days;
+                    summary: root.summary;
+                    min-height: 120px;
+                    vertical-stretch: 1;
+                }
+
+                Text {
+                    text: root.detail-text;
+                    font-size: Fonts.body;
+                    horizontal-alignment: center;
+                    color: AppColors.secondary-text;
+                }
+            }
+        }
+
+        Text {
+            text: root.all-time-text;
+            font-size: Fonts.hint;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            color: AppColors.secondary-text;
+        }
+    }
+}

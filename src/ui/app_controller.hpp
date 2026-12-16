@@ -38,6 +38,7 @@ class ComponentWeakHandle;
 namespace blinkbreak_main_window_ui
 {
 class MainWindow;
+struct StatisticsDay;
 }  // namespace blinkbreak_main_window_ui
 
 namespace blinkbreak
@@ -289,6 +290,10 @@ private:
   /// @brief Updates UI bindings (called from timer thread).
   void UpdateUI();
 
+  /// @brief Shows the usage history in the Statistics tab when it or the day changed since it
+  /// was last shown. Call it on the UI thread without holding mutex_.
+  void UpdateStatisticsView();
+
   /// @brief Handles the idle detector's idle event, relayed to the UI thread.
   void OnUserIdle();
 
@@ -392,7 +397,16 @@ private:
   bool usage_breaks_unsaved_ = false;  ///< A break was counted since the last save.
   DurationMs usage_time_unsaved_{0};   ///< Time tracked since the last save.
   std::chrono::steady_clock::time_point usage_saved_at_;  ///< When the history was last saved.
-  bool usage_save_failing_ = false;  ///< The last save failed. Only PersistUsageHistory() uses it.
+  bool usage_save_failing_ = false;   ///< The last save failed. Only PersistUsageHistory() uses it.
+  std::uint64_t usage_revision_ = 0;  ///< Grows when a number the Statistics tab shows changes.
+  std::int64_t usage_tracked_minutes_ = -1;  ///< Today's tracked minutes at the last revision.
+
+  // What the Statistics tab shows. The shown revision and day are guarded by mutex_; the models
+  // are used on the UI thread.
+  std::optional<std::uint64_t> shown_usage_revision_;
+  std::optional<std::chrono::year_month_day> shown_usage_day_;
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsDay>> week_days_model_;
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsDay>> month_days_model_;
 };
 
 }  // namespace blinkbreak

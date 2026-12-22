@@ -4,10 +4,12 @@
 /// @file test_atomic_file.cpp
 /// @brief Unit tests for WriteFileAtomically().
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -72,6 +74,42 @@ TEST_F(AtomicFileTest, WritesToAFolderNameOutsideTheAnsiCodePage)
   EXPECT_FALSE(WriteFileAtomically(folder / "file.json", "text"));
 
   EXPECT_EQ(ReadAll(folder / "file.json"), "text");
+}
+
+// A virus scanner opens files right after they were written, and Windows then denies the rename.
+TEST_F(AtomicFileTest, WaitsForAProgramThatHoldsTheFileForAMoment)
+{
+  const auto path = dir_ / "held.json";
+  std::ofstream(path) << "old";
+  std::ifstream reader(path);
+  ASSERT_TRUE(reader.is_open());
+  std::thread scanner(
+      [&reader]
+      {
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        reader.close();
+      });
+
+  const auto error = WriteFileAtomically(path, "new");
+  scanner.join();
+
+  EXPECT_FALSE(error) << error.message();
+  EXPECT_EQ(ReadAll(path), "new");
+}
+
+// The old file stays whole, and the error arrives instead of an endless wait.
+TEST_F(AtomicFileTest, GivesUpOnAFileThatStaysHeld)
+{
+  const auto path = dir_ / "held.json";
+  std::ofstream(path) << "old";
+  std::ifstream reader(path);
+  ASSERT_TRUE(reader.is_open());
+
+  EXPECT_TRUE(WriteFileAtomically(path, "new"));
+
+  reader.close();
+  EXPECT_EQ(ReadAll(path), "old");
+  EXPECT_FALSE(std::filesystem::exists(dir_ / "held.json.tmp"));
 }
 
 }  // namespace

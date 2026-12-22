@@ -38,6 +38,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 19: Statistics Tab](#stage-19-statistics-tab)
   - [Stage 20: Statistics Periods, Year Calendar and Clearing](#stage-20-statistics-periods-year-calendar-and-clearing)
   - [Stage 21: Release Tooling](#stage-21-release-tooling)
+  - [Stage 22: End Sound, Timed Pauses, Messages in Settings](#stage-22-end-sound-timed-pauses-messages-in-settings)
 
 ## How to Add an Entry
 
@@ -332,3 +333,8 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - A 15-minute run showed 18 breaks on every monitor, with Skip, Snooze, pause and resume, showing and hiding the window, and a changed setting; the statistics matched the log, which had no warnings or errors. The script that drove it chose the wrong tray entry at the end and stopped the process, so Quit was checked in a second run: exit code 0.
   - With notifications off, 2 breaks came without a toast. With Do Not Disturb on, 3 of 3 breaks were suppressed with `respect_dnd` on, and 2 of 2 appeared with it off.
   - No sign of a leak: handles, GDI and USER objects and private memory stayed the same over 12 times showing and hiding the window, and a copy in daily use had 310 handles and 17 MB of private memory after 23 hours with 18 breaks and toasts. No leak detector was run.
+
+## Stage 22: End Sound, Timed Pauses, Messages in Settings
+
+- **Goal:** three features and eight existing problems found while planning them, and a switch that turns the statistics off.
+- Saving failed now and then with "Access is denied" when tests ran in parallel, probably because a virus scanner held the new file. `WriteFileAtomically()` now retries the rename for a quarter second: 1 of 1,344 repeated tests failed before, 0 of 2,240 after, and a unit test holds the file open.

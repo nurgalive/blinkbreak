@@ -7,8 +7,10 @@
 #include "atomic_file.hpp"
 
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <memory>
+#include <thread>
 
 #ifdef _WIN32
   #include <io.h>
@@ -63,6 +65,26 @@ bool FlushToDisk(std::FILE* file)
 #endif
 }
 
+/// Renames @p from to @p to. A virus scanner or a backup program can hold a file for a moment after
+/// it was written, and Windows then denies the rename, so it is tried again for a quarter second.
+std::error_code RenameOver(const std::filesystem::path& from, const std::filesystem::path& to)
+{
+  constexpr int kAttempts = 11;
+  constexpr std::chrono::milliseconds kDelay{25};
+
+  std::error_code ec;
+  for (int attempt = 1; attempt <= kAttempts; ++attempt)
+  {
+    std::filesystem::rename(from, to, ec);
+    if (ec != std::errc::permission_denied || attempt == kAttempts)
+    {
+      break;
+    }
+    std::this_thread::sleep_for(kDelay);
+  }
+  return ec;
+}
+
 }  // namespace
 
 std::error_code WriteFileAtomically(const std::filesystem::path& path, std::string_view text)
@@ -90,7 +112,7 @@ std::error_code WriteFileAtomically(const std::filesystem::path& path, std::stri
 
   if (!ec)
   {
-    std::filesystem::rename(temp_path, path, ec);
+    ec = RenameOver(temp_path, path);
   }
   if (ec)
   {

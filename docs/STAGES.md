@@ -339,6 +339,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Goal:** three features and eight existing problems found while planning them, and a switch that turns the statistics off.
 - **Pause problems:** the status text is now derived from the state instead of being stored, which had left "Not started" or a running countdown on screen during a pause. Start clears the idle flag, so a later manual pause no longer ends by itself. A user who leaves during a break finds the timers paused after it.
 - **Config problems:** unknown keys are ignored and logged, so an older version can read a newer file. An invalid value gets its default instead of stopping the app. In both an invalid and an unreadable file the user is told in Settings, and the file is kept as `config.json.broken`.
+- **Sleep:** a gap of 10 seconds or more between two ticks counts as idle time, not as screen time, and no break starts at once after waking.
 - **Idle time during a manual pause** resets the timers but no longer counts as a break taken.
 - **Long messages** wrap on the break screen.
 - Saving failed now and then with "Access is denied" when tests ran in parallel, probably because a virus scanner held the new file. `WriteFileAtomically()` now retries the rename for a quarter second: 1 of 1,344 repeated tests failed before, 0 of 2,240 after, and a unit test holds the file open.

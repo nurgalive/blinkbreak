@@ -1316,6 +1316,69 @@ TEST_F(AppControllerTest, IdleTimeDuringAManualPauseIsNoBreak)
   EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "20:00");
 }
 
+// --- Sleep ---
+
+TEST_F(AppControllerTest, SleepIsNeitherScreenTimeNorProgressTowardsABreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(20s);
+
+  harness_.SimulateSleep(5min);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(40));
+  EXPECT_EQ(Controller().GetUsageHistory().Totals().tracked_seconds, 20);
+}
+
+TEST_F(AppControllerTest, LongSleepCountsLikeIdleTime)
+{
+  harness_.Initialize(TestHarness::DefaultTestConfig());
+  harness_.AdvanceTime(15min, 1s);
+
+  harness_.SimulateSleep(8h);
+  harness_.AdvanceTime(1s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetStatusText(), "Running");
+  EXPECT_NEAR(static_cast<double>(harness_.GetTimeUntilBreak()->count()), 20.0 * 60, 2.0);
+  const UsageTotals totals = Controller().GetUsageHistory().Totals();
+  EXPECT_EQ(totals.breaks_taken, 2);
+  EXPECT_LT(totals.tracked_seconds, 16 * 60);
+
+  // The next idle time counts as well.
+  harness_.SimulateIdle(21min);
+  harness_.AdvanceTime(200ms);
+  EXPECT_EQ(Controller().GetUsageHistory().Totals().breaks_taken, 4);
+}
+
+// The first look at the idle time after waking up can come before any input.
+TEST_F(AppControllerTest, SleepIsNotCountedAgainAsIdleTime)
+{
+  harness_.Initialize(TestHarness::DefaultTestConfig());
+  harness_.GetIdleDetector().AdvanceIdleTime(8h);
+  harness_.SimulateSleep(8h);
+
+  harness_.GetIdleDetector().TriggerIdleCallback();
+  harness_.AdvanceTime(200ms);
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+  EXPECT_EQ(Controller().GetStatusText(), "Idle - Breaks reset");
+
+  EXPECT_EQ(Controller().GetUsageHistory().Totals().breaks_taken, 2);
+}
+
+TEST_F(AppControllerTest, SleepEndsABreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+
+  harness_.SimulateSleep(1h);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60));
+}
+
 // --- Config files with problems ---
 
 TEST_F(AppControllerTest, UnknownSettingInTheConfigFileKeepsTheOthers)

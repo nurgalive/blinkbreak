@@ -142,6 +142,13 @@ public:
   /// The timer thread calls it every 100 ms. Tests that turn the thread off call it instead.
   void Tick(DurationMs elapsed);
 
+  /// @brief Handles a gap of @p away between two ticks, which means that the PC slept.
+  ///
+  /// The user was away, so the time is neither screen time nor progress towards a break. It does
+  /// count as idle time (see IdleConfig), and a break that was active goes on during it. The
+  /// timer thread calls it instead of Tick().
+  void TickAfterSleep(DurationMs away);
+
   /// @brief Validates, saves and applies a new configuration.
   /// @param updated The configuration to use.
   /// @return The validation or save errors; empty on success, and when @p config equals the

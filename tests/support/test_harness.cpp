@@ -324,6 +324,14 @@ void TestHarness::AdvanceTime(DurationMs duration, DurationMs step_size)
   }
 }
 
+void TestHarness::SimulateSleep(DurationMs duration)
+{
+  simulated_time_ += duration;
+  counted_.total_simulated_time += duration;
+  controller_->TickAfterSleep(duration);
+  Pump();
+}
+
 DurationMs TestHarness::AdvanceToNextEvent()
 {
   const auto time_until_break = controller_->GetTimeUntilNextBreak();

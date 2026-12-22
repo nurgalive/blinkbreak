@@ -67,6 +67,9 @@ using blinkbreak_main_window_ui::StatisticsSummary;
 /// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
 constexpr int kSettingsTab = 2;
 
+/// The timer thread ticks every 100 ms. A gap this long means that the PC slept in between.
+constexpr DurationMs kSleepGap = 10s;
+
 /// How much of @p total has passed when @p left is left, from 0 to 1.
 float Progress(Duration left, Duration total)
 {
@@ -1479,7 +1482,14 @@ void AppController::TimerThreadFunc()
     auto delta = std::chrono::duration_cast<DurationMs>(now - last_time);
     last_time = now;
 
-    Tick(delta);
+    if (delta >= kSleepGap)
+    {
+      TickAfterSleep(delta);
+    }
+    else
+    {
+      Tick(delta);
+    }
 
     std::this_thread::sleep_for(kTickInterval);
   }
@@ -1518,6 +1528,29 @@ void AppController::Tick(DurationMs elapsed)
   PostToUiThread([this]() { UpdateUI(); });
 }
 
+void AppController::TickAfterSleep(DurationMs away)
+{
+  spdlog::info("No tick for {}s, so the PC slept: the time does not count as screen time",
+               std::chrono::duration_cast<std::chrono::seconds>(away).count());
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (scheduler_->IsBreakActive())
+    {
+      scheduler_->Update(away);
+    }
+    else
+    {
+      std::lock_guard lock(mutex_);
+      if (config_.idle.enabled)
+      {
+        ApplyIdleResets(away);
+      }
+    }
+  }
+  PersistUsageHistory(false);
+  PostToUiThread([this]() { UpdateUI(); });
+}
+
 void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
 {
   // While the user has paused the breaks or not started them, resting is not one of our breaks.
@@ -1528,6 +1561,7 @@ void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
   {
     if (!enabled || idle < threshold)
     {
+      // Also after TickAfterSleep(), when the detector may never report the user as idle.
       triggered = false;
       return;
     }

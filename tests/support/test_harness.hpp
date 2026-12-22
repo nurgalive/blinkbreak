@@ -92,6 +92,9 @@ public:
   /// @return The time advanced.
   DurationMs AdvanceToNextEvent();
 
+  /// @brief Puts the PC to sleep for @p duration: no ticks, then the first one after waking up.
+  void SimulateSleep(DurationMs duration);
+
   /// @brief Gets the simulated time since Initialize().
   [[nodiscard]] DurationMs GetSimulatedTime() const { return simulated_time_; }
 

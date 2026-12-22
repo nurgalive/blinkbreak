@@ -1316,6 +1316,161 @@ TEST_F(AppControllerTest, IdleTimeDuringAManualPauseIsNoBreak)
   EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "20:00");
 }
 
+TEST_F(AppControllerTest, TimedPauseEndsByItself)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(20s);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 14:30");
+  EXPECT_EQ(harness_.GetTrayIcon().GetTooltip(), "BlinkBreak - Paused until 14:30");
+  EXPECT_EQ(ToStdString(Window()->get_status_text()), "Paused until 14:30");
+
+  harness_.AdvanceTime(29min + 50s, 1s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  harness_.AdvanceTime(11s, 1s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetPauseEnd(), std::nullopt);
+  // The timers go on where they stopped.
+  EXPECT_NEAR(static_cast<double>(harness_.GetTimeUntilBreak()->count()), 40.0, 2.0);
+}
+
+TEST_F(AppControllerTest, PauseUntilTomorrowEndsInTheMorning)
+{
+  harness_.Initialize(QuickConfig());
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause until tomorrow (06:00)"));
+
+  // The test starts at 14:00.
+  EXPECT_EQ(*Controller().GetPauseEnd() - harness_.GetNow(), 16h);
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 06:00");
+}
+
+TEST_F(AppControllerTest, PauseUntilTomorrowAfterMidnightEndsTheSameMorning)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SetTimeOfDay(1h);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause until tomorrow (06:00)"));
+
+  EXPECT_EQ(*Controller().GetPauseEnd() - harness_.GetNow(), 5h);
+}
+
+TEST_F(AppControllerTest, SettingsTabChangesWhenTomorrowStarts)
+{
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(ToStdString(Window()->get_tomorrow_starts_at()), "06:00");
+
+  Window()->set_tomorrow_starts_at("4:30");
+  Window()->invoke_settings_changed();
+  EXPECT_EQ(ToStdString(Window()->get_tomorrow_starts_at()), "04:30");
+  EXPECT_EQ(harness_.GetConfig().pause.tomorrow_starts_at, "04:30");
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause until tomorrow (04:30)"));
+  EXPECT_EQ(*Controller().GetPauseEnd() - harness_.GetNow(), 14h + 30min);
+
+  Window()->set_tomorrow_starts_at("late");
+  Window()->invoke_settings_changed();
+  EXPECT_FALSE(ToStdString(Window()->get_tomorrow_starts_at_error()).empty());
+  EXPECT_EQ(harness_.GetConfig().pause.tomorrow_starts_at, "04:30");
+}
+
+TEST_F(AppControllerTest, EndOfATimedPauseDoesNotEndALaterPause)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Start"));
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause"));
+
+  harness_.AdvanceTime(40min, 1s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_EQ(Controller().GetStatusText(), "Paused");
+}
+
+TEST_F(AppControllerTest, TimedPauseCanBeChosenDuringAPause)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause"));
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 14:30");
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 1 hour"));
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 15:00");
+
+  harness_.AdvanceTime(31min, 1s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+}
+
+TEST_F(AppControllerTest, TimedPauseChosenDuringAnIdlePauseIsNotEndedByActivity)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SimulateIdle(5min + 1s);
+  ASSERT_TRUE(harness_.IsPausedByIdle());
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 1 hour"));
+  harness_.SimulateActivity();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+}
+
+TEST_F(AppControllerTest, TimedPauseThatEndsWhileTheUserIsAwayWaitsForThem)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+  harness_.SimulateIdle(5min + 1s);
+
+  harness_.AdvanceTime(35min, 1s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+TEST_F(AppControllerTest, TimedPauseNeedsStartedTimersAndNoBreak)
+{
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+  EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Pause for 1 hour"));
+  Controller().OnTimedPause(TimedPause::kOneHour);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kIdle);
+  EXPECT_EQ(Controller().GetPauseEnd(), std::nullopt);
+
+  Controller().OnStart();
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Pause for 1 hour"));
+  Controller().OnTimedPause(TimedPause::kOneHour);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_EQ(Controller().GetPauseEnd(), std::nullopt);
+}
+
+TEST_F(AppControllerTest, TrayStartsABreakNow)
+{
+  harness_.Initialize(QuickConfig());
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Break now"));
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+  harness_.AdvanceTime(100ms);
+  EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Break now"));
+}
+
+TEST_F(AppControllerTest, TrayOffersNoBreakWhileBothBreakTypesAreOff)
+{
+  auto config = QuickConfig();
+  config.short_break.enabled = false;
+  harness_.Initialize(config);
+
+  EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Break now"));
+}
+
 // --- Sleep ---
 
 TEST_F(AppControllerTest, SleepIsNeitherScreenTimeNorProgressTowardsABreak)
@@ -1377,6 +1532,18 @@ TEST_F(AppControllerTest, SleepEndsABreak)
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
   EXPECT_FALSE(harness_.IsOverlayVisible());
   EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60));
+}
+
+TEST_F(AppControllerTest, TimedPauseThatEndedDuringSleepIsOverAfterIt)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause until tomorrow (06:00)"));
+
+  harness_.SimulateSleep(15h);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  harness_.SimulateSleep(2h);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
 }
 
 // --- Config files with problems ---

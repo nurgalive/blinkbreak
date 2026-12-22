@@ -27,6 +27,9 @@ constexpr const char* kSpaceKey = " ";
 constexpr const char* kLeftKey = "\xEF\x9C\x82";   // U+F702, Slint's Key.LeftArrow
 constexpr const char* kRightKey = "\xEF\x9C\x83";  // U+F703, Slint's Key.RightArrow
 
+/// More than the settings tab has fields, so a walk through it reaches every one.
+constexpr int kFieldCount = 60;
+
 /// Runs pending `changed` handlers, as the event loop does before it handles input.
 void RunChangeHandlers()
 {
@@ -81,7 +84,7 @@ bool FocusDimmingSlider(const slint::ComponentHandle<MainWindow>& window)
   {
     return false;
   }
-  for (int step = 0; step < 40; ++step)
+  for (int step = 0; step < kFieldCount; ++step)
   {
     PressKey(window, kTabKey);
     const float before = window->get_overlay_dimming();
@@ -138,7 +141,7 @@ bool FocusThemeChoice(const slint::ComponentHandle<MainWindow>& window)
   {
     return false;
   }
-  for (int step = 0; step < 40; ++step)
+  for (int step = 0; step < kFieldCount; ++step)
   {
     PressKey(window, kTabKey);
     const int before = ReadThemeChoice(window);
@@ -156,7 +159,7 @@ bool FocusThemeChoice(const slint::ComponentHandle<MainWindow>& window)
 /// Presses Tab and then @p key in every field of the focus chain once over.
 void PressInEveryField(const slint::ComponentHandle<MainWindow>& window, const char* key)
 {
-  for (int step = 0; step < 40; ++step)
+  for (int step = 0; step < kFieldCount; ++step)
   {
     PressKey(window, kTabKey);
     PressKey(window, key);
@@ -388,7 +391,8 @@ TEST(SettingsViewUiTest, EverySwitchInvokesSettingsChangedWhenToggled)
   // a number field only gets a space typed into it. The walk ends at the last switch, before the
   // tab bar, where Space would select the Timer tab.
   int toggled_switches = 0;
-  for (int step = 0; step < 40 && toggled_switches < static_cast<int>(kSwitchCount); ++step)
+  for (int step = 0; step < kFieldCount && toggled_switches < static_cast<int>(kSwitchCount);
+       ++step)
   {
     if (step > 0)
     {
@@ -508,7 +512,7 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   const auto initial = ReadSwitches(window);
 
   bool reached_idle_switch = false;
-  for (int step = 0; step < 40 && !reached_idle_switch; ++step)
+  for (int step = 0; step < kFieldCount && !reached_idle_switch; ++step)
   {
     PressKey(window, kBacktabKey);
     PressKey(window, kSpaceKey);
@@ -537,12 +541,15 @@ TEST(SettingsViewUiTest, StartWithWindowsHasACallbackOfItsOwn)
   window->on_settings_changed([&settings_spy]() { settings_spy(); });
   window->on_start_with_windows_changed([&windows_spy]() { windows_spy(); });
   ASSERT_TRUE(FocusThemeChoice(window));
-  const int settings_calls = settings_spy.count;
 
-  // Back from the theme: Start breaks automatically, Start in the tray, Start with Windows.
-  PressKey(window, kBacktabKey);
-  PressKey(window, kBacktabKey);
-  PressKey(window, kBacktabKey);
+  // Back from the theme: Pause until tomorrow ends at, Start breaks automatically, Start in the
+  // tray, Start with Windows.
+  for (int step = 0; step < 4; ++step)
+  {
+    PressKey(window, kBacktabKey);
+  }
+  RunChangeHandlers();  // The time field reports that it lost the focus.
+  const int settings_calls = settings_spy.count;
   PressKey(window, kSpaceKey);
 
   EXPECT_TRUE(window->get_start_with_windows());

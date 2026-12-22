@@ -165,6 +165,7 @@ export component MainWindow inherits Window {
     in-out property <string> start-with-windows-error: "";
     in-out property <bool> start-minimized: false;
     in-out property <bool> auto-start: true;
+    in-out property <string> tomorrow-starts-at: "06:00";
     in-out property <bool> settings-theme-follow-system: true;
     in-out property <bool> settings-theme-dark-mode: false;
     in-out property <bool> notification-enabled: true;
@@ -183,6 +184,7 @@ export component MainWindow inherits Window {
     in-out property <string> short-duration-error: "";
     in-out property <string> long-interval-error: "";
     in-out property <string> long-duration-error: "";
+    in-out property <string> tomorrow-starts-at-error: "";
     in-out property <string> snooze-duration-error: "";
     in-out property <string> notification-warning-error: "";
     in-out property <string> idle-threshold-error: "";
@@ -375,6 +377,7 @@ export component MainWindow inherits Window {
                 start-with-windows-error <=> root.start-with-windows-error;
                 start-minimized <=> root.start-minimized;
                 auto-start <=> root.auto-start;
+                tomorrow-starts-at <=> root.tomorrow-starts-at;
                 theme-follow-system <=> root.settings-theme-follow-system;
                 theme-dark-mode <=> root.settings-theme-dark-mode;
                 notification-enabled <=> root.notification-enabled;
@@ -393,6 +396,7 @@ export component MainWindow inherits Window {
                 short-duration-error <=> root.short-duration-error;
                 long-interval-error <=> root.long-interval-error;
                 long-duration-error <=> root.long-duration-error;
+                tomorrow-starts-at-error <=> root.tomorrow-starts-at-error;
                 snooze-duration-error <=> root.snooze-duration-error;
                 notification-warning-error <=> root.notification-warning-error;
                 idle-threshold-error <=> root.idle-threshold-error;

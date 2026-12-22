@@ -21,6 +21,14 @@
 namespace blinkbreak
 {
 
+/// @brief The pauses the tray menu offers that end on their own.
+enum class TimedPause
+{
+  kThirtyMinutes,
+  kOneHour,
+  kUntilTomorrow,
+};
+
 /// @brief What the tray icon, its tooltip and its menu show.
 struct TrayStatus
 {
@@ -30,6 +38,9 @@ struct TrayStatus
   BreakType next_break = BreakType::kShort;
   /// What the tooltip says while there is no next break to count down to. ASCII only.
   std::string text = "Not started";
+  bool can_break_now = false;
+  /// When a pause until tomorrow ends, as "HH:MM".
+  std::string tomorrow_starts_at = "06:00";
 };
 
 /// @brief Manages system tray icon and menu.
@@ -44,7 +55,9 @@ public:
   struct Callbacks
   {
     std::function<void()> on_show_window;
+    std::function<void()> on_break_now;
     std::function<void()> on_start_pause;
+    std::function<void(TimedPause)> on_timed_pause;
     std::function<void()> on_settings;
     std::function<void()> on_quit;
   };
@@ -84,8 +97,11 @@ private:
   /// @brief The part of the status the menu depends on.
   struct MenuState
   {
-    bool shows_start = true;      ///< Start instead of Pause.
-    bool can_start_pause = true;  ///< Not during a break.
+    bool can_break_now = false;
+    bool shows_start = true;       ///< Start instead of Pause.
+    bool can_start_pause = true;   ///< Not during a break.
+    bool can_pause_timed = false;  ///< The timers run or are paused.
+    std::string tomorrow_starts_at;
 
     bool operator==(const MenuState&) const = default;
   };

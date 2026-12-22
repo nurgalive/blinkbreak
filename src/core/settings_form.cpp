@@ -16,6 +16,8 @@
 #include <system_error>
 #include <utility>
 
+#include "local_time.hpp"
+
 namespace blinkbreak
 {
 namespace
@@ -131,6 +133,23 @@ Duration ReadDuration(const std::string& text, Duration current, Duration unit, 
   return *value * unit;
 }
 
+/// Reads a time of day. A field that still shows @p current keeps it.
+std::string ReadTimeOfDay(const std::string& text, const std::string& current, const char* field,
+                          std::vector<ConfigError>& errors)
+{
+  if (text == current)
+  {
+    return current;
+  }
+  const auto time_of_day = ParseTimeOfDay(text);
+  if (!time_of_day)
+  {
+    errors.push_back({.message = "Must be a time of day such as 06:00.", .field = field});
+    return current;
+  }
+  return FormatTimeOfDay(*time_of_day);
+}
+
 }  // namespace
 
 SettingsForm MakeSettingsForm(const AppConfig& config)
@@ -165,6 +184,7 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
           FormatDuration(config.idle.reset_long_threshold, kMinute),
       .start_minimized = config.start_minimized,
       .auto_start = config.auto_start,
+      .tomorrow_starts_at = config.pause.tomorrow_starts_at,
   };
 }
 
@@ -199,6 +219,10 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
   updated.idle.reset_long_threshold =
       read(form.idle_reset_long_threshold_minutes, current.idle.reset_long_threshold, kMinute,
            "idle.reset_long_threshold");
+
+  updated.pause.tomorrow_starts_at =
+      ReadTimeOfDay(form.tomorrow_starts_at, current.pause.tomorrow_starts_at,
+                    "pause.tomorrow_starts_at", errors);
 
   // Only a warning time the user entered is range-checked; one read from config.json is kept.
   const Duration warning_time = updated.notification.warning_time;

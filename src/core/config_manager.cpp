@@ -15,6 +15,7 @@
 
 #include "atomic_file.hpp"
 #include "blinkbreak/path_text.hpp"
+#include "local_time.hpp"
 
 namespace blinkbreak
 {
@@ -250,6 +251,12 @@ std::vector<ConfigError> ConfigManager::Validate(const AppConfig& config) const
                       .field = "overlay.snooze_duration"});
   }
 
+  if (!ParseTimeOfDay(config.pause.tomorrow_starts_at))
+  {
+    errors.push_back(
+        {.message = "Must be a time of day such as 06:00", .field = "pause.tomorrow_starts_at"});
+  }
+
   if (config.short_break.enabled && config.long_break.enabled)
   {
     if (config.long_break.interval <= config.short_break.interval)
@@ -302,6 +309,10 @@ std::vector<ConfigError> ConfigManager::Repair(AppConfig& config) const
     else if (field == "overlay.snooze_duration")
     {
       config.overlay.snooze_duration = defaults.overlay.snooze_duration;
+    }
+    else if (field == "pause.tomorrow_starts_at")
+    {
+      config.pause.tomorrow_starts_at = defaults.pause.tomorrow_starts_at;
     }
   }
 
@@ -363,6 +374,8 @@ AppConfig ConfigManager::GetDefault()
   config.overlay.allow_skip = true;
   config.overlay.allow_snooze = true;
   config.overlay.snooze_duration = Duration(300);
+
+  config.pause.tomorrow_starts_at = "06:00";
 
   config.start_minimized = false;
   config.auto_start = true;

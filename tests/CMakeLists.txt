@@ -23,6 +23,7 @@ add_executable(blinkbreak_tests
     unit/test_atomic_file.cpp
     unit/test_usage_history.cpp
     unit/test_usage_report.cpp
+    unit/test_local_time.cpp
 )
 
 target_link_libraries(blinkbreak_tests

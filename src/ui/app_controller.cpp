@@ -26,6 +26,7 @@
 #include "blinkbreak/path_text.hpp"
 #include "blinkbreak/version.hpp"
 #include "core/build_info.hpp"
+#include "core/local_time.hpp"
 #include "core/settings_form.hpp"
 #include "core/usage_report.hpp"
 #include "main_window.h"
@@ -584,6 +585,12 @@ bool AppController::Initialize()
         spdlog::debug("Tray: Show window");
         ShowMainWindow();
       },
+      .on_break_now =
+          [this]()
+      {
+        spdlog::debug("Tray: Break now");
+        OnBreakNow();
+      },
       .on_start_pause =
           [this]()
       {
@@ -597,6 +604,12 @@ bool AppController::Initialize()
         {
           OnStart();
         }
+      },
+      .on_timed_pause =
+          [this](TimedPause length)
+      {
+        spdlog::debug("Tray: Timed pause {}", static_cast<int>(length));
+        OnTimedPause(length);
       },
       .on_settings =
           [this]()
@@ -774,7 +787,14 @@ void AppController::ShowMainWindow()
 void AppController::OnStart()
 {
   spdlog::debug("OnStart called");
+  if (StartTimers())
+  {
+    UpdateUI();
+  }
+}
 
+bool AppController::StartTimers()
+{
   // Hold scheduler_mutex_ across the transition and the scheduler call, so the timer thread
   // cannot start a break between them.
   bool started = false;
@@ -797,17 +817,15 @@ void AppController::OnStart()
       }
     }
   }
-  if (!started)
+  if (started)
   {
-    return;
-  }
-
-  {
-    // A leftover idle flag would let the user's return from being idle end a later pause.
+    // The user, or the end of a timed pause, ends every kind of pause. A leftover idle flag would
+    // let the user's return from being idle end a later pause.
     std::lock_guard lock(mutex_);
+    pause_until_.reset();
     is_paused_by_idle_ = false;
   }
-  UpdateUI();
+  return started;
 }
 
 void AppController::OnPause()
@@ -829,6 +847,67 @@ void AppController::OnPause()
   }
 
   UpdateUI();
+}
+
+void AppController::OnTimedPause(TimedPause length)
+{
+  const auto now = Now();
+  auto until = now;
+  switch (length)
+  {
+    case TimedPause::kThirtyMinutes:
+      until += 30min;
+      break;
+    case TimedPause::kOneHour:
+      until += 1h;
+      break;
+    case TimedPause::kUntilTomorrow:
+      // Validate() has checked the time.
+      until = NextLocalTime(
+          now,
+          ParseTimeOfDay(GetConfig().pause.tomorrow_starts_at).value_or(std::chrono::hours(6)));
+      break;
+  }
+
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (GetCurrentStateSnapshot() != State::kPaused)
+    {
+      if (!state_machine_->ProcessEvent(PauseEvent{}).success)
+      {
+        spdlog::debug("No timed pause: the timers do not run");
+        return;
+      }
+      scheduler_->Pause();
+    }
+    std::lock_guard lock(mutex_);
+    pause_until_ = until;
+    is_paused_by_idle_ = false;
+  }
+  spdlog::info("Paused until {}", FormatLocalTime(until));
+  UpdateUI();
+}
+
+void AppController::EndTimedPauseIfOver()
+{
+  {
+    std::lock_guard lock(mutex_);
+    if (!pause_until_ || Now() < *pause_until_)
+    {
+      return;
+    }
+    pause_until_.reset();
+  }
+
+  if (PausesForIdleNow())
+  {
+    spdlog::info("The timed pause is over, but the user is away");
+    std::lock_guard lock(mutex_);
+    is_paused_by_idle_ = true;
+    return;
+  }
+  spdlog::info("The timed pause is over");
+  StartTimers();
 }
 
 void AppController::OnSkip()
@@ -889,6 +968,7 @@ void AppController::OnReset()
   }
   {
     std::lock_guard lock(mutex_);
+    pause_until_.reset();
     is_paused_by_idle_ = false;
   }
   UpdateUI();
@@ -959,6 +1039,7 @@ void AppController::PopulateSettingsTab()
   window->set_overlay_allow_snooze(form.overlay_allow_snooze);
   window->set_start_minimized(form.start_minimized);
   window->set_auto_start(form.auto_start);
+  window->set_tomorrow_starts_at(slint::SharedString(form.tomorrow_starts_at));
   window->set_settings_theme_follow_system(form.theme_follow_system);
   window->set_settings_theme_dark_mode(form.theme_dark_mode);
   window->set_notification_enabled(form.notification_enabled);
@@ -988,6 +1069,7 @@ void AppController::ClearSettingsErrors()
   window->set_short_duration_error(slint::SharedString(""));
   window->set_long_interval_error(slint::SharedString(""));
   window->set_long_duration_error(slint::SharedString(""));
+  window->set_tomorrow_starts_at_error(slint::SharedString(""));
   window->set_snooze_duration_error(slint::SharedString(""));
   window->set_notification_warning_error(slint::SharedString(""));
   window->set_idle_threshold_error(slint::SharedString(""));
@@ -1007,6 +1089,10 @@ void AppController::ShowSettingsError(const ConfigError& error)
   else if (error.field == "short_break.duration")
   {
     window->set_short_duration_error(message);
+  }
+  else if (error.field == "pause.tomorrow_starts_at")
+  {
+    window->set_tomorrow_starts_at_error(message);
   }
   else if (error.field == "long_break.interval")
   {
@@ -1105,6 +1191,7 @@ void AppController::OnSaveSettings()
           ToStdString(window->get_idle_reset_long_threshold_minutes()),
       .start_minimized = window->get_start_minimized(),
       .auto_start = window->get_auto_start(),
+      .tomorrow_starts_at = ToStdString(window->get_tomorrow_starts_at()),
   };
 
   auto applied = ApplySettingsForm(current, form);
@@ -1120,6 +1207,13 @@ void AppController::OnSaveSettings()
   if (!errors.empty())
   {
     ShowSettingsError(errors[0]);
+    return;
+  }
+
+  // Show what was saved: "06:00" for "6:00".
+  if (applied->pause.tomorrow_starts_at != form.tomorrow_starts_at)
+  {
+    window->set_tomorrow_starts_at(slint::SharedString(applied->pause.tomorrow_starts_at));
   }
 }
 
@@ -1348,6 +1442,10 @@ std::string AppController::StatusTextLocked() const
     case State::kBreakActive:
       return "Break active";
     case State::kPaused:
+      if (pause_until_)
+      {
+        return "Paused until " + FormatLocalTime(*pause_until_);
+      }
       if (!is_paused_by_idle_)
       {
         return "Paused";
@@ -1395,6 +1493,12 @@ bool AppController::IsPausedByIdle() const
   return is_paused_by_idle_;
 }
 
+std::optional<std::chrono::system_clock::time_point> AppController::GetPauseEnd() const
+{
+  std::lock_guard lock(mutex_);
+  return pause_until_;
+}
+
 std::optional<Duration> AppController::GetTimeUntilNextBreak() const
 {
   std::lock_guard scheduler_lock(scheduler_mutex_);
@@ -1429,6 +1533,11 @@ UsageHistory AppController::GetUsageHistory() const
 {
   std::lock_guard lock(mutex_);
   return usage_history_;
+}
+
+std::chrono::system_clock::time_point AppController::Now() const
+{
+  return options_.now ? options_.now() : std::chrono::system_clock::now();
 }
 
 std::chrono::year_month_day AppController::Today() const
@@ -1626,6 +1735,8 @@ void AppController::SetWarningCallback(const NotificationConfig& notification)
 
 void AppController::UpdateUI()
 {
+  EndTimedPauseIfOver();
+
   std::string time_until_short;
   std::string time_until_long;
   std::string status_text;
@@ -1704,6 +1815,8 @@ void AppController::UpdateUI()
     tray_status.time_until_break = scheduler_->GetTimeUntilNextBreak();
     tray_status.next_break = scheduler_->GetNextBreakType();
     tray_status.text = status_text;
+    tray_status.can_break_now = can_break_now && !(short_breaks_off && long_breaks_off);
+    tray_status.tomorrow_starts_at = config_.pause.tomorrow_starts_at;
 
     show_idle_timer = show_idle_timer_;
     idle_time = idle_time_;

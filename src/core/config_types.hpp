@@ -82,6 +82,14 @@ struct ThemeConfig
   bool operator==(const ThemeConfig&) const = default;
 };
 
+/// @brief Configuration for pauses that end on their own.
+struct PauseConfig
+{
+  std::string tomorrow_starts_at = "06:00";  ///< When "Pause until tomorrow" ends, local time.
+
+  bool operator==(const PauseConfig&) const = default;
+};
+
 /// @brief Complete application configuration.
 struct AppConfig
 {
@@ -91,6 +99,7 @@ struct AppConfig
   NotificationConfig notification;  ///< Notification configuration.
   OverlayConfig overlay;            ///< Overlay configuration.
   ThemeConfig theme;                ///< Application theme configuration.
+  PauseConfig pause;                ///< Timed pause configuration.
   bool start_minimized = false;     ///< Start in system tray.
   bool auto_start = true;           ///< Auto-start timer on launch.
 
@@ -148,11 +157,18 @@ struct glz::meta<blinkbreak::ThemeConfig>
 };
 
 template <>
+struct glz::meta<blinkbreak::PauseConfig>
+{
+  using T = blinkbreak::PauseConfig;
+  static constexpr auto value = glz::object("tomorrow_starts_at", &T::tomorrow_starts_at);
+};
+
+template <>
 struct glz::meta<blinkbreak::AppConfig>
 {
   using T = blinkbreak::AppConfig;
-  static constexpr auto value =
-      glz::object("short_break", &T::short_break, "long_break", &T::long_break, "idle", &T::idle,
-                  "notification", &T::notification, "overlay", &T::overlay, "theme", &T::theme,
-                  "start_minimized", &T::start_minimized, "auto_start", &T::auto_start);
+  static constexpr auto value = glz::object(
+      "short_break", &T::short_break, "long_break", &T::long_break, "idle", &T::idle,
+      "notification", &T::notification, "overlay", &T::overlay, "theme", &T::theme, "pause",
+      &T::pause, "start_minimized", &T::start_minimized, "auto_start", &T::auto_start);
 };

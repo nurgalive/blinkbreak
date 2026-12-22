@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <string>
@@ -61,6 +62,7 @@ std::filesystem::path MakeTempDir()
 TestHarness::TestHarness() : temp_dir_(MakeTempDir()), config_path_(temp_dir_ / "config.json")
 {
   InitSlintTestBackend();
+  SetTimeOfDay(kStartTime);
 }
 
 TestHarness::~TestHarness()
@@ -98,6 +100,7 @@ void TestHarness::PrepareController(const std::function<void()>& before_start)
 {
   DestroyController();
 
+  clock_base_ += simulated_time_;
   simulated_time_ = DurationMs(0);
   counted_ = TestStats{};
   last_state_ = State::kIdle;
@@ -157,6 +160,7 @@ bool TestHarness::StartController()
   options.config_path = config_path_;
   options.run_timer_thread = false;
   options.today = [this] { return today_; };
+  options.now = [this] { return GetNow(); };
   if (statistics_save_interval_)
   {
     options.statistics_save_interval = *statistics_save_interval_;
@@ -330,6 +334,17 @@ void TestHarness::SimulateSleep(DurationMs duration)
   counted_.total_simulated_time += duration;
   controller_->TickAfterSleep(duration);
   Pump();
+}
+
+void TestHarness::SetTimeOfDay(std::chrono::minutes time_of_day)
+{
+  std::tm local{};
+  local.tm_year = static_cast<int>(kFirstDay.year()) - 1900;
+  local.tm_mon = static_cast<int>(static_cast<unsigned>(kFirstDay.month())) - 1;
+  local.tm_mday = static_cast<int>(static_cast<unsigned>(kFirstDay.day()));
+  local.tm_min = static_cast<int>(time_of_day.count());  // mktime() carries over into the hours.
+  local.tm_isdst = -1;
+  clock_base_ = std::chrono::system_clock::from_time_t(std::mktime(&local)) - simulated_time_;
 }
 
 DurationMs TestHarness::AdvanceToNextEvent()

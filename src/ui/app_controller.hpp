@@ -95,6 +95,9 @@ struct AppControllerOptions
   /// to move to another day.
   std::function<std::chrono::year_month_day()> today;
 
+  /// The wall clock for pauses that end on their own; empty means the system clock.
+  std::function<std::chrono::system_clock::time_point()> now;
+
   /// How often screen time alone is written to statistics.json, by the real clock. Counted
   /// breaks are written at once. Tests shorten it.
   std::chrono::milliseconds statistics_save_interval = std::chrono::minutes(1);
@@ -163,6 +166,11 @@ public:
 
   /// @brief Handles the pause action.
   void OnPause();
+
+  /// @brief Pauses the timers until the end of @p length, when they go on by themselves.
+  /// @details Also sets or changes the end of a pause that is already on. Does nothing before the
+  /// timers were started and during a break.
+  void OnTimedPause(TimedPause length);
 
   /// @brief Handles the skip action.
   void OnSkip();
@@ -256,6 +264,9 @@ public:
   /// @brief Whether the timers are paused because the user went idle.
   [[nodiscard]] bool IsPausedByIdle() const;
 
+  /// @brief When the timers go on by themselves, during a timed pause.
+  [[nodiscard]] std::optional<std::chrono::system_clock::time_point> GetPauseEnd() const;
+
   /// @brief Gets the time until the next break, if the timers run.
   [[nodiscard]] std::optional<Duration> GetTimeUntilNextBreak() const;
 
@@ -304,8 +315,17 @@ private:
   /// and config_notice_ then tells the user about it.
   void LoadConfig();
 
-  /// @brief Shows the current state in the tray, the overlays and the main window. UI thread.
+  /// @brief Shows the current state in the tray, the overlays and the main window, and ends a
+  /// timed pause that is over. UI thread.
   void UpdateUI();
+
+  /// @brief Lets the timers go on when a timed pause is over. If the user is away then, the pause
+  /// becomes an idle pause, which ends when they come back. UI thread.
+  void EndTimedPauseIfOver();
+
+  /// @brief Starts the timers or ends any pause, without updating the UI.
+  /// @return False if they run already or a break is active.
+  bool StartTimers();
 
   /// @brief Handles the end of a break, posted by the scheduler's callback. UI thread.
   void OnBreakOver();
@@ -372,6 +392,9 @@ private:
   [[nodiscard]] std::pair<platform::DndState, bool> EvaluateDndSuppression(bool respect_dnd,
                                                                            bool respect_fullscreen);
 
+  /// @brief The wall clock, from the options or the system.
+  [[nodiscard]] std::chrono::system_clock::time_point Now() const;
+
   /// @brief Today's date, from the options or the local clock.
   [[nodiscard]] std::chrono::year_month_day Today() const;
 
@@ -437,6 +460,8 @@ private:
   State current_state_;
   bool is_running_;
   bool is_paused_by_idle_;
+  /// The end of a timed pause, by the wall clock, so that sleep counts too.
+  std::optional<std::chrono::system_clock::time_point> pause_until_;
   bool show_idle_timer_;
   std::string idle_time_;
   bool reset_short_on_idle_triggered_;  ///< Tracks if short reset on idle was triggered.

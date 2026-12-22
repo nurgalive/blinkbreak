@@ -28,6 +28,8 @@ if(NOT TARGET blinkbreak_core)
             core/atomic_file.hpp
             core/build_info.cpp
             core/build_info.hpp
+            core/local_time.cpp
+            core/local_time.hpp
             core/timer.cpp
             core/timer.hpp
             core/state_machine.cpp

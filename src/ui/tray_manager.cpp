@@ -56,6 +56,7 @@ TrayManager::TrayManager(Callbacks callbacks, std::unique_ptr<platform::ITrayIco
       });
 
   const TrayStatus initial;
+  menu_.tomorrow_starts_at = initial.tomorrow_starts_at;
   BuildMenu(menu_);
   Update(initial);
   spdlog::debug("TrayManager created");
@@ -96,25 +97,44 @@ void TrayManager::Update(const TrayStatus& status)
   }
   tray_icon_->SetIcon(counting || status.state == State::kBreakActive ? 1 : 0);
 
-  const MenuState menu{
+  MenuState menu{
+      .can_break_now = status.can_break_now,
       .shows_start = status.state == State::kIdle || status.state == State::kPaused,
       .can_start_pause = status.state != State::kBreakActive,
+      .can_pause_timed = counting || status.state == State::kPaused,
+      .tomorrow_starts_at = status.tomorrow_starts_at,
   };
   if (menu != menu_)
   {
-    menu_ = menu;
+    menu_ = std::move(menu);
     BuildMenu(menu_);
   }
 }
 
 void TrayManager::BuildMenu(const MenuState& state)
 {
+  const auto timed_pause = [this, &state](std::string text, TimedPause length)
+  {
+    platform::MenuItem item{.text = std::move(text), .enabled = state.can_pause_timed};
+    if (callbacks_.on_timed_pause)
+    {
+      item.callback = [this, length] { callbacks_.on_timed_pause(length); };
+    }
+    return item;
+  };
+
   const std::vector<platform::MenuItem> items{
       {.text = "Show BlinkBreak", .callback = callbacks_.on_show_window},
+      {.is_separator = true},
+      {.text = "Break now", .callback = callbacks_.on_break_now, .enabled = state.can_break_now},
       {.is_separator = true},
       {.text = state.shows_start ? "Start" : "Pause",
        .callback = callbacks_.on_start_pause,
        .enabled = state.can_start_pause},
+      timed_pause("Pause for 30 minutes", TimedPause::kThirtyMinutes),
+      timed_pause("Pause for 1 hour", TimedPause::kOneHour),
+      timed_pause(std::format("Pause until tomorrow ({})", state.tomorrow_starts_at),
+                  TimedPause::kUntilTomorrow),
       {.is_separator = true},
       {.text = "Settings...", .callback = callbacks_.on_settings},
       {.is_separator = true},

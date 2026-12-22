@@ -724,6 +724,27 @@ TEST_F(ConfigManagerTest, LoadIgnoresUnknownSettings)
   EXPECT_EQ(config->short_break.duration, ConfigManager::GetDefault().short_break.duration);
 }
 
+/// @test A config from before these settings existed gets their defaults.
+TEST_F(ConfigManagerTest, TomorrowStartsAtSixByDefault)
+{
+  const auto config = config_manager_->ParseJson("{}");
+
+  ASSERT_TRUE(config.has_value());
+  EXPECT_EQ(config->pause.tomorrow_starts_at, "06:00");
+}
+
+/// @test The pause settings survive saving and loading.
+TEST_F(ConfigManagerTest, RoundtripPreservesPause)
+{
+  auto config = ConfigManager::GetDefault();
+  config.pause.tomorrow_starts_at = "04:30";
+
+  const auto parsed = config_manager_->ParseJson(config_manager_->ToJson(config));
+
+  ASSERT_TRUE(parsed.has_value());
+  EXPECT_EQ(*parsed, config);
+}
+
 /// @test The shipped default_config.json has the values of GetDefault().
 TEST_F(ConfigManagerTest, DefaultConfigFileMatchesTheDefaults)
 {
@@ -732,6 +753,17 @@ TEST_F(ConfigManagerTest, DefaultConfigFileMatchesTheDefaults)
 
   ASSERT_TRUE(config.has_value()) << config.error().message;
   EXPECT_EQ(*config, ConfigManager::GetDefault());
+}
+
+TEST_F(ConfigManagerTest, ValidateDetectsAnInvalidTimeOfDay)
+{
+  auto config = ConfigManager::GetDefault();
+  config.pause.tomorrow_starts_at = "25:00";
+
+  const auto errors = config_manager_->Validate(config);
+
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].field, "pause.tomorrow_starts_at");
 }
 
 TEST_F(ConfigManagerTest, RepairLeavesAValidConfigAlone)
@@ -782,6 +814,7 @@ TEST_F(ConfigManagerTest, RepairedConfigIsAlwaysValid)
       [](AppConfig& c) { c.notification.warning_time = -1s; },
       [](AppConfig& c) { c.overlay.opacity = 7.0F; },
       [](AppConfig& c) { c.overlay.snooze_duration = 0s; },
+      [](AppConfig& c) { c.pause.tomorrow_starts_at = "soon"; },
   };
 
   auto all = ConfigManager::GetDefault();

@@ -257,6 +257,7 @@ export component SettingsView inherits Rectangle {
     in-out property <string> start-with-windows-error: "";
     in-out property <bool> start-minimized: false;
     in-out property <bool> auto-start: true;
+    in-out property <string> tomorrow-starts-at: "06:00";
     in-out property <bool> theme-follow-system: true;
     in-out property <bool> theme-dark-mode: false;
 
@@ -278,6 +279,7 @@ export component SettingsView inherits Rectangle {
     in-out property <string> short-duration-error: "";
     in-out property <string> long-interval-error: "";
     in-out property <string> long-duration-error: "";
+    in-out property <string> tomorrow-starts-at-error: "";
     in-out property <string> snooze-duration-error: "";
     in-out property <string> notification-warning-error: "";
     in-out property <string> idle-threshold-error: "";
@@ -596,6 +598,16 @@ export component SettingsView inherits Rectangle {
                     hint: "Otherwise press Start on the Timer tab";
                     checked <=> root.auto-start;
                     toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                NumberRow {
+                    label: "Pause until tomorrow ends at";
+                    hint: "For the pause in the tray menu";
+                    value <=> root.tomorrow-starts-at;
+                    error: root.tomorrow-starts-at-error;
+                    committed => {
                         root.settings-changed();
                     }
                 }

@@ -378,5 +378,32 @@ TEST(SettingsFormTest, WarningTimeFromConfigFileIsNotRangeChecked)
   EXPECT_EQ(applied->notification.warning_time, 400s);
 }
 
+// --- Messages, sound, pause and statistics ---
+
+TEST(SettingsFormTest, ShowsAndAppliesTheTimeThatTomorrowStarts)
+{
+  AppConfig config = ConfigManager::GetDefault();
+  SettingsForm form = MakeSettingsForm(config);
+  EXPECT_EQ(form.tomorrow_starts_at, "06:00");
+
+  form.tomorrow_starts_at = "5:30";
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_TRUE(applied.has_value());
+  EXPECT_EQ(applied->pause.tomorrow_starts_at, "05:30");
+}
+
+TEST(SettingsFormTest, RejectsATimeThatIsNoTimeOfDay)
+{
+  const AppConfig config = ConfigManager::GetDefault();
+  SettingsForm form = MakeSettingsForm(config);
+  form.tomorrow_starts_at = "morning";
+
+  const auto applied = ApplySettingsForm(config, form);
+
+  ASSERT_FALSE(applied.has_value());
+  EXPECT_EQ(applied.error()[0].field, "pause.tomorrow_starts_at");
+}
+
 }  // namespace
 }  // namespace blinkbreak

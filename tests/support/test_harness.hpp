@@ -188,6 +188,19 @@ public:
   /// @brief Moves the controller to another day. Takes effect at once.
   void SetToday(std::chrono::year_month_day date) { today_ = date; }
 
+  /// @brief The local time at which every test starts.
+  static constexpr std::chrono::minutes kStartTime = std::chrono::hours(14);
+
+  /// @brief Sets the controller's wall clock to @p time_of_day on kFirstDay. It then moves on
+  /// with AdvanceTime() and SimulateSleep().
+  void SetTimeOfDay(std::chrono::minutes time_of_day);
+
+  /// @brief Gets the controller's wall clock.
+  [[nodiscard]] std::chrono::system_clock::time_point GetNow() const
+  {
+    return clock_base_ + simulated_time_;
+  }
+
   /// @brief Gets the date the controller takes as today.
   [[nodiscard]] std::chrono::year_month_day GetToday() const { return today_; }
 
@@ -249,6 +262,7 @@ private:
   std::filesystem::path config_path_;
   DurationMs simulated_time_{0};
   std::chrono::year_month_day today_ = kFirstDay;
+  std::chrono::system_clock::time_point clock_base_;
   std::optional<std::chrono::milliseconds> statistics_save_interval_;
 
   // Created per Initialize(); owned here until the controller asks for them.

@@ -337,6 +337,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 ## Stage 22: End Sound, Timed Pauses, Messages in Settings
 
 - **Goal:** three features and eight existing problems found while planning them, and a switch that turns the statistics off.
+- **Tray menu:** Break now, and Pause for 30 minutes, for 1 hour and until tomorrow. "Tomorrow" is the next 06:00 local time, which after midnight is the same morning; the hour is a setting and the menu shows it. The end is a wall-clock time checked in `UpdateUI()`, so it also passes during sleep. When a pause ends while the user is away, it becomes an idle pause. It does not survive a restart.
 - **Pause problems:** the status text is now derived from the state instead of being stored, which had left "Not started" or a running countdown on screen during a pause. Start clears the idle flag, so a later manual pause no longer ends by itself. A user who leaves during a break finds the timers paused after it.
 - **Config problems:** unknown keys are ignored and logged, so an older version can read a newer file. An invalid value gets its default instead of stopping the app. In both an invalid and an unreadable file the user is told in Settings, and the file is kept as `config.json.broken`.
 - **Sleep:** a gap of 10 seconds or more between two ticks counts as idle time, not as screen time, and no break starts at once after waking.

@@ -127,6 +127,14 @@ public:
   /// @return Time until the next long break, or nullopt if not running.
   [[nodiscard]] std::optional<Duration> GetTimeUntilLongBreak() const;
 
+  /// @brief Gets what is left of the short-break interval, also while the timers are paused.
+  /// @return Time left on the short-break timer.
+  [[nodiscard]] Duration GetShortIntervalRemaining() const;
+
+  /// @brief Gets what is left of the long-break interval, also while the timers are paused.
+  /// @return Time left on the long-break timer.
+  [[nodiscard]] Duration GetLongIntervalRemaining() const;
+
   /// @brief Gets the effective total interval for short breaks (includes snooze extensions).
   /// @return Total short-break interval.
   [[nodiscard]] Duration GetShortIntervalTotal() const;

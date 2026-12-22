@@ -117,6 +117,11 @@ TEST_F(IdleIntegrationTest, IdleDuringBreakHandled)
   // Break should still be active (idle during break doesn't change state)
   // But break timer continues, so it should complete
   harness_.AdvanceTime(12s);
+
+  // The user is still away, so the timers wait until they are back.
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+  harness_.AdvanceTime(5min);
+  harness_.SimulateActivity();
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
 
   // Check that we had exactly one break

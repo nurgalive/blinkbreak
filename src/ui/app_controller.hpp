@@ -297,8 +297,24 @@ private:
   /// and config_notice_ then tells the user about it.
   void LoadConfig();
 
-  /// @brief Updates UI bindings (called from timer thread).
+  /// @brief Shows the current state in the tray, the overlays and the main window. UI thread.
   void UpdateUI();
+
+  /// @brief Handles the end of a break, posted by the scheduler's callback. UI thread.
+  void OnBreakOver();
+
+  /// @brief Pauses running timers because the user is away. UI thread.
+  void PauseForIdle();
+
+  /// @brief Whether the user is idle and the settings pause the timers then.
+  [[nodiscard]] bool PausesForIdleNow() const;
+
+  /// @brief Resets the timers once @p idle reaches the reset thresholds, and counts the breaks as
+  /// taken, unless breaks were off anyway. Hold scheduler_mutex_ and mutex_.
+  void ApplyIdleResets(std::chrono::milliseconds idle);
+
+  /// @brief What the Timer tab and the tray say about the timers. Hold mutex_.
+  [[nodiscard]] std::string StatusTextLocked() const;
 
   /// @brief Shows the usage history in the Statistics tab when it, the day or the shown period
   /// changed since it was last shown. Call it on the UI thread without holding mutex_.
@@ -411,7 +427,6 @@ private:
   std::optional<BreakType> pending_notification_break_;
   std::optional<platform::NotificationAction> pending_notification_action_;
   int64_t active_toast_id_;
-  std::string status_text_;
   State current_state_;
   bool is_running_;
   bool is_paused_by_idle_;

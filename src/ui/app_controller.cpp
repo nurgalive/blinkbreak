@@ -67,6 +67,14 @@ using blinkbreak_main_window_ui::StatisticsSummary;
 /// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
 constexpr int kSettingsTab = 2;
 
+/// How much of @p total has passed when @p left is left, from 0 to 1.
+float Progress(Duration left, Duration total)
+{
+  return total.count() > 0
+             ? 1.0f - (static_cast<float>(left.count()) / static_cast<float>(total.count()))
+             : 0.0f;
+}
+
 int WholeMinutes(std::int64_t seconds)
 {
   return static_cast<int>(
@@ -399,7 +407,6 @@ bool AppController::Initialize()
         float overlay_opacity = 0.7f;
         {
           std::lock_guard lock(mutex_);
-          status_text_ = "Break active";
           overlay_opacity = config_.overlay.opacity;
         }
         if (overlay_manager_)
@@ -413,13 +420,14 @@ bool AppController::Initialize()
       [this](const BreakInfo& info)
       {
         spdlog::info("Break ended: {}", BreakTypeToString(info.type));
+        const bool completed = info.duration.count() > 0;
         bool was_skip = false;
         {
           std::lock_guard lock(mutex_);
-          usage_history_.RecordBreak(Today(), info.type, info.duration.count() > 0);
+          usage_history_.RecordBreak(Today(), info.type, completed);
           usage_save_due_ = true;
           ++usage_revision_;
-          if (info.duration.count() > 0)
+          if (completed)
           {
             if (info.type == BreakType::kShort)
             {
@@ -441,7 +449,6 @@ bool AppController::Initialize()
               ++long_skipped_count_;
             }
           }
-          status_text_ = "Running";
           was_skip = skip_in_progress_;
           skip_in_progress_ = false;
         }
@@ -457,6 +464,8 @@ bool AppController::Initialize()
         {
           state_machine_->ProcessEvent(BreakCompletedEvent{});
         }
+
+        PostToUiThread([this]() { OnBreakOver(); });
       });
 
   SetWarningCallback(config_.notification);
@@ -467,7 +476,6 @@ bool AppController::Initialize()
   tracked_duration_ = Duration::zero();
   tracked_duration_ms_ = DurationMs::zero();
   tracked_time_ = FormatDuration(tracked_duration_);
-  status_text_ = "Not started";
   short_progress_ = 0.0f;
   long_progress_ = 0.0f;
   short_break_count_ = 0;
@@ -512,18 +520,6 @@ bool AppController::Initialize()
         return slint::CloseRequestResponse::HideWindow;
       });
 
-  ui->set_time_until_short(slint::SharedString(time_until_short_));
-  ui->set_time_until_long(slint::SharedString(time_until_long_));
-  ui->set_status_text(slint::SharedString(status_text_));
-  ui->set_short_progress(short_progress_);
-  ui->set_long_progress(long_progress_);
-  ui->set_short_breaks_off(!config_.short_break.enabled);
-  ui->set_long_breaks_off(!config_.long_break.enabled);
-  const DailyUsage today_usage = usage_history_.Day(Today());
-  ui->set_today_breaks_taken(today_usage.BreaksTaken());
-  ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
-  ui->set_today_tracked_time(
-      slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
   statistics_columns_model_ = std::make_shared<slint::VectorModel<StatisticsColumn>>();
   statistics_calendar_model_ = std::make_shared<slint::VectorModel<StatisticsCalendarDay>>();
   statistics_months_model_ = std::make_shared<slint::VectorModel<StatisticsCalendarMonth>>();
@@ -569,11 +565,6 @@ bool AppController::Initialize()
   ui->on_statistics_open_column([this](int index) { OnStatisticsColumnOpened(index); });
   ui->on_statistics_open_calendar_day([this](int index) { OnStatisticsCalendarDayOpened(index); });
   ui->on_statistics_clear_history([this]() { OnClearUsageHistory(); });
-  UpdateStatisticsView();
-  ui->set_is_running(is_running_);
-  ui->set_next_break_long(scheduler_->GetNextBreakType() == BreakType::kLong);
-  ui->set_show_idle_timer(show_idle_timer_);
-  ui->set_idle_time(slint::SharedString(idle_time_));
   ApplyThemeProperties(*main_window_, config_.theme);
   PopulateSettingsTab();
 
@@ -620,8 +611,7 @@ bool AppController::Initialize()
   tray_manager_ = std::make_unique<TrayManager>(
       std::move(tray_callbacks),
       options_.platform.tray_icon ? options_.platform.tray_icon() : nullptr);
-  tray_manager_->UpdateStatus(is_running_, config_.short_break.interval,
-                              scheduler_->GetNextBreakType());
+  UpdateUI();
 
   spdlog::info("AppController initialized successfully");
   return true;
@@ -810,13 +800,11 @@ void AppController::OnStart()
   }
 
   {
+    // A leftover idle flag would let the user's return from being idle end a later pause.
     std::lock_guard lock(mutex_);
-    status_text_ = "Running";
+    is_paused_by_idle_ = false;
   }
-  if (tray_manager_)
-  {
-    tray_manager_->UpdateMenu(true);
-  }
+  UpdateUI();
 }
 
 void AppController::OnPause()
@@ -837,14 +825,7 @@ void AppController::OnPause()
     return;
   }
 
-  {
-    std::lock_guard lock(mutex_);
-    status_text_ = "Paused";
-  }
-  if (tray_manager_)
-  {
-    tray_manager_->UpdateMenu(false);
-  }
+  UpdateUI();
 }
 
 void AppController::OnSkip()
@@ -880,7 +861,6 @@ void AppController::OnSnooze()
     {
       std::lock_guard lock(mutex_);
       snooze_duration = config_.overlay.snooze_duration;
-      status_text_ = "Snoozed";
     }
     scheduler_->SnoozeBreak();
     state_machine_->ProcessEvent(SnoozeEvent{snooze_duration});
@@ -904,10 +884,11 @@ void AppController::OnReset()
   {
     overlay_manager_->Hide();
   }
-  std::lock_guard lock(mutex_);
-  status_text_ = "Not started";
-  short_progress_ = 0.0f;
-  long_progress_ = 0.0f;
+  {
+    std::lock_guard lock(mutex_);
+    is_paused_by_idle_ = false;
+  }
+  UpdateUI();
 }
 
 void AppController::OnBreakNow()
@@ -1204,45 +1185,12 @@ void AppController::ApplyConfig(const AppConfig& updated)
     }
   }
 
-  bool scheduler_running = false;
   {
     std::lock_guard scheduler_lock(scheduler_mutex_);
-    if (scheduler_)
-    {
-      scheduler_->UpdateConfig(updated.short_break, updated.long_break, updated.overlay);
-      SetWarningCallback(updated.notification);
-      scheduler_running = scheduler_->IsRunning();
-    }
+    scheduler_->UpdateConfig(updated.short_break, updated.long_break, updated.overlay);
+    SetWarningCallback(updated.notification);
   }
 
-  if (!scheduler_running)
-  {
-    std::lock_guard lock(mutex_);
-    time_until_short_ = FormatDuration(updated.short_break.interval);
-    time_until_long_ = FormatDuration(updated.long_break.interval);
-    short_progress_ = 0.0f;
-    long_progress_ = 0.0f;
-    status_text_ = "Not started";
-  }
-
-  BreakType next_break_type = BreakType::kShort;
-  {
-    std::lock_guard scheduler_lock(scheduler_mutex_);
-    if (scheduler_)
-    {
-      next_break_type = scheduler_->GetNextBreakType();
-    }
-  }
-
-  bool is_running_snapshot = false;
-  {
-    std::lock_guard lock(mutex_);
-    is_running_snapshot = is_running_;
-  }
-  if (tray_manager_)
-  {
-    tray_manager_->UpdateStatus(is_running_snapshot, updated.short_break.interval, next_break_type);
-  }
   if (overlay_manager_)
   {
     overlay_manager_->UpdateOpacity(updated.overlay.opacity);
@@ -1383,7 +1331,42 @@ int AppController::GetLongSkippedCount() const
 std::string AppController::GetStatusText() const
 {
   std::lock_guard lock(mutex_);
-  return status_text_;
+  return StatusTextLocked();
+}
+
+std::string AppController::StatusTextLocked() const
+{
+  switch (current_state_)
+  {
+    case State::kIdle:
+      return "Not started";
+    case State::kSnoozed:
+      return "Snoozed";
+    case State::kBreakActive:
+      return "Break active";
+    case State::kPaused:
+      if (!is_paused_by_idle_)
+      {
+        return "Paused";
+      }
+      break;
+    case State::kRunning:
+      break;
+  }
+
+  if (reset_short_on_idle_triggered_ && reset_long_on_idle_triggered_)
+  {
+    return "Idle - Breaks reset";
+  }
+  if (reset_short_on_idle_triggered_)
+  {
+    return "Idle - Short break reset";
+  }
+  if (reset_long_on_idle_triggered_)
+  {
+    return "Idle - Long break reset";
+  }
+  return current_state_ == State::kPaused ? "Idle - Paused" : "Running";
 }
 
 State AppController::GetCurrentStateSnapshot() const
@@ -1535,6 +1518,52 @@ void AppController::Tick(DurationMs elapsed)
   PostToUiThread([this]() { UpdateUI(); });
 }
 
+void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
+{
+  // While the user has paused the breaks or not started them, resting is not one of our breaks.
+  // The timers are reset all the same, because the eyes did rest.
+  const bool counts =
+      current_state_ != State::kIdle && (current_state_ != State::kPaused || is_paused_by_idle_);
+  const auto apply = [&](BreakType type, bool enabled, Duration threshold, bool& triggered)
+  {
+    if (!enabled || idle < threshold)
+    {
+      triggered = false;
+      return;
+    }
+    if (triggered)
+    {
+      return;
+    }
+    triggered = true;
+    spdlog::info("{} break reset: idle for {}s, the threshold is {}s", BreakTypeToString(type),
+                 std::chrono::duration_cast<std::chrono::seconds>(idle).count(), threshold.count());
+    const bool is_short = type == BreakType::kShort;
+    if (is_short)
+    {
+      scheduler_->ResetShortTimer();
+    }
+    else
+    {
+      scheduler_->ResetLongTimer();
+    }
+    if (!counts)
+    {
+      return;
+    }
+    ++(is_short ? short_break_count_ : long_break_count_);
+    ++(is_short ? short_idle_skipped_count_ : long_idle_skipped_count_);
+    usage_history_.RecordIdleBreak(Today(), type);
+    usage_save_due_ = true;
+    ++usage_revision_;
+  };
+
+  apply(BreakType::kShort, config_.idle.reset_short_on_idle, config_.idle.reset_short_threshold,
+        reset_short_on_idle_triggered_);
+  apply(BreakType::kLong, config_.idle.reset_long_on_idle, config_.idle.reset_long_threshold,
+        reset_long_on_idle_triggered_);
+}
+
 std::unique_ptr<platform::IIdleDetector> AppController::CreateIdleDetector()
 {
   auto detector = CreateWith(options_.platform.idle_detector, &platform::CreateIdleDetector);
@@ -1577,44 +1606,21 @@ void AppController::UpdateUI()
   std::string idle_time = "00:00";
   bool overlay_active = false;
   std::string overlay_time_remaining;
-  std::optional<Duration> time_until_next;
-  BreakType next_break_type = BreakType::kShort;
+  TrayStatus tray_status;
 
   {
     std::scoped_lock lock(scheduler_mutex_, mutex_);
 
-    auto time_until_short_opt = scheduler_->GetTimeUntilShortBreak();
-    auto time_until_long_opt = scheduler_->GetTimeUntilLongBreak();
-    time_until_next = scheduler_->GetTimeUntilNextBreak();
-    next_break_type = scheduler_->GetNextBreakType();
-
-    if (time_until_short_opt)
+    // Also while the timers are paused, so that a changed interval shows at once. During a break
+    // the last values stay: its timers start again when it ends.
+    if (!scheduler_->IsBreakActive())
     {
-      time_until_short_ = FormatDuration(*time_until_short_opt);
-    }
-    if (time_until_long_opt)
-    {
-      time_until_long_ = FormatDuration(*time_until_long_opt);
-    }
-
-    if (time_until_short_opt)
-    {
-      const auto short_total = scheduler_->GetShortIntervalTotal();
-      if (short_total.count() > 0)
-      {
-        short_progress_ = 1.0f - (static_cast<float>(time_until_short_opt->count()) /
-                                  static_cast<float>(short_total.count()));
-      }
-    }
-
-    if (time_until_long_opt)
-    {
-      const auto long_total = scheduler_->GetLongIntervalTotal();
-      if (long_total.count() > 0)
-      {
-        long_progress_ = 1.0f - (static_cast<float>(time_until_long_opt->count()) /
-                                 static_cast<float>(long_total.count()));
-      }
+      const auto short_left = scheduler_->GetShortIntervalRemaining();
+      const auto long_left = scheduler_->GetLongIntervalRemaining();
+      time_until_short_ = FormatDuration(short_left);
+      time_until_long_ = FormatDuration(long_left);
+      short_progress_ = Progress(short_left, scheduler_->GetShortIntervalTotal());
+      long_progress_ = Progress(long_left, scheduler_->GetLongIntervalTotal());
     }
 
     const bool break_active = scheduler_->IsBreakActive();
@@ -1647,76 +1653,11 @@ void AppController::UpdateUI()
       show_idle_timer_ = false;
     }
 
-    bool short_reset_triggered = false;
-    bool long_reset_triggered = false;
-
-    // Check for short break reset on idle
-    if (config_.idle.reset_short_on_idle && !reset_short_on_idle_triggered_)
-    {
-      auto reset_short_threshold_ms =
-          std::chrono::duration_cast<std::chrono::milliseconds>(config_.idle.reset_short_threshold);
-      if (curr_idle >= reset_short_threshold_ms)
-      {
-        spdlog::info("Reset short break on idle triggered: idle time {}s >= threshold {}s",
-                     std::chrono::duration_cast<std::chrono::seconds>(curr_idle).count(),
-                     config_.idle.reset_short_threshold.count());
-        reset_short_on_idle_triggered_ = true;
-        short_reset_triggered = true;
-
-        // Reset short timer (treat as if short break was taken)
-        scheduler_->ResetShortTimer();
-
-        ++short_break_count_;
-        ++short_idle_skipped_count_;
-        usage_history_.RecordIdleBreak(Today(), BreakType::kShort);
-        usage_save_due_ = true;
-        ++usage_revision_;
-      }
-    }
-
-    // Check for long break reset on idle
-    if (config_.idle.reset_long_on_idle && !reset_long_on_idle_triggered_)
-    {
-      auto reset_long_threshold_ms =
-          std::chrono::duration_cast<std::chrono::milliseconds>(config_.idle.reset_long_threshold);
-      if (curr_idle >= reset_long_threshold_ms)
-      {
-        spdlog::info("Reset long break on idle triggered: idle time {}s >= threshold {}s",
-                     std::chrono::duration_cast<std::chrono::seconds>(curr_idle).count(),
-                     config_.idle.reset_long_threshold.count());
-        reset_long_on_idle_triggered_ = true;
-        long_reset_triggered = true;
-
-        // Reset long timer (treat as if long break was taken)
-        scheduler_->ResetLongTimer();
-
-        ++long_break_count_;
-        ++long_idle_skipped_count_;
-        usage_history_.RecordIdleBreak(Today(), BreakType::kLong);
-        usage_save_due_ = true;
-        ++usage_revision_;
-      }
-    }
-
-    if (short_reset_triggered || long_reset_triggered)
-    {
-      if (short_reset_triggered && long_reset_triggered)
-      {
-        status_text_ = "Idle - Breaks reset";
-      }
-      else if (short_reset_triggered)
-      {
-        status_text_ = "Idle - Short break reset";
-      }
-      else
-      {
-        status_text_ = "Idle - Long break reset";
-      }
-    }
+    ApplyIdleResets(curr_idle);
 
     time_until_short = time_until_short_;
     time_until_long = time_until_long_;
-    status_text = status_text_;
+    status_text = StatusTextLocked();
     short_progress = short_progress_;
     long_progress = long_progress_;
     short_breaks_off = !config_.short_break.enabled;
@@ -1725,14 +1666,19 @@ void AppController::UpdateUI()
     is_running = is_running_;
     can_break_now = current_state_ == State::kRunning || current_state_ == State::kSnoozed;
 
+    tray_status.state = current_state_;
+    tray_status.time_until_break = scheduler_->GetTimeUntilNextBreak();
+    tray_status.next_break = scheduler_->GetNextBreakType();
+    tray_status.text = status_text;
+
     show_idle_timer = show_idle_timer_;
     idle_time = idle_time_;
   }
 
   // Outside the locks: the tray calls into the shell.
-  if (tray_manager_ && time_until_next)
+  if (tray_manager_)
   {
-    tray_manager_->UpdateStatus(is_running, *time_until_next, next_break_type);
+    tray_manager_->Update(tray_status);
   }
 
   if (overlay_manager_)
@@ -1766,7 +1712,7 @@ void AppController::UpdateUI()
       slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
   ui->set_is_running(is_running);
   ui->set_can_break_now(can_break_now);
-  ui->set_next_break_long(next_break_type == BreakType::kLong);
+  ui->set_next_break_long(tray_status.next_break == BreakType::kLong);
   ui->set_show_idle_timer(show_idle_timer);
   ui->set_idle_time(slint::SharedString(idle_time));
 
@@ -1898,6 +1844,45 @@ std::string AppController::FormatDuration(Duration duration)
   return std::format("{}:{:02}:{:02}:{:02}", days, hours, minutes, seconds);
 }
 
+bool AppController::PausesForIdleNow() const
+{
+  {
+    std::lock_guard lock(mutex_);
+    if (!config_.idle.pause_on_idle)
+    {
+      return false;
+    }
+  }
+  return idle_detector_ && idle_detector_->IsRunning() && idle_detector_->IsIdle();
+}
+
+void AppController::PauseForIdle()
+{
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (GetCurrentStateSnapshot() != State::kRunning ||
+        !state_machine_->ProcessEvent(UserIdleEvent{}).success)
+    {
+      return;
+    }
+    spdlog::info("Pausing due to idle");
+    scheduler_->Pause();
+    std::lock_guard lock(mutex_);
+    is_paused_by_idle_ = true;
+  }
+  UpdateUI();
+}
+
+void AppController::OnBreakOver()
+{
+  // The idle detector only reports changes. A user who went idle during the break was ignored
+  // then, and the timers must not run until they are back.
+  if (PausesForIdleNow())
+  {
+    PauseForIdle();
+  }
+}
+
 void AppController::OnUserIdle()
 {
   bool should_pause = false;
@@ -1908,30 +1893,9 @@ void AppController::OnUserIdle()
 
   spdlog::info("AppController: User became idle (config: pause_on_idle={})", should_pause);
 
-  if (!should_pause)
+  if (should_pause)
   {
-    return;
-  }
-
-  bool paused = false;
-  {
-    std::lock_guard scheduler_lock(scheduler_mutex_);
-    if (GetCurrentStateSnapshot() == State::kRunning)
-    {
-      spdlog::info("Pausing due to idle");
-      paused = state_machine_->ProcessEvent(UserIdleEvent{}).success;
-      if (paused)
-      {
-        scheduler_->Pause();
-        std::lock_guard lock(mutex_);
-        status_text_ = "Idle - Paused";
-        is_paused_by_idle_ = true;
-      }
-    }
-  }
-  if (paused && tray_manager_)
-  {
-    tray_manager_->UpdateMenu(false);
+    PauseForIdle();
   }
 }
 
@@ -1971,14 +1935,13 @@ void AppController::OnUserActive()
       {
         scheduler_->Resume();
         std::lock_guard lock(mutex_);
-        status_text_ = "Running";
         is_paused_by_idle_ = false;
       }
     }
   }
-  if (resumed && tray_manager_)
+  if (resumed)
   {
-    tray_manager_->UpdateMenu(true);
+    UpdateUI();
   }
 }
 

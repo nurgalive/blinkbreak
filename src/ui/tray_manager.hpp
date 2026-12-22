@@ -9,14 +9,28 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <thread>
 
 #include <blinkbreak/types.hpp>
 
+#include "core/state_machine.hpp"
 #include "platform/platform_interface.hpp"
 
 namespace blinkbreak
 {
+
+/// @brief What the tray icon, its tooltip and its menu show.
+struct TrayStatus
+{
+  State state = State::kIdle;
+  /// The time until the next break, while the timers run.
+  std::optional<Duration> time_until_break;
+  BreakType next_break = BreakType::kShort;
+  /// What the tooltip says while there is no next break to count down to. ASCII only.
+  std::string text = "Not started";
+};
 
 /// @brief Manages system tray icon and menu.
 ///
@@ -62,24 +76,29 @@ public:
   /// @return False when BLINKBREAK_DISABLE_TRAY replaced it with the no-op icon.
   [[nodiscard]] bool IsEnabled() const { return enabled_; }
 
-  /// @brief Updates the tooltip with current status.
-  /// @param is_running Whether the timer is running.
-  /// @param time_until_break Time until next break.
-  /// @param break_type Type of next break.
-  void UpdateStatus(bool is_running, Duration time_until_break, BreakType break_type);
-
-  /// @brief Updates the menu based on current state.
-  /// @param is_running Whether the timer is running.
-  void UpdateMenu(bool is_running);
+  /// @brief Shows @p status in the icon, the tooltip and the menu.
+  /// @details Cheap enough to call on every tick: the menu is only rebuilt when it changes.
+  void Update(const TrayStatus& status);
 
 private:
+  /// @brief The part of the status the menu depends on.
+  struct MenuState
+  {
+    bool shows_start = true;      ///< Start instead of Pause.
+    bool can_start_pause = true;  ///< Not during a break.
+
+    bool operator==(const MenuState&) const = default;
+  };
+
+  void BuildMenu(const MenuState& state);
+
   /// @brief Reports a call made off the thread that constructed this TrayManager.
   /// @param caller Name of the calling method, for the log.
   void CheckOwnerThread(const char* caller) const;
 
   std::unique_ptr<platform::ITrayIcon> tray_icon_;
   Callbacks callbacks_;
-  bool is_running_;
+  MenuState menu_;
   bool enabled_ = true;           ///< False when the no-op tray icon is used.
   std::thread::id owner_thread_;  ///< The UI thread, which constructed this object.
 };

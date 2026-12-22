@@ -1230,6 +1230,92 @@ TEST_F(AppControllerTest, MainWindowButtonsStartAndPause)
   EXPECT_FALSE(Window()->get_is_running());
 }
 
+// --- Pauses ---
+
+TEST_F(AppControllerTest, TrayTooltipSaysThatTheTimersArePaused)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(1s);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause"));
+  harness_.AdvanceTime(1s);
+
+  EXPECT_EQ(harness_.GetTrayIcon().GetTooltip(), "BlinkBreak - Paused");
+}
+
+TEST_F(AppControllerTest, ChangingASettingWhilePausedKeepsTheStatusAndTheCountdown)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(20s);
+  Controller().OnPause();
+
+  auto config = harness_.GetConfig();
+  config.overlay.allow_skip = false;
+  harness_.UpdateConfig(config);
+
+  EXPECT_EQ(ToStdString(Window()->get_status_text()), "Paused");
+  EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "00:40");
+  EXPECT_NEAR(Window()->get_short_progress(), 1.0F / 3.0F, 0.01F);
+
+  // A new interval starts over, and shows that at once.
+  config.short_break.interval = Duration(120);
+  harness_.UpdateConfig(config);
+  EXPECT_EQ(ToStdString(Window()->get_status_text()), "Paused");
+  EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "02:00");
+}
+
+// Start in the tray can be faster than the idle detector, which looks twice a second.
+TEST_F(AppControllerTest, ActivityDoesNotEndAPauseThatFollowsAnIdlePause)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SimulateIdle(5min + 1s);
+  ASSERT_TRUE(harness_.IsPausedByIdle());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Start"));
+  EXPECT_FALSE(harness_.IsPausedByIdle());
+  harness_.SimulateActivity();
+  ASSERT_EQ(harness_.GetCurrentState(), State::kRunning);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause"));
+  harness_.SimulateIdle(5min + 1s);
+  harness_.SimulateActivity();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+}
+
+TEST_F(AppControllerTest, TimersWaitWhenTheUserLeftDuringTheBreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+
+  harness_.SimulateIdle(5min + 1s);
+  harness_.AdvanceTime(11s);
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+  EXPECT_EQ(Controller().GetShortBreakCount(), 1);
+
+  harness_.AdvanceTime(5min);
+  EXPECT_FALSE(harness_.IsBreakActive()) << "there is nobody to take another break";
+
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+TEST_F(AppControllerTest, IdleTimeDuringAManualPauseIsNoBreak)
+{
+  harness_.Initialize(TestHarness::DefaultTestConfig());
+  harness_.AdvanceTime(5min, 1s);
+  Controller().OnPause();
+
+  harness_.SimulateIdle(25min);
+  harness_.AdvanceTime(200ms);
+
+  EXPECT_EQ(Controller().GetStatusText(), "Paused");
+  EXPECT_EQ(Controller().GetShortIdleSkippedCount(), 0);
+  EXPECT_EQ(Controller().GetUsageHistory().Totals().breaks_taken, 0);
+  // The user has rested all the same, so the next break is a whole interval away.
+  EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "20:00");
+}
+
 // --- Config files with problems ---
 
 TEST_F(AppControllerTest, UnknownSettingInTheConfigFileKeepsTheOthers)

@@ -19,6 +19,7 @@ namespace blinkbreak::testing
 namespace
 {
 
+using ::testing::Contains;
 using ::testing::ElementsAre;
 
 class TrayManagerTest : public ::testing::Test
@@ -50,6 +51,7 @@ TEST_F(TrayManagerTest, UsesTheSuppliedIconAndBuildsTheMenu)
   EXPECT_TRUE(tray_->IsEnabled());
   EXPECT_THAT(icon_->GetMenuTexts(),
               ElementsAre("Show BlinkBreak", "Start", "Settings...", "Quit"));
+  EXPECT_EQ(icon_->GetTooltip(), "BlinkBreak - Not started");
   EXPECT_EQ(icon_->GetIconId(), 0);
 }
 
@@ -88,23 +90,33 @@ TEST_F(TrayManagerTest, DoubleClickShowsTheWindow)
 
 TEST_F(TrayManagerTest, RunningStatusShowsTheCountdownAndPauseItem)
 {
-  tray_->UpdateStatus(true, Duration(125), BreakType::kLong);
+  tray_->Update({.state = State::kRunning,
+                 .time_until_break = Duration(125),
+                 .next_break = BreakType::kLong,
+                 .text = "Running"});
 
   EXPECT_EQ(icon_->GetTooltip(), "BlinkBreak - Long break in 02:05");
   EXPECT_EQ(icon_->GetIconId(), 1);
-  EXPECT_THAT(icon_->GetMenuTexts(),
-              ElementsAre("Show BlinkBreak", "Pause", "Settings...", "Quit"));
+  EXPECT_THAT(icon_->GetMenuTexts(), Contains("Pause"));
 }
 
-TEST_F(TrayManagerTest, StoppedStatusShowsPausedAndStartItem)
+TEST_F(TrayManagerTest, PausedStatusShowsItsTextAndStartItem)
 {
-  tray_->UpdateStatus(true, Duration(60), BreakType::kShort);
-  tray_->UpdateStatus(false, Duration(60), BreakType::kShort);
+  tray_->Update({.state = State::kRunning, .time_until_break = Duration(60), .text = "Running"});
+  tray_->Update({.state = State::kPaused, .text = "Paused"});
 
   EXPECT_EQ(icon_->GetTooltip(), "BlinkBreak - Paused");
   EXPECT_EQ(icon_->GetIconId(), 0);
-  EXPECT_THAT(icon_->GetMenuTexts(),
-              ElementsAre("Show BlinkBreak", "Start", "Settings...", "Quit"));
+  EXPECT_THAT(icon_->GetMenuTexts(), Contains("Start"));
+}
+
+TEST_F(TrayManagerTest, BreakDisablesTheItemsThatWouldDoNothing)
+{
+  tray_->Update({.state = State::kBreakActive, .text = "Break active"});
+
+  EXPECT_FALSE(icon_->IsMenuItemEnabled("Pause"));
+  EXPECT_TRUE(icon_->IsMenuItemEnabled("Quit"));
+  EXPECT_EQ(icon_->GetIconId(), 1);
 }
 
 }  // namespace

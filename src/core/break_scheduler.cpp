@@ -409,6 +409,16 @@ std::optional<Duration> BreakScheduler::GetTimeUntilLongBreak() const
   return long_timer_->GetRemaining();
 }
 
+Duration BreakScheduler::GetShortIntervalRemaining() const
+{
+  return short_timer_->GetRemaining();
+}
+
+Duration BreakScheduler::GetLongIntervalRemaining() const
+{
+  return long_timer_->GetRemaining();
+}
+
 Duration BreakScheduler::GetShortIntervalTotal() const
 {
   return short_interval_total_;

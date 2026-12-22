@@ -769,5 +769,17 @@ TEST_F(BreakSchedulerTest, LongBreakTakenEarlyRestartsBothIntervals)
   EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), std::optional<Duration>(60s));
 }
 
+/// @test The time left on the intervals is known while the timers are paused.
+TEST_F(BreakSchedulerTest, IntervalRemainingIsKnownWhilePaused)
+{
+  scheduler_->Start();
+  const auto total = scheduler_->GetShortIntervalTotal();
+  scheduler_->Update(1000ms);
+  scheduler_->Pause();
+
+  EXPECT_FALSE(scheduler_->GetTimeUntilShortBreak().has_value());
+  EXPECT_EQ(scheduler_->GetShortIntervalRemaining(), total - Duration(1));
+}
+
 }  // namespace
 }  // namespace blinkbreak

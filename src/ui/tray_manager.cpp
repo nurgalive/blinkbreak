@@ -9,6 +9,8 @@
 #include <cassert>
 #include <cstdlib>
 #include <format>
+#include <utility>
+#include <vector>
 
 #include <spdlog/spdlog.h>
 
@@ -32,7 +34,6 @@ bool TrayDisabledByEnvironment()
 TrayManager::TrayManager(Callbacks callbacks, std::unique_ptr<platform::ITrayIcon> tray_icon)
     : tray_icon_(std::move(tray_icon)),
       callbacks_(std::move(callbacks)),
-      is_running_(false),
       owner_thread_(std::this_thread::get_id())
 {
   if (!tray_icon_ && TrayDisabledByEnvironment())
@@ -45,8 +46,6 @@ TrayManager::TrayManager(Callbacks callbacks, std::unique_ptr<platform::ITrayIco
   {
     tray_icon_ = platform::CreateTrayIcon();
   }
-  tray_icon_->SetIcon(0);
-
   tray_icon_->SetOnDoubleClick(
       [this]()
       {
@@ -56,7 +55,9 @@ TrayManager::TrayManager(Callbacks callbacks, std::unique_ptr<platform::ITrayIco
         }
       });
 
-  UpdateMenu(false);
+  const TrayStatus initial;
+  BuildMenu(menu_);
+  Update(initial);
   spdlog::debug("TrayManager created");
 }
 
@@ -78,60 +79,47 @@ void TrayManager::Hide()
   tray_icon_->Hide();
 }
 
-void TrayManager::UpdateStatus(bool is_running, Duration time_until_break, BreakType break_type)
+void TrayManager::Update(const TrayStatus& status)
 {
-  CheckOwnerThread("UpdateStatus");
-  std::string tooltip;
+  CheckOwnerThread("Update");
+  const bool counting = status.state == State::kRunning || status.state == State::kSnoozed;
 
-  if (is_running)
+  if (counting && status.time_until_break)
   {
-    auto minutes = time_until_break.count() / 60;
-    auto seconds = time_until_break.count() % 60;
-    tooltip = std::format("BlinkBreak - {} break in {:02}:{:02}", BreakTypeToString(break_type),
-                          minutes, seconds);
+    const auto left = status.time_until_break->count();
+    tray_icon_->SetTooltip(std::format("BlinkBreak - {} break in {:02}:{:02}",
+                                       BreakTypeToString(status.next_break), left / 60, left % 60));
   }
   else
   {
-    tooltip = "BlinkBreak - Paused";
+    tray_icon_->SetTooltip("BlinkBreak - " + status.text);
   }
+  tray_icon_->SetIcon(counting || status.state == State::kBreakActive ? 1 : 0);
 
-  tray_icon_->SetTooltip(tooltip);
-  tray_icon_->SetIcon(is_running ? 1 : 0);
-
-  if (is_running != is_running_)
+  const MenuState menu{
+      .shows_start = status.state == State::kIdle || status.state == State::kPaused,
+      .can_start_pause = status.state != State::kBreakActive,
+  };
+  if (menu != menu_)
   {
-    UpdateMenu(is_running);
-    is_running_ = is_running;
+    menu_ = menu;
+    BuildMenu(menu_);
   }
 }
 
-void TrayManager::UpdateMenu(bool is_running)
+void TrayManager::BuildMenu(const MenuState& state)
 {
-  CheckOwnerThread("UpdateMenu");
-  std::vector<platform::MenuItem> items;
-  tray_icon_->SetIcon(is_running ? 1 : 0);
-
-  // Show window
-  items.push_back(
-      {.text = "Show BlinkBreak", .callback = callbacks_.on_show_window, .enabled = true});
-
-  items.push_back({.is_separator = true});
-
-  // Start/Pause
-  items.push_back({.text = is_running ? "Pause" : "Start",
-                   .callback = callbacks_.on_start_pause,
-                   .enabled = true});
-
-  items.push_back({.is_separator = true});
-
-  // Settings
-  items.push_back({.text = "Settings...", .callback = callbacks_.on_settings, .enabled = true});
-
-  items.push_back({.is_separator = true});
-
-  // Quit
-  items.push_back({.text = "Quit", .callback = callbacks_.on_quit, .enabled = true});
-
+  const std::vector<platform::MenuItem> items{
+      {.text = "Show BlinkBreak", .callback = callbacks_.on_show_window},
+      {.is_separator = true},
+      {.text = state.shows_start ? "Start" : "Pause",
+       .callback = callbacks_.on_start_pause,
+       .enabled = state.can_start_pause},
+      {.is_separator = true},
+      {.text = "Settings...", .callback = callbacks_.on_settings},
+      {.is_separator = true},
+      {.text = "Quit", .callback = callbacks_.on_quit},
+  };
   tray_icon_->SetMenu(items);
 }
 

@@ -7,6 +7,7 @@
 #ifndef BLINKBREAK_TESTS_MOCK_PLATFORM_HPP
 #define BLINKBREAK_TESTS_MOCK_PLATFORM_HPP
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -662,12 +663,12 @@ public:
   }
 
   /// @brief Clicks the menu item with @p text.
-  /// @return False if the menu has no such item.
+  /// @return False if the menu has no such item, or it is greyed out.
   bool ClickMenuItem(const std::string& text)
   {
     for (const auto& item : menu_items_)
     {
-      if (!item.is_separator && item.text == text)
+      if (!item.is_separator && item.enabled && item.text == text)
       {
         // Copy first: the callback can rebuild the menu.
         const auto callback = item.callback;
@@ -679,6 +680,13 @@ public:
       }
     }
     return false;
+  }
+
+  /// @brief Whether the menu has an item with @p text that can be clicked.
+  [[nodiscard]] bool IsMenuItemEnabled(const std::string& text) const
+  {
+    return std::ranges::any_of(
+        menu_items_, [&text](const MenuItem& item) { return item.enabled && item.text == text; });
   }
 
   /// @brief Gets the texts of the menu items, without separators.

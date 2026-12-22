@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "core/config_manager.hpp"
+#include "temp_dir.hpp"
 
 namespace blinkbreak
 {
@@ -25,11 +26,10 @@ protected:
   void SetUp() override
   {
     config_manager_ = std::make_unique<ConfigManager>();
-    test_dir_ = std::filesystem::temp_directory_path() / "blinkbreak_test";
-    std::filesystem::create_directories(test_dir_);
+    test_dir_ = test::MakeTestDir("config");
   }
 
-  void TearDown() override { std::filesystem::remove_all(test_dir_); }
+  void TearDown() override { test::RemoveTestDir(test_dir_); }
 
   /// @brief Creates a test config file with given content.
   std::filesystem::path CreateTestFile(const std::string& content,

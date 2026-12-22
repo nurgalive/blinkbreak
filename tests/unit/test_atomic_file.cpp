@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "core/atomic_file.hpp"
+#include "temp_dir.hpp"
 
 namespace blinkbreak
 {
@@ -18,14 +19,9 @@ namespace
 class AtomicFileTest : public ::testing::Test
 {
 protected:
-  void SetUp() override
-  {
-    dir_ = std::filesystem::temp_directory_path() / "blinkbreak_atomic_file_test";
-    std::filesystem::remove_all(dir_);
-    std::filesystem::create_directories(dir_);
-  }
+  void SetUp() override { dir_ = test::MakeTestDir("atomic_file"); }
 
-  void TearDown() override { std::filesystem::remove_all(dir_); }
+  void TearDown() override { test::RemoveTestDir(dir_); }
 
   static std::string ReadAll(const std::filesystem::path& path)
   {

@@ -37,6 +37,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 18: Timer and About Tabs](#stage-18-timer-and-about-tabs)
   - [Stage 19: Statistics Tab](#stage-19-statistics-tab)
   - [Stage 20: Statistics Periods, Year Calendar and Clearing](#stage-20-statistics-periods-year-calendar-and-clearing)
+  - [Stage 21: Release Tooling](#stage-21-release-tooling)
 
 ## How to Add an Entry
 
@@ -50,7 +51,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 20 are done. The latest full run (`ctest --preset=debug`, Stage 20 on 2026-12-16) had 598 tests: 596 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 21 are done. The latest full run (`ctest --preset=debug`, Stage 21 on 2026-12-22) had 598 tests: 596 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -312,3 +313,8 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - **Clear history** asks first: it turns into **Cancel** in the same place, with a **Delete history** button beside it, so a double click lands on Cancel. Deleting empties the history and the Timer tab's totals, and the next tick saves the empty file.
   - The tab scrolls, so a short window shows all of it. A `ScrollView` whose content can wrap text gets a binding loop from the content's minimum width, so the content layout is placed and sized explicitly (see the Slint pitfalls in [AGENTS.md](../AGENTS.md#slint)).
 - **Validation:** `ctest --preset=debug` on the finished stage: 598 tests, 596 passed and the 2 system tests skipped (35 new). The UI tests send pointer events to a window of fixed size, so the shared highlight and the clicks on columns and calendar days are checked without a screen. The debug app was run with a scratch `APPDATA` and a made-up history from 2 March 2026, in the light and dark themes, and driven with UI Automation: week, month, the previous month and the year with its calendar, then **Clear history** and **Delete history**, after which `statistics.json` held no days and the tab showed its empty state. Hovering could not be checked on the screen: the session's screen showed a lock image, so the pointer never reached the window.
+
+## Stage 21: Release Tooling
+
+- **Goal:** the tools a release needs, left over from Stage 12: coverage, enforced clang-tidy checks, a version script, a package and a checklist.
+- The unit tests for atomic files, the config and the usage history used fixed folder names in `%TEMP%`, so test processes running at the same time deleted each other's files. `test::MakeTestDir()` gives each test its own. Validation: `ctest --preset=debug`: 598 tests, 596 passed and the 2 system tests skipped.

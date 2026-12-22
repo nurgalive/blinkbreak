@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "core/usage_history.hpp"
+#include "temp_dir.hpp"
 
 namespace blinkbreak
 {
@@ -239,13 +240,11 @@ class UsageHistoryFileTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    dir_ = std::filesystem::temp_directory_path() / "blinkbreak_usage_history_test";
-    std::filesystem::remove_all(dir_);
-    std::filesystem::create_directories(dir_);
+    dir_ = test::MakeTestDir("usage_history");
     path_ = dir_ / "statistics.json";
   }
 
-  void TearDown() override { std::filesystem::remove_all(dir_); }
+  void TearDown() override { test::RemoveTestDir(dir_); }
 
   std::filesystem::path dir_;
   std::filesystem::path path_;

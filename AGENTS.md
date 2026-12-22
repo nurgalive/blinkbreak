@@ -68,7 +68,7 @@ ui/                main_window.slint, overlay.slint, components/ (settings dialo
 tests/unit/        blinkbreak_tests
 tests/app/         blinkbreak_app_tests: AppController, OverlayManager, TrayManager (prefix app_)
 tests/integration/ blinkbreak_integration_tests: cross-component flows through TestHarness
-tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, Slint testing backend
+tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, Slint testing backend; temp_dir.hpp
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
@@ -181,6 +181,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 ### Tests
 
+- **Tests that write files use `test::MakeTestDir()`** (`tests/support/temp_dir.hpp`), which gives each test a folder of its own. Three suites had fixed names in `%TEMP%`, and two test processes running at once (`ctest -j`, GoogleTest shards) deleted each other's files. (21)
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
 - **Test binaries log to stdout** through spdlog's default logger, and the core logs at info level on every state transition. A benchmark that loops over logging code times the console unless it swaps in a null sink, as `CpuBenchmark` does. (12)
 - **Simulated time is fast.** `TestHarness::AdvanceTime()` covers hours in milliseconds, so anything `AppController` does per stretch of time would run that often in a test. Work with a cost, such as saving the usage history, goes by the real clock (`statistics_save_interval`), and tests that need it shorten the interval. (19)

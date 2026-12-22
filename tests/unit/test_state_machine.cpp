@@ -110,6 +110,28 @@ TEST_F(StateMachineTest, BreakActiveToRunningOnSkip)
   EXPECT_EQ(result.new_state, State::kRunning);
 }
 
+/// @test Snoozed -> Running on SkipEvent.
+TEST_F(StateMachineTest, SnoozedToRunningOnSkip)
+{
+  sm_->ProcessEvent(StartEvent{});
+  sm_->ProcessEvent(TimerExpiredEvent{BreakType::kShort});
+  sm_->ProcessEvent(SnoozeEvent{5min});
+  auto result = sm_->ProcessEvent(SkipEvent{});
+
+  EXPECT_TRUE(result.success);
+  EXPECT_EQ(result.new_state, State::kRunning);
+}
+
+/// @test Without a break there is nothing to skip.
+TEST_F(StateMachineTest, CannotSkipFromRunning)
+{
+  sm_->ProcessEvent(StartEvent{});
+  auto result = sm_->ProcessEvent(SkipEvent{});
+
+  EXPECT_FALSE(result.success);
+  EXPECT_EQ(sm_->GetCurrentState(), State::kRunning);
+}
+
 /// @test BreakActive -> Snoozed on SnoozeEvent.
 TEST_F(StateMachineTest, BreakActiveToSnoozedOnSnooze)
 {

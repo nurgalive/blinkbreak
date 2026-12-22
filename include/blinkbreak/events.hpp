@@ -45,7 +45,7 @@ struct BreakCompletedEvent
 {
 };
 
-/// @brief Event triggered when a break is skipped.
+/// @brief Event triggered when a break is skipped, during it or while it is snoozed.
 struct SkipEvent
 {
 };

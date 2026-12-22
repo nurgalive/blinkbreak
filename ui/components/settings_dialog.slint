@@ -541,7 +541,7 @@ export component SettingsView inherits Rectangle {
 
                 SwitchRow {
                     label: "Allow skipping";
-                    hint: "A Skip button on the break screen and the notification";
+                    hint: "On the break screen, in the notification and in the tray menu";
                     checked <=> root.overlay-allow-skip;
                     toggled => {
                         root.settings-changed();

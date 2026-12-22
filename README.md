@@ -28,7 +28,7 @@ A lightweight, cross-platform eye strain prevention application.
 
 - Configurable short and long break reminders
 - Non-intrusive overlay notifications
-- System tray integration, with a break on demand and pauses that end by themselves
+- System tray integration, with the time until the next break, a break on demand, skipping the next one, and pauses that end by themselves
 - An optional sound when a break ends
 - Your own break messages, and a preview of the break screen
 - Multi-monitor support

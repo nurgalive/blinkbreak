@@ -184,6 +184,41 @@ void BreakScheduler::SkipBreak()
   }
 }
 
+std::optional<BreakType> BreakScheduler::SkipNextBreak()
+{
+  const auto time_until = GetTimeUntilNextBreak();
+  if (!time_until)
+  {
+    spdlog::debug("No next break to skip");
+    return std::nullopt;
+  }
+
+  const BreakType type = GetNextBreakType();
+  // The interval starts over when the skipped break would have been due.
+  const auto move_past_break = [&time_until](Timer& timer, Duration interval, Duration& total)
+  {
+    const Duration extension = *time_until + interval - timer.GetRemaining();
+    if (extension > Duration::zero())
+    {
+      timer.Extend(extension);
+      total += extension;
+    }
+  };
+  if (short_config_.enabled)
+  {
+    move_past_break(*short_timer_, short_config_.interval, short_interval_total_);
+  }
+  if (type == BreakType::kLong)
+  {
+    move_past_break(*long_timer_, long_config_.interval, long_interval_total_);
+  }
+  warning_sent_ = false;
+
+  spdlog::info("{} break skipped {}s before it was due", BreakTypeToString(type),
+               time_until->count());
+  return type;
+}
+
 void BreakScheduler::SuppressBreak()
 {
   if (!break_active_)
@@ -379,7 +414,7 @@ void BreakScheduler::Update(DurationMs delta_time)
 
 std::optional<Duration> BreakScheduler::GetTimeUntilNextBreak() const
 {
-  if (!is_running_ || break_active_)
+  if (!is_running_ || break_active_ || (!short_config_.enabled && !long_config_.enabled))
   {
     return std::nullopt;
   }

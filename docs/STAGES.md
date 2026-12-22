@@ -53,7 +53,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 23 are done. The latest full run (`ctest --preset=debug`, Stage 23 on 2026-12-22) had 690 tests: 688 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 23 are done. The latest full run (`ctest --preset=debug`, Stage 23 on 2026-12-22) had 707 tests: 705 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -360,8 +360,10 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 ## Stage 23: Break Screen Preview, Skip Next Break
 
-- **Goal:** show how much of a break is left at a glance, and let the user look at the break screen without waiting for a break. The flat grey background stays: a gradient or color presets were considered and are not wanted.
+- **Goal:** show how much of a break is left at a glance, let the user look at the break screen without waiting for a break, and offer the next break in the tray menu. The flat grey background stays: a gradient or color presets were considered and are not wanted.
 - **Progress bar:** a thin bar under the countdown fills once a second, together with the text. It is not animated, because the software renderer would redraw it on every monitor for each frame. It is a bar and not the Timer tab's ring, because that ring hides its middle behind a solid disc, which would show on a see-through screen.
 - **Preview:** a button in the Break screen section shows the break screen for 10 seconds with the saved settings. It is no break: the timers run on, nothing is counted, no sound plays and the message rotation stays. Skip, Snooze, **Close preview** and Alt+F4 all close it, so there is a way out when the settings allow neither Skip nor Snooze. A break that is due replaces it.
 - **Alt+F4:** the overlays had no close handler, so Slint hid the window, and Alt+F4 removed the break screen from a monitor even with skipping turned off. They now ignore it. It does not skip the break either, because it can be meant for the app that was in front when the break started.
-- **Validation:** `ctest --preset=debug`: 690 tests, 688 passed and the 2 system tests skipped (15 new). clang-tidy has 0 findings. A throwaway program ran the real `AppController` on 4 monitors, without a taskbar icon, because a copy in daily use was running: the preview and a break covered every monitor, Alt+F4 closed the preview and left the break alone, and a window without the new handler did close. The Release build ran for a short time with a scratch profile: a break covered the 4 monitors, stayed on Alt+F4 and ended by itself.
+- **Tray menu:** a greyed-out line gives the time until the next break in whole minutes, or says why there is none. **Skip next break** is hidden when the settings do not allow skipping. It leaves the timers as if the break had been skipped the moment it was due, so a short break due right after a skipped long one does not come in its place. It counts as skipped, removes the toast for that break and ends a snooze, for which the state machine now accepts `SkipEvent` while snoozed.
+- With both break types off, the tray tooltip counted down from the largest possible number. It now says "Breaks are off".
+- **Validation:** `ctest --preset=debug`: 707 tests, 705 passed and the 2 system tests skipped (32 new). clang-tidy has 0 findings. A throwaway program ran the real `AppController` on 4 monitors, with the real tray menu but without a taskbar icon, because a copy in daily use was running: the preview and a break covered every monitor, Alt+F4 closed the preview and left the break alone, and a window without the new handler did close. The Release build ran for a short time with a scratch profile: a break covered the 4 monitors, stayed on Alt+F4 and ended by itself.

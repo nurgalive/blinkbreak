@@ -436,34 +436,7 @@ bool AppController::Initialize()
         bool was_skip = false;
         {
           std::lock_guard lock(mutex_);
-          if (config_.statistics.enabled)
-          {
-            usage_history_.RecordBreak(Today(), info.type, completed);
-            usage_save_due_ = true;
-            ++usage_revision_;
-          }
-          if (completed)
-          {
-            if (info.type == BreakType::kShort)
-            {
-              ++short_break_count_;
-            }
-            else if (info.type == BreakType::kLong)
-            {
-              ++long_break_count_;
-            }
-          }
-          else
-          {
-            if (info.type == BreakType::kShort)
-            {
-              ++short_skipped_count_;
-            }
-            else if (info.type == BreakType::kLong)
-            {
-              ++long_skipped_count_;
-            }
-          }
+          CountBreak(info.type, completed);
           was_skip = skip_in_progress_;
           skip_in_progress_ = false;
         }
@@ -616,6 +589,12 @@ bool AppController::Initialize()
       {
         spdlog::debug("Tray: Break now");
         OnBreakNow();
+      },
+      .on_skip_next_break =
+          [this]()
+      {
+        spdlog::debug("Tray: Skip next break");
+        OnSkipNextBreak();
       },
       .on_start_pause =
           [this]()
@@ -1020,6 +999,42 @@ void AppController::OnBreakNow()
   static_cast<void>(scheduler_->StartBreakNow(scheduler_->GetNextBreakType()));
   std::lock_guard lock(mutex_);
   break_requested_ = false;
+}
+
+void AppController::OnSkipNextBreak()
+{
+  spdlog::debug("OnSkipNextBreak called");
+
+  int64_t toast_id = -1;
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    const auto state = GetCurrentStateSnapshot();
+    if ((state != State::kRunning && state != State::kSnoozed) || !GetConfig().overlay.allow_skip)
+    {
+      return;
+    }
+    const auto skipped = scheduler_->SkipNextBreak();
+    if (!skipped)
+    {
+      return;
+    }
+    if (state == State::kSnoozed)
+    {
+      state_machine_->ProcessEvent(SkipEvent{});
+    }
+
+    std::lock_guard lock(mutex_);
+    CountBreak(*skipped, false);
+    // A toast for this break is out of date, and so is a button pressed on it.
+    pending_notification_action_.reset();
+    pending_notification_break_.reset();
+    toast_id = std::exchange(active_toast_id_, -1);
+  }
+  if (toast_id >= 0 && notification_manager_)
+  {
+    notification_manager_->Hide(toast_id);
+  }
+  UpdateUI();
 }
 
 void AppController::OnPreviewBreak()
@@ -1855,6 +1870,25 @@ void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
         reset_long_on_idle_triggered_);
 }
 
+void AppController::CountBreak(BreakType type, bool taken)
+{
+  const bool is_short = type == BreakType::kShort;
+  if (taken)
+  {
+    ++(is_short ? short_break_count_ : long_break_count_);
+  }
+  else
+  {
+    ++(is_short ? short_skipped_count_ : long_skipped_count_);
+  }
+  if (config_.statistics.enabled)
+  {
+    usage_history_.RecordBreak(Today(), type, taken);
+    usage_save_due_ = true;
+    ++usage_revision_;
+  }
+}
+
 std::unique_ptr<platform::IIdleDetector> AppController::CreateIdleDetector()
 {
   auto detector = CreateWith(options_.platform.idle_detector, &platform::CreateIdleDetector);
@@ -1988,8 +2022,10 @@ void AppController::UpdateUI()
     tray_status.state = current_state_;
     tray_status.time_until_break = scheduler_->GetTimeUntilNextBreak();
     tray_status.next_break = scheduler_->GetNextBreakType();
-    tray_status.text = status_text;
-    tray_status.can_break_now = can_break_now && !(short_breaks_off && long_breaks_off);
+    const bool all_breaks_off = short_breaks_off && long_breaks_off;
+    tray_status.text = can_break_now && all_breaks_off ? "Breaks are off" : status_text;
+    tray_status.can_break_now = can_break_now && !all_breaks_off;
+    tray_status.allow_skip = config_.overlay.allow_skip;
     tray_status.tomorrow_starts_at = config_.pause.tomorrow_starts_at;
 
     show_idle_timer = show_idle_timer_;

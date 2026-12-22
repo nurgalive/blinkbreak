@@ -14,6 +14,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "core/usage_report.hpp"
+
 namespace blinkbreak
 {
 
@@ -27,6 +29,25 @@ bool TrayDisabledByEnvironment()
 {
   const char* value = std::getenv("BLINKBREAK_DISABLE_TRAY");
   return value != nullptr && value[0] != '\0' && value[0] != '0';
+}
+
+/// Whether the timers count down to a break.
+bool IsCounting(State state)
+{
+  return state == State::kRunning || state == State::kSnoozed;
+}
+
+/// "Short break in 7 min". Only whole minutes, because an open menu does not change.
+std::string NextBreakText(const TrayStatus& status)
+{
+  if (!IsCounting(status.state) || !status.time_until_break)
+  {
+    return status.text;
+  }
+  const bool under_a_minute = *status.time_until_break < std::chrono::minutes(1);
+  return std::format(
+      "{} break in {}", BreakTypeToString(status.next_break),
+      under_a_minute ? "less than a minute" : FormatTrackedTime(status.time_until_break->count()));
 }
 
 }  // namespace
@@ -56,7 +77,7 @@ TrayManager::TrayManager(Callbacks callbacks, std::unique_ptr<platform::ITrayIco
       });
 
   const TrayStatus initial;
-  menu_.tomorrow_starts_at = initial.tomorrow_starts_at;
+  menu_ = MenuStateFor(initial);
   BuildMenu(menu_);
   Update(initial);
   spdlog::debug("TrayManager created");
@@ -83,7 +104,7 @@ void TrayManager::Hide()
 void TrayManager::Update(const TrayStatus& status)
 {
   CheckOwnerThread("Update");
-  const bool counting = status.state == State::kRunning || status.state == State::kSnoozed;
+  const bool counting = IsCounting(status.state);
 
   if (counting && status.time_until_break)
   {
@@ -97,18 +118,25 @@ void TrayManager::Update(const TrayStatus& status)
   }
   tray_icon_->SetIcon(counting || status.state == State::kBreakActive ? 1 : 0);
 
-  MenuState menu{
-      .can_break_now = status.can_break_now,
-      .shows_start = status.state == State::kIdle || status.state == State::kPaused,
-      .can_start_pause = status.state != State::kBreakActive,
-      .can_pause_timed = counting || status.state == State::kPaused,
-      .tomorrow_starts_at = status.tomorrow_starts_at,
-  };
+  MenuState menu = MenuStateFor(status);
   if (menu != menu_)
   {
     menu_ = std::move(menu);
     BuildMenu(menu_);
   }
+}
+
+TrayManager::MenuState TrayManager::MenuStateFor(const TrayStatus& status)
+{
+  return {
+      .next_break = NextBreakText(status),
+      .can_break_now = status.can_break_now,
+      .shows_skip = status.allow_skip,
+      .shows_start = status.state == State::kIdle || status.state == State::kPaused,
+      .can_start_pause = status.state != State::kBreakActive,
+      .can_pause_timed = IsCounting(status.state) || status.state == State::kPaused,
+      .tomorrow_starts_at = status.tomorrow_starts_at,
+  };
 }
 
 void TrayManager::BuildMenu(const MenuState& state)
@@ -123,23 +151,33 @@ void TrayManager::BuildMenu(const MenuState& state)
     return item;
   };
 
-  const std::vector<platform::MenuItem> items{
+  std::vector<platform::MenuItem> items{
       {.text = "Show BlinkBreak", .callback = callbacks_.on_show_window},
       {.is_separator = true},
+      {.text = state.next_break, .enabled = false},
       {.text = "Break now", .callback = callbacks_.on_break_now, .enabled = state.can_break_now},
-      {.is_separator = true},
-      {.text = state.shows_start ? "Start" : "Pause",
-       .callback = callbacks_.on_start_pause,
-       .enabled = state.can_start_pause},
-      timed_pause("Pause for 30 minutes", TimedPause::kThirtyMinutes),
-      timed_pause("Pause for 1 hour", TimedPause::kOneHour),
-      timed_pause(std::format("Pause until tomorrow ({})", state.tomorrow_starts_at),
-                  TimedPause::kUntilTomorrow),
-      {.is_separator = true},
-      {.text = "Settings...", .callback = callbacks_.on_settings},
-      {.is_separator = true},
-      {.text = "Quit", .callback = callbacks_.on_quit},
   };
+  if (state.shows_skip)
+  {
+    items.push_back({.text = "Skip next break",
+                     .callback = callbacks_.on_skip_next_break,
+                     .enabled = state.can_break_now});
+  }
+  items.insert(items.end(),
+               {
+                   {.is_separator = true},
+                   {.text = state.shows_start ? "Start" : "Pause",
+                    .callback = callbacks_.on_start_pause,
+                    .enabled = state.can_start_pause},
+                   timed_pause("Pause for 30 minutes", TimedPause::kThirtyMinutes),
+                   timed_pause("Pause for 1 hour", TimedPause::kOneHour),
+                   timed_pause(std::format("Pause until tomorrow ({})", state.tomorrow_starts_at),
+                               TimedPause::kUntilTomorrow),
+                   {.is_separator = true},
+                   {.text = "Settings...", .callback = callbacks_.on_settings},
+                   {.is_separator = true},
+                   {.text = "Quit", .callback = callbacks_.on_quit},
+               });
   tray_icon_->SetMenu(items);
 }
 

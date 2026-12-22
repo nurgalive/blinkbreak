@@ -36,9 +36,11 @@ struct TrayStatus
   /// The time until the next break, while the timers run.
   std::optional<Duration> time_until_break;
   BreakType next_break = BreakType::kShort;
-  /// What the tooltip says while there is no next break to count down to. ASCII only.
+  /// What the tooltip and the menu say while there is no next break to count down to. ASCII only.
   std::string text = "Not started";
+  /// Whether there is a next break, which can also be started now or skipped.
   bool can_break_now = false;
+  bool allow_skip = true;  ///< Whether the settings allow skipping breaks.
   /// When a pause until tomorrow ends, as "HH:MM".
   std::string tomorrow_starts_at = "06:00";
 };
@@ -56,6 +58,7 @@ public:
   {
     std::function<void()> on_show_window;
     std::function<void()> on_break_now;
+    std::function<void()> on_skip_next_break;
     std::function<void()> on_start_pause;
     std::function<void(TimedPause)> on_timed_pause;
     std::function<void()> on_settings;
@@ -90,14 +93,17 @@ public:
   [[nodiscard]] bool IsEnabled() const { return enabled_; }
 
   /// @brief Shows @p status in the icon, the tooltip and the menu.
-  /// @details Cheap enough to call on every tick: the menu is only rebuilt when it changes.
+  /// @details Cheap enough to call on every tick: the menu is only rebuilt when it changes, which
+  /// is once a minute for the time until the next break.
   void Update(const TrayStatus& status);
 
 private:
   /// @brief The part of the status the menu depends on.
   struct MenuState
   {
+    std::string next_break;  ///< The time until the next break, or why there is none.
     bool can_break_now = false;
+    bool shows_skip = true;
     bool shows_start = true;       ///< Start instead of Pause.
     bool can_start_pause = true;   ///< Not during a break.
     bool can_pause_timed = false;  ///< The timers run or are paused.
@@ -105,6 +111,9 @@ private:
 
     bool operator==(const MenuState&) const = default;
   };
+
+  /// @brief The menu state that belongs to @p status.
+  [[nodiscard]] static MenuState MenuStateFor(const TrayStatus& status);
 
   void BuildMenu(const MenuState& state);
 

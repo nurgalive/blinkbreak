@@ -130,7 +130,7 @@ std::optional<State> StateMachine::GetNextState(const Event& event) const
         }
         else if constexpr (std::is_same_v<T, SkipEvent>)
         {
-          if (current_state_ == State::kBreakActive)
+          if (current_state_ == State::kBreakActive || current_state_ == State::kSnoozed)
           {
             return State::kRunning;
           }

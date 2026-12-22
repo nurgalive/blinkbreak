@@ -33,6 +33,7 @@ using namespace std::chrono_literals;
 using ::testing::Contains;
 using ::testing::ElementsAre;
 using ::testing::HasSubstr;
+using ::testing::Not;
 
 std::string ToStdString(const slint::SharedString& value)
 {
@@ -723,6 +724,108 @@ TEST_F(AppControllerTest, BreakNowIsNotUndoneByAnEarlierToastSkip)
 
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   EXPECT_TRUE(harness_.IsOverlayVisible());
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+// --- Skip next break ---
+
+TEST_F(AppControllerTest, TraySkipsTheNextBreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(20s);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Skip next break"));
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(100));
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+  EXPECT_EQ(Controller().GetUsageHistory().Day(harness_.GetToday()).short_skipped, 1);
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Contains("Short break in 1 min"));
+
+  harness_.AdvanceTime(99s);
+  EXPECT_EQ(harness_.GetStats().short_breaks_triggered, 0);
+  harness_.AdvanceTime(1s + 200ms);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+}
+
+TEST_F(AppControllerTest, BreakSkippedOnTheToastAndInTheTrayIsOnlyOneBreak)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+  ASSERT_EQ(harness_.GetNotificationManager().GetShowCount(), 1);
+  harness_.SimulateNotificationAction(platform::NotificationAction::SkipBreak);
+
+  Controller().OnSkipNextBreak();
+  harness_.AdvanceTime(1s);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+
+  // The next one comes, after a toast of its own.
+  harness_.AdvanceTime(69s + 200ms);
+  EXPECT_EQ(harness_.GetNotificationManager().GetShowCount(), 2);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+}
+
+TEST_F(AppControllerTest, SkippingTheNextBreakRemovesItsToast)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+  ASSERT_TRUE(harness_.GetNotificationManager().IsVisible(1));
+
+  Controller().OnSkipNextBreak();
+
+  EXPECT_FALSE(harness_.GetNotificationManager().IsVisible(1));
+}
+
+TEST_F(AppControllerTest, SkippingASnoozedBreakEndsTheSnooze)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(60s + 200ms);
+  Controller().OnSnooze();
+  harness_.AdvanceTime(1s);
+  ASSERT_EQ(Controller().GetStatusText(), "Snoozed");
+
+  Controller().OnSkipNextBreak();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetStatusText(), "Running");
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+  const auto next = harness_.GetTimeUntilBreak();
+  ASSERT_TRUE(next.has_value());
+  EXPECT_GT(*next, Duration(60));
+
+  harness_.AdvanceToNextEvent();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+}
+
+TEST_F(AppControllerTest, NextBreakCannotBeSkippedWhenSkippingIsNotAllowed)
+{
+  auto config = QuickConfig();
+  config.overlay.allow_skip = false;
+  harness_.Initialize(config);
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Not(Contains("Skip next break")));
+
+  Controller().OnSkipNextBreak();
+
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60));
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+TEST_F(AppControllerTest, NextBreakCannotBeSkippedWhilePausedOrDuringABreak)
+{
+  harness_.Initialize(QuickConfig());
+  Controller().OnPause();
+  harness_.Pump();
+  EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Skip next break"));
+  Controller().OnSkipNextBreak();
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+
+  Controller().OnStart();
+  Controller().OnBreakNow();
+  harness_.AdvanceTime(1s);
+  Controller().OnSkipNextBreak();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
 }
 
@@ -1637,6 +1740,9 @@ TEST_F(AppControllerTest, TrayOffersNoBreakWhileBothBreakTypesAreOff)
   harness_.Initialize(config);
 
   EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Break now"));
+  EXPECT_FALSE(harness_.GetTrayIcon().IsMenuItemEnabled("Skip next break"));
+  EXPECT_THAT(harness_.GetTrayIcon().GetMenuTexts(), Contains("Breaks are off"));
+  EXPECT_EQ(harness_.GetTrayIcon().GetTooltip(), "BlinkBreak - Breaks are off");
 }
 
 // --- Sleep ---

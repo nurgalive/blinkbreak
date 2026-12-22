@@ -781,6 +781,18 @@ TEST_F(BreakSchedulerTest, IntervalRemainingIsKnownWhilePaused)
   EXPECT_EQ(scheduler_->GetShortIntervalRemaining(), total - Duration(1));
 }
 
+/// @test Without any break type there is no next break.
+TEST_F(BreakSchedulerTest, NoNextBreakWhileBothBreakTypesAreOff)
+{
+  short_config_.enabled = false;
+  long_config_.enabled = false;
+  scheduler_ = std::make_unique<BreakScheduler>(short_config_, long_config_, overlay_config_);
+  scheduler_->Start();
+
+  EXPECT_FALSE(scheduler_->GetTimeUntilNextBreak().has_value());
+  EXPECT_FALSE(scheduler_->SkipNextBreak().has_value());
+}
+
 /// @test The length of the active break is the one it started with.
 TEST_F(BreakSchedulerTest, ActiveBreakKeepsItsLengthWhenTheConfigChanges)
 {
@@ -793,6 +805,99 @@ TEST_F(BreakSchedulerTest, ActiveBreakKeepsItsLengthWhenTheConfigChanges)
   scheduler_->Update(1s);
 
   EXPECT_EQ(scheduler_->GetActiveBreakDuration(), std::optional<Duration>(2s));
+}
+
+// ============================================================================
+// Skip Next Break Tests
+// ============================================================================
+
+/// @test A skipped short break moves on by one interval, and the long one stays where it is.
+TEST_F(BreakSchedulerTest, SkipNextBreakMovesTheShortBreakByOneInterval)
+{
+  int starts = 0;
+  int ends = 0;
+  scheduler_->SetOnBreakStart([&starts](const BreakInfo&) { ++starts; });
+  scheduler_->SetOnBreakEnd([&ends](const BreakInfo&) { ++ends; });
+  scheduler_->Start();
+  scheduler_->Update(4s);
+
+  EXPECT_EQ(scheduler_->SkipNextBreak(), std::optional<BreakType>(BreakType::kShort));
+
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(16s));
+  EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), std::optional<Duration>(56s));
+  EXPECT_EQ(scheduler_->GetShortIntervalTotal(), 20s) << "for the progress ring";
+  EXPECT_EQ(scheduler_->GetLongIntervalTotal(), 60s);
+
+  scheduler_->Update(15s);
+  EXPECT_EQ(starts, 0);
+  scheduler_->Update(1s);
+  EXPECT_EQ(starts, 1);
+  EXPECT_EQ(ends, 0);
+
+  // The break after that comes at the normal time again.
+  scheduler_->Update(2s);
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(10s));
+  EXPECT_EQ(scheduler_->GetShortIntervalTotal(), 10s);
+}
+
+/// @test Skipping twice skips two breaks.
+TEST_F(BreakSchedulerTest, SkipNextBreakTwiceSkipsTwoBreaks)
+{
+  scheduler_->Start();
+  scheduler_->Update(4s);
+
+  scheduler_->SkipNextBreak();
+  scheduler_->SkipNextBreak();
+
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(26s));
+}
+
+/// @test A short break that is due with or right after a skipped long break does not replace it.
+TEST_F(BreakSchedulerTest, SkippedLongBreakIsNotReplacedByAShortOne)
+{
+  // Short breaks are due 3 s after the long one.
+  short_config_.interval = 63s;
+  scheduler_ = std::make_unique<BreakScheduler>(short_config_, long_config_, overlay_config_);
+  scheduler_->Start();
+  scheduler_->Update(50s);
+
+  EXPECT_EQ(scheduler_->SkipNextBreak(), std::optional<BreakType>(BreakType::kLong));
+
+  // As if both intervals had started over when the long break was due, in 10 s.
+  EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), std::optional<Duration>(70s));
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(73s));
+}
+
+/// @test The next break is announced again after a skip.
+TEST_F(BreakSchedulerTest, SkipNextBreakAllowsANewWarning)
+{
+  int warnings = 0;
+  scheduler_->SetOnWarning([&warnings](BreakType, Duration) { ++warnings; }, 3s);
+  scheduler_->Start();
+  scheduler_->Update(8s);
+  ASSERT_EQ(warnings, 1);
+
+  scheduler_->SkipNextBreak();
+  scheduler_->Update(1s);
+  EXPECT_EQ(warnings, 1);
+  scheduler_->Update(8s);
+  EXPECT_EQ(warnings, 2);
+}
+
+/// @test There is no next break to skip during a break and while the timers stand still.
+TEST_F(BreakSchedulerTest, SkipNextBreakNeedsRunningTimers)
+{
+  EXPECT_FALSE(scheduler_->SkipNextBreak().has_value());
+
+  scheduler_->Start();
+  scheduler_->Pause();
+  EXPECT_FALSE(scheduler_->SkipNextBreak().has_value());
+
+  scheduler_->Resume();
+  scheduler_->Update(10s);
+  ASSERT_TRUE(scheduler_->IsBreakActive());
+  EXPECT_FALSE(scheduler_->SkipNextBreak().has_value());
+  EXPECT_TRUE(scheduler_->IsBreakActive());
 }
 
 }  // namespace

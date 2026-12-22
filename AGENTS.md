@@ -102,7 +102,7 @@ cpack --preset=release                                               # portable 
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 
-The last full run had 690 tests: 688 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 707 tests: 705 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 

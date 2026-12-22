@@ -188,6 +188,11 @@ public:
   /// break the user asked for.
   void OnBreakNow();
 
+  /// @brief Skips the next break before it starts, from the tray menu.
+  /// @details Counts as a skipped break, and ends a snooze. Does nothing if the settings do not
+  /// allow skipping, and unless the timers run or a break is snoozed.
+  void OnSkipNextBreak();
+
   /// @brief Shows the break screen for a few seconds, with the settings that are saved.
   /// @details Not a break: the timers run on and nothing is counted. A break that is due during
   /// the preview replaces it. Does nothing during a break.
@@ -360,6 +365,11 @@ private:
   /// @brief Resets the timers once @p idle reaches the reset thresholds, and counts the breaks as
   /// taken, unless breaks were off anyway. Hold scheduler_mutex_ and mutex_.
   void ApplyIdleResets(std::chrono::milliseconds idle);
+
+  /// @brief Counts a break that ended or was skipped before it started. Hold mutex_.
+  /// @param type The type of the break.
+  /// @param taken Whether it ran to its end.
+  void CountBreak(BreakType type, bool taken);
 
   /// @brief What the Timer tab and the tray say about the timers. Hold mutex_.
   [[nodiscard]] std::string StatusTextLocked() const;

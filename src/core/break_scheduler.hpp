@@ -82,8 +82,16 @@ public:
   /// @brief Resets all timers to their initial values.
   void Reset();
 
-  /// @brief Skips the current or next break.
+  /// @brief Skips the current break.
   void SkipBreak();
+
+  /// @brief Skips the next break before it starts.
+  /// @details The timers then stand as if the break had been skipped the moment it was due: the
+  /// short interval starts over from there, and the long one too if it was a long break. So a
+  /// short break that would have come right after a skipped long one does not come in its place.
+  /// Calling it again skips one more break. The callbacks are not called.
+  /// @return The type of the skipped break, or nullopt if there is no next break to skip.
+  std::optional<BreakType> SkipNextBreak();
 
   /// @brief Ends the active break without triggering the OnBreakEnd callback.
   ///
@@ -117,7 +125,7 @@ public:
   void Update(DurationMs delta_time);
 
   /// @brief Gets the time until the next break.
-  /// @return Time until next break, or nullopt if not running.
+  /// @return Time until next break, or nullopt if not running or if both break types are off.
   [[nodiscard]] std::optional<Duration> GetTimeUntilNextBreak() const;
 
   /// @brief Gets the time until the next short break.

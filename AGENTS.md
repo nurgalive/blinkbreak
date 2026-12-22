@@ -72,8 +72,8 @@ tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, 
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
-cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit)
-scripts/           icon conversion, Dr. Memory runner
+cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake
+scripts/           icon conversion, Dr. Memory runner, coverage
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -95,6 +95,8 @@ cmake --preset ninja-debug; cmake --build --preset ninja-debug       # Ninja bui
 ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-debug test preset
 
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
+
+.\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 
 The last full run had 598 tests: 596 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).

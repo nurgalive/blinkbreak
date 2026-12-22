@@ -40,6 +40,10 @@ Each `.ico` holds the sizes `[256, 64, 48, 32, 24, 16]`. The output is determini
 
 - `dump_ico.py`: A little inspection utility script to output and verify the layers, frame counts, and sizing embedded within a generated `.ico` package without needing a hex editor.
 
+## Coverage
+
+`run_coverage.ps1` reports the line coverage of `src/core` by the unit tests, built with `clang-cl`. It fails below `-Threshold` (80); `-Html` adds a report with the source lines. Needs PowerShell 7.
+
 ## Memory Analysis
 
 Use `run_drmemory.ps1` to run a portable Dr. Memory scan against the BlinkBreak executable without installing anything system-wide.

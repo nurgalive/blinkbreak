@@ -40,6 +40,19 @@
       }
     },
     {
+      "name": "coverage",
+      "displayName": "Coverage of blinkbreak_core (clang-cl, see scripts/run_coverage.ps1)",
+      "inherits": "ninja-debug",
+      "binaryDir": "${sourceDir}/build/coverage",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "CMAKE_CXX_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "BLINKBREAK_ENABLE_COVERAGE": "ON",
+        "SLINT_FEATURE_INTERPRETER": "OFF",
+        "SLINT_FEATURE_LIVE_PREVIEW": "OFF"
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Debug",
       "inherits": "base",
@@ -77,6 +90,11 @@
     {
       "name": "ninja-debug",
       "configurePreset": "ninja-debug"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "targets": "blinkbreak_tests"
     },
     {
       "name": "release",

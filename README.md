@@ -15,6 +15,7 @@
     - [UI Test Hook Examples](#ui-test-hook-examples)
     - [Clangd support](#clangd-support)
     - [Clang-Format](#clang-format)
+    - [Coverage](#coverage)
     - [Running](#running)
   - [Project Structure](#project-structure)
   - [License](#license)
@@ -179,6 +180,15 @@ Apply formatting:
 ```powershell
 Get-ChildItem -Recurse -Include *.cpp,*.hpp src,tests,include | ForEach-Object { clang-format -i $_.FullName }; clang-format --version
 ```
+
+### Coverage
+
+```powershell
+.\scripts\run_coverage.ps1        # line coverage of src/core, fails below 80 %
+.\scripts\run_coverage.ps1 -Html  # also build/coverage/coverage-report/html/index.html
+```
+
+It needs LLVM (`clang-cl`, `llvm-profdata`, `llvm-cov`) and uses the `coverage` preset, which turns on `BLINKBREAK_ENABLE_COVERAGE` and has its own build folder. Only the unit tests are counted.
 
 ### Running
 

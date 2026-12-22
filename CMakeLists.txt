@@ -19,6 +19,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Options
 option(BLINKBREAK_BUILD_TESTS "Build unit tests" ON)
 option(BLINKBREAK_BUILD_DOCS "Build documentation" OFF)
+option(BLINKBREAK_ENABLE_COVERAGE "Instrument blinkbreak_core for a coverage report (clang-cl)" OFF)
 
 # Include FetchContent for dependencies
 include(FetchContent)
@@ -104,6 +105,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(slint)
 
 include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakRuntimeDlls.cmake)
+include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakCoverage.cmake)
 
 # Add subdirectories
 add_subdirectory(src)

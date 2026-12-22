@@ -57,7 +57,6 @@ Stages 1 to 21 are done. The latest full run (`ctest --preset=debug`, Stage 21 o
 
 Planned in Stage 12 but not done:
 
-- Coverage build option (`BLINKBREAK_ENABLE_COVERAGE`) and a coverage report for the core components (target: > 80%).
 - Tightened `.clang-tidy` checks and `scripts/run_analysis.ps1`; clang-tidy passing with no errors.
 - `Doxyfile`, and Doxygen comments on every public class, method and config struct.
 - `scripts/bump_version.ps1` and `RELEASE_CHECKLIST.md`.
@@ -318,3 +317,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 - **Goal:** the tools a release needs, left over from Stage 12: coverage, enforced clang-tidy checks, a version script, a package and a checklist.
 - The unit tests for atomic files, the config and the usage history used fixed folder names in `%TEMP%`, so test processes running at the same time deleted each other's files. `test::MakeTestDir()` gives each test its own. Validation: `ctest --preset=debug`: 598 tests, 596 passed and the 2 system tests skipped.
+- `BLINKBREAK_ENABLE_COVERAGE` and the `coverage` preset instrument `blinkbreak_core` with clang-cl, because MSVC has source coverage only in Visual Studio Enterprise. `scripts/run_coverage.ps1` runs the unit tests in parallel shards and fails below 80 % line coverage; the first result was 87.4 %. Headers are left out: the linker can keep the copy of an inline function that a test file compiled without instrumentation, which then counts as never run.

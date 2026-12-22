@@ -64,6 +64,7 @@ if(NOT TARGET blinkbreak_core)
         PRIVATE
             _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
     )
+    blinkbreak_enable_coverage(blinkbreak_core)
 endif()
 
 # UI library

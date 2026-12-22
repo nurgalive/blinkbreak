@@ -781,5 +781,19 @@ TEST_F(BreakSchedulerTest, IntervalRemainingIsKnownWhilePaused)
   EXPECT_EQ(scheduler_->GetShortIntervalRemaining(), total - Duration(1));
 }
 
+/// @test The length of the active break is the one it started with.
+TEST_F(BreakSchedulerTest, ActiveBreakKeepsItsLengthWhenTheConfigChanges)
+{
+  scheduler_->Start();
+  EXPECT_FALSE(scheduler_->GetActiveBreakDuration().has_value());
+  scheduler_->Update(10s);
+
+  short_config_.duration = 9s;
+  scheduler_->UpdateConfig(short_config_, long_config_, overlay_config_);
+  scheduler_->Update(1s);
+
+  EXPECT_EQ(scheduler_->GetActiveBreakDuration(), std::optional<Duration>(2s));
+}
+
 }  // namespace
 }  // namespace blinkbreak

@@ -82,6 +82,8 @@ export component MainWindow inherits Window {
     callback start-with-windows-changed();
     // Plays the sound chosen in the settings tab.
     callback preview-sound();
+    // Shows the break screen for a few seconds.
+    callback preview-break();
     // Puts the default messages back: of the long breaks, or of the short ones.
     callback restore-messages(bool);
     // Opens a link from the About tab.
@@ -435,6 +437,9 @@ export component MainWindow inherits Window {
                 }
                 preview-sound => {
                     root.preview-sound();
+                }
+                preview-break => {
+                    root.preview-break();
                 }
                 restore-messages(long-breaks) => {
                     root.restore-messages(long-breaks);

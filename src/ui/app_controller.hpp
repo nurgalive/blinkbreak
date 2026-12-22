@@ -188,6 +188,14 @@ public:
   /// break the user asked for.
   void OnBreakNow();
 
+  /// @brief Shows the break screen for a few seconds, with the settings that are saved.
+  /// @details Not a break: the timers run on and nothing is counted. A break that is due during
+  /// the preview replaces it. Does nothing during a break.
+  void OnPreviewBreak();
+
+  /// @brief Closes the preview of the break screen, if one is shown.
+  void OnClosePreview();
+
   /// @brief Switches the main window to the settings tab.
   void OnOpenSettings();
 
@@ -271,6 +279,9 @@ public:
 
   /// @brief Whether the timers are paused because the user went idle.
   [[nodiscard]] bool IsPausedByIdle() const;
+
+  /// @brief Whether the break screen is shown as a preview, without a break.
+  [[nodiscard]] bool IsPreviewingBreak() const;
 
   /// @brief When the timers go on by themselves, during a timed pause.
   [[nodiscard]] std::optional<std::chrono::system_clock::time_point> GetPauseEnd() const;
@@ -474,6 +485,8 @@ private:
   bool is_paused_by_idle_;
   /// The end of a timed pause, by the wall clock, so that sleep counts too.
   std::optional<std::chrono::system_clock::time_point> pause_until_;
+  /// When the preview of the break screen closes by itself, while it is shown.
+  std::optional<std::chrono::system_clock::time_point> preview_until_;
   bool show_idle_timer_;
   std::string idle_time_;
   bool reset_short_on_idle_triggered_;  ///< Tracks if short reset on idle was triggered.

@@ -75,12 +75,24 @@ bool OverlayManager::GetShowOnAllMonitors() const
 
 void OverlayManager::Show(const BreakInfo& info)
 {
+  ShowOverlays(info, false);
+}
+
+void OverlayManager::ShowPreview(const BreakInfo& info)
+{
+  ShowOverlays(info, true);
+}
+
+void OverlayManager::ShowOverlays(const BreakInfo& info, bool preview)
+{
   {
     std::lock_guard lock(overlay_mutex_);
     pending_show_ = true;
+    pending_preview_ = preview;
     pending_message_ = info.message;
     pending_break_type_ = std::string(BreakTypeToString(info.type));
     pending_time_remaining_ = FormatDuration(info.duration);
+    pending_progress_ = 0.0f;
     pending_can_skip_ = info.can_skip;
     pending_can_snooze_ = info.can_snooze;
     if (info.can_snooze && info.snooze_duration > Duration::zero())
@@ -133,11 +145,12 @@ void OverlayManager::Hide()
       });
 }
 
-void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining)
+void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining, float progress)
 {
   {
     std::lock_guard lock(overlay_mutex_);
     pending_time_remaining_ = time_remaining;
+    pending_progress_ = progress;
     if (overlays_.empty())
     {
       return;
@@ -152,6 +165,7 @@ void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining)
         {
           auto handle = *instance.handle;
           handle->set_time_remaining(ToSharedString(pending_time_remaining_));
+          handle->set_progress(pending_progress_);
         }
       });
 }
@@ -229,7 +243,7 @@ void OverlayManager::UpdateOpacity(float opacity)
           auto handle = *instance.handle;
           handle->set_overlay_opacity(opa);
         }
-        pending_opacity_.reset();
+        // pending_opacity_ stays: a break that starts during a preview replaces these windows.
       });
 }
 
@@ -272,6 +286,12 @@ void OverlayManager::SetOnSnooze(std::function<void()> callback)
   on_snooze_ = std::move(callback);
 }
 
+void OverlayManager::SetOnClosePreview(std::function<void()> callback)
+{
+  std::lock_guard lock(overlay_mutex_);
+  on_close_preview_ = std::move(callback);
+}
+
 bool OverlayManager::IsVisible() const
 {
   std::lock_guard lock(overlay_mutex_);
@@ -301,9 +321,11 @@ void OverlayManager::CreateOverlays()
 
   // Determine target monitors.
   std::vector<platform::MonitorInfo> targets;
+  bool preview = false;
 
   {
     std::lock_guard lock(overlay_mutex_);
+    preview = pending_preview_;
     if (monitor_manager_)
     {
       monitor_manager_->RefreshMonitors();
@@ -338,7 +360,7 @@ void OverlayManager::CreateOverlays()
         std::make_unique<slint::ComponentHandle<BreakOverlay>>(BreakOverlay::create());
     instance.monitor = std::move(monitor);
 
-    WireCallbacks(*instance.handle);
+    WireCallbacks(*instance.handle, preview);
     overlays_.push_back(std::move(instance));
   }
 }
@@ -349,6 +371,8 @@ void OverlayManager::ApplyProperties(OverlayInstance& instance)
   handle->set_message(ToSharedString(pending_message_));
   handle->set_break_type(ToSharedString(pending_break_type_));
   handle->set_time_remaining(ToSharedString(pending_time_remaining_));
+  handle->set_progress(pending_progress_);
+  handle->set_preview(pending_preview_);
   handle->set_can_skip(pending_can_skip_);
   handle->set_can_snooze(pending_can_snooze_);
   if (!pending_snooze_label_.empty())
@@ -361,35 +385,43 @@ void OverlayManager::ApplyProperties(OverlayInstance& instance)
   }
 }
 
-void OverlayManager::WireCallbacks(const slint::ComponentHandle<BreakOverlay>& handle)
+void OverlayManager::WireCallbacks(const slint::ComponentHandle<BreakOverlay>& handle, bool preview)
 {
-  handle->on_skip_clicked(
-      [this]
-      {
-        std::function<void()> callback;
-        {
-          std::lock_guard lock(overlay_mutex_);
-          callback = on_skip_;
-        }
-        if (callback)
-        {
-          callback();
-        }
-      });
+  const auto on_skip = preview ? &OverlayManager::on_close_preview_ : &OverlayManager::on_skip_;
+  const auto on_snooze = preview ? &OverlayManager::on_close_preview_ : &OverlayManager::on_snooze_;
+  handle->on_skip_clicked([this, on_skip] { Invoke(on_skip); });
+  handle->on_snooze_clicked([this, on_snooze] { Invoke(on_snooze); });
+  handle->on_close_preview_clicked([this] { Invoke(&OverlayManager::on_close_preview_); });
 
-  handle->on_snooze_clicked(
-      [this]
+  // Alt+F4, or Close in the taskbar. Slint would hide this one window, which ends the break screen
+  // on its monitor even when skipping is not allowed. It does not skip the break either: like Enter
+  // and Space, it can be meant for the app that was in front when the break started.
+  handle->window().on_close_requested(
+      [this, preview]
       {
-        std::function<void()> callback;
+        if (preview)
         {
-          std::lock_guard lock(overlay_mutex_);
-          callback = on_snooze_;
+          Invoke(&OverlayManager::on_close_preview_);
         }
-        if (callback)
+        else
         {
-          callback();
+          spdlog::debug("OverlayManager: ignoring a request to close the break screen");
         }
+        return slint::CloseRequestResponse::KeepWindowShown;
       });
+}
+
+void OverlayManager::Invoke(std::function<void()> OverlayManager::* callback)
+{
+  std::function<void()> copy;
+  {
+    std::lock_guard lock(overlay_mutex_);
+    copy = this->*callback;
+  }
+  if (copy)
+  {
+    copy();
+  }
 }
 
 void OverlayManager::PositionOverlay(OverlayInstance& instance)

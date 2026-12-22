@@ -68,12 +68,19 @@ public:
   /// @param info Break information for message and buttons.
   void Show(const BreakInfo& info);
 
+  /// @brief Shows the overlay as it would look during the break in @p info, marked as a preview.
+  /// @details Its Skip and Snooze buttons only close the preview, like the Close preview button it
+  /// has as well.
+  void ShowPreview(const BreakInfo& info);
+
   /// @brief Hides all overlay windows.
   void Hide();
 
-  /// @brief Updates the countdown text on all visible overlays.
+  /// @brief Updates the countdown on all visible overlays.
   /// @param time_remaining Formatted time string.
-  void UpdateTimeRemaining(const std::string& time_remaining);
+  /// @param progress How much of the break has passed (0.0 - 1.0). It should change no more often
+  ///        than the text, because every change redraws a part of each overlay.
+  void UpdateTimeRemaining(const std::string& time_remaining, float progress);
 
   /// @brief Updates the break message text on all visible overlays.
   /// @param message Message to display.
@@ -100,6 +107,10 @@ public:
   /// @param callback Invoked when the user clicks Snooze.
   void SetOnSnooze(std::function<void()> callback);
 
+  /// @brief Sets the callback for closing a preview.
+  /// @param callback Invoked when the user presses any button of a preview, or Alt+F4 in it.
+  void SetOnClosePreview(std::function<void()> callback);
+
   /// @brief Gets whether any overlay is currently visible.
   /// @return True if visible.
   [[nodiscard]] bool IsVisible() const;
@@ -116,6 +127,9 @@ private:
     platform::MonitorInfo monitor;
   };
 
+  /// @brief Shows a break or a preview of one.
+  void ShowOverlays(const BreakInfo& info, bool preview);
+
   /// @brief Creates overlay instances for the configured monitors.
   /// Must be called from the Slint event loop thread.
   void CreateOverlays();
@@ -124,7 +138,13 @@ private:
   void ApplyProperties(OverlayInstance& instance);
 
   /// @brief Wires callbacks to an overlay handle.
-  void WireCallbacks(const slint::ComponentHandle<BreakOverlay>& handle);
+  /// @param handle The overlay window.
+  /// @param preview Whether the window shows a preview. It belongs to the window, so a click on a
+  ///        preview never skips a break that starts at the same moment.
+  void WireCallbacks(const slint::ComponentHandle<BreakOverlay>& handle, bool preview);
+
+  /// @brief Calls one of the callbacks below, if it is set, without holding overlay_mutex_.
+  void Invoke(std::function<void()> OverlayManager::* callback);
 
   /// @brief Positions and sizes an overlay to cover its monitor.
   void PositionOverlay(OverlayInstance& instance);
@@ -135,15 +155,18 @@ private:
 
   bool visible_ = false;
   bool pending_show_ = false;
+  bool pending_preview_ = false;
   std::string pending_message_;
   std::string pending_break_type_;
   std::string pending_time_remaining_;
+  float pending_progress_ = 0.0f;
   bool pending_can_skip_ = false;
   bool pending_can_snooze_ = false;
   std::string pending_snooze_label_;
   std::optional<float> pending_opacity_;
   std::function<void()> on_skip_;
   std::function<void()> on_snooze_;
+  std::function<void()> on_close_preview_;
   mutable std::mutex overlay_mutex_;
 };
 

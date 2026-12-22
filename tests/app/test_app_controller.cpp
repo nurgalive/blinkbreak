@@ -142,6 +142,40 @@ TEST_F(AppControllerTest, BreakCoversEveryMonitorAndEndsOnItsOwn)
   EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
 }
 
+TEST_F(AppControllerTest, ProgressBarFillsOncePerSecond)
+{
+  harness_.Initialize(QuickConfig());
+  Controller().OnBreakNow();
+  harness_.AdvanceTime(100ms);
+  ASSERT_FALSE(Overlays().empty());
+  const auto window = Overlays()[0];
+  EXPECT_FLOAT_EQ(window->get_progress(), 0.0f);
+
+  harness_.AdvanceTime(900ms);
+  EXPECT_FLOAT_EQ(window->get_progress(), 0.1f);
+  harness_.AdvanceTime(900ms);
+  EXPECT_FLOAT_EQ(window->get_progress(), 0.1f) << "it moves with the countdown, not in between";
+  harness_.AdvanceTime(3s + 100ms);
+  EXPECT_FLOAT_EQ(window->get_progress(), 0.5f);
+}
+
+TEST_F(AppControllerTest, ClosingTheBreakScreenDoesNotEndTheBreak)
+{
+  auto config = QuickConfig();
+  config.overlay.allow_skip = false;
+  harness_.Initialize(config);
+  Controller().OnBreakNow();
+  harness_.Pump();
+  ASSERT_FALSE(Overlays().empty());
+
+  Overlays()[0]->window().dispatch_close_requested_event();
+  harness_.AdvanceTime(1s);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  ASSERT_FALSE(Overlays().empty());
+  EXPECT_TRUE(Overlays()[0]->window().is_visible());
+}
+
 TEST_F(AppControllerTest, SkipOnTheOverlayCountsASkippedBreak)
 {
   harness_.Initialize(QuickConfig());
@@ -690,6 +724,140 @@ TEST_F(AppControllerTest, BreakNowIsNotUndoneByAnEarlierToastSkip)
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   EXPECT_TRUE(harness_.IsOverlayVisible());
   EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+// --- Preview of the break screen ---
+
+TEST_F(AppControllerTest, PreviewShowsTheBreakScreenAndClosesByItself)
+{
+  auto config = QuickConfig();
+  config.overlay.opacity = 0.5f;
+  config.overlay.allow_snooze = false;
+  harness_.Initialize(config, [this] { harness_.GetMonitorManager().SetDualMonitors(); });
+  harness_.AdvanceTime(5s);
+
+  Window()->invoke_preview_break();
+  harness_.Pump();
+
+  ASSERT_EQ(Overlays().size(), 2U);
+  const auto window = Overlays()[0];
+  EXPECT_TRUE(window->get_preview());
+  EXPECT_EQ(ToStdString(window->get_break_type()), "Short");
+  EXPECT_EQ(ToStdString(window->get_message()), config.short_break.messages[0]);
+  EXPECT_EQ(ToStdString(window->get_time_remaining()), "00:10");
+  EXPECT_FLOAT_EQ(window->get_overlay_opacity(), 0.5f);
+  EXPECT_TRUE(window->get_can_skip());
+  EXPECT_FALSE(window->get_can_snooze());
+
+  harness_.AdvanceTime(5s + 100ms);
+  EXPECT_EQ(ToStdString(window->get_time_remaining()), "00:05");
+  EXPECT_FLOAT_EQ(window->get_progress(), 0.5f);
+
+  harness_.AdvanceTime(5s);
+  EXPECT_FALSE(Controller().IsPreviewingBreak());
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+
+  // It was no break: the timers went on, and nothing was counted or played.
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60 - 15));
+  EXPECT_EQ(Controller().GetShortBreakCount(), 0);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+  EXPECT_TRUE(harness_.GetSoundPlayer().GetPlayed().empty());
+
+  // The preview did not use up the message.
+  harness_.AdvanceToNextEvent();
+  ASSERT_FALSE(Overlays().empty());
+  EXPECT_EQ(ToStdString(Overlays()[0]->get_message()), config.short_break.messages[0]);
+}
+
+TEST_F(AppControllerTest, ButtonsAndAltF4CloseThePreview)
+{
+  harness_.Initialize(QuickConfig());
+  const auto preview = [this]
+  {
+    Controller().OnPreviewBreak();
+    harness_.Pump();
+    EXPECT_TRUE(harness_.IsOverlayVisible());
+    return Overlays().at(0);
+  };
+
+  preview()->invoke_close_preview_clicked();
+  harness_.Pump();
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+
+  preview()->invoke_skip_clicked();
+  harness_.Pump();
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+
+  preview()->window().dispatch_close_requested_event();
+  harness_.Pump();
+  EXPECT_FALSE(harness_.IsOverlayVisible());
+
+  EXPECT_FALSE(Controller().IsPreviewingBreak());
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+TEST_F(AppControllerTest, PreviewWorksBeforeTheTimersAreStarted)
+{
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+
+  Controller().OnPreviewBreak();
+  harness_.AdvanceTime(1s);
+
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+  EXPECT_EQ(harness_.GetCurrentState(), State::kIdle);
+}
+
+TEST_F(AppControllerTest, PreviewShowsTheLongBreakWhenOnlyThatIsOn)
+{
+  auto config = TestHarness::DefaultTestConfig();
+  config.short_break.enabled = false;
+  harness_.Initialize(config);
+
+  Controller().OnPreviewBreak();
+  harness_.Pump();
+
+  ASSERT_FALSE(Overlays().empty());
+  EXPECT_EQ(ToStdString(Overlays()[0]->get_break_type()), "Long");
+}
+
+TEST_F(AppControllerTest, BreakThatIsDueReplacesThePreview)
+{
+  auto config = QuickConfig();
+  config.overlay.opacity = 0.5f;
+  harness_.Initialize(config);
+  harness_.AdvanceTime(55s);
+
+  Controller().OnPreviewBreak();
+  harness_.AdvanceTime(5s + 200ms);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_FALSE(Controller().IsPreviewingBreak());
+  ASSERT_EQ(Overlays().size(), 1U);
+  EXPECT_FALSE(Overlays()[0]->get_preview());
+  EXPECT_FLOAT_EQ(Overlays()[0]->get_overlay_opacity(), 0.5f);
+
+  // Its Skip button skips the break, and the preview's end does not close it.
+  harness_.AdvanceTime(6s);
+  EXPECT_TRUE(harness_.IsOverlayVisible());
+  harness_.SimulateSkip();
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 1);
+}
+
+TEST_F(AppControllerTest, NoPreviewDuringABreak)
+{
+  harness_.Initialize(QuickConfig());
+  Controller().OnBreakNow();
+  harness_.Pump();
+
+  Controller().OnPreviewBreak();
+  harness_.Pump();
+
+  EXPECT_FALSE(Controller().IsPreviewingBreak());
+  ASSERT_FALSE(Overlays().empty());
+  EXPECT_FALSE(Overlays()[0]->get_preview());
 }
 
 TEST_F(AppControllerTest, TimerTabRingCountsDownToTheLongBreakWhenShortBreaksAreOff)

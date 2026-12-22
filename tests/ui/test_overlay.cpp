@@ -149,6 +149,44 @@ TEST(OverlayUiTest, OverlayPropertiesRemainUnchangedByThemeWork)
   EXPECT_TRUE(overlay->get_can_snooze());
 }
 
+/// @test The bar is as full as the break is over, and never longer than its track.
+TEST(OverlayUiTest, ProgressBarFillsWithTheBreak)
+{
+  auto overlay = BreakOverlay::create();
+  overlay->window().set_size(slint::LogicalSize({1920, 1080}));
+  const float track = overlay->get_progress_bar_width();
+  EXPECT_GT(track, 100.0F);
+  EXPECT_FLOAT_EQ(overlay->get_progress_fill_width(), 0.0F);
+
+  overlay->set_progress(0.25F);
+  EXPECT_FLOAT_EQ(overlay->get_progress_fill_width(), track / 4);
+
+  overlay->set_progress(1.5F);
+  EXPECT_FLOAT_EQ(overlay->get_progress_fill_width(), track);
+}
+
+/// @test A preview can be closed even when a break would have no buttons.
+TEST(OverlayUiTest, PreviewHasACloseButton)
+{
+  auto overlay = BreakOverlay::create();
+  overlay->set_can_skip(false);
+  overlay->set_can_snooze(false);
+  ActionSpies spies(overlay);
+  CallbackSpy close_spy;
+  overlay->on_close_preview_clicked([&close_spy]() { close_spy(); });
+
+  PressKey(overlay, kTabKey);
+  PressKey(overlay, kReturnKey);
+  EXPECT_EQ(close_spy.count, 0) << "a break has no such button";
+
+  overlay->set_preview(true);
+  PressKey(overlay, kTabKey);
+  PressKey(overlay, kReturnKey);
+  EXPECT_EQ(close_spy.count, 1);
+  EXPECT_EQ(spies.skip.count, 0);
+  EXPECT_EQ(spies.snooze.count, 0);
+}
+
 /// @test A message that is wider than the screen goes on in the next line.
 TEST(OverlayUiTest, LongMessageWraps)
 {

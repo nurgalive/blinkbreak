@@ -150,7 +150,7 @@ TEST_F(OverlayManagerTest, UpdatesReachTheShownWindows)
   overlay_->Show(MakeBreak());
   PumpSlintEvents();
 
-  overlay_->UpdateTimeRemaining("04:59");
+  overlay_->UpdateTimeRemaining("04:59", 0.25f);
   overlay_->UpdateMessage("Stretch");
   overlay_->UpdateActions(false, false);
   overlay_->UpdateOpacity(1.5f);
@@ -159,6 +159,7 @@ TEST_F(OverlayManagerTest, UpdatesReachTheShownWindows)
   for (const auto& window : overlay_->GetWindows())
   {
     EXPECT_EQ(ToStdString(window->get_time_remaining()), "04:59");
+    EXPECT_FLOAT_EQ(window->get_progress(), 0.25f);
     EXPECT_EQ(ToStdString(window->get_message()), "Stretch");
     EXPECT_FALSE(window->get_can_skip());
     EXPECT_FALSE(window->get_can_snooze());
@@ -194,6 +195,69 @@ TEST_F(OverlayManagerTest, ButtonsCallTheCallbacks)
 
   EXPECT_EQ(skips, 1);
   EXPECT_EQ(snoozes, 1);
+}
+
+TEST_F(OverlayManagerTest, ClosingAWindowNeitherHidesNorSkipsTheBreak)
+{
+  int skips = 0;
+  int closes = 0;
+  overlay_->SetOnSkip([&] { ++skips; });
+  overlay_->SetOnClosePreview([&] { ++closes; });
+  monitors_->SetDualMonitors();
+  overlay_->Show(MakeBreak());
+  PumpSlintEvents();
+
+  const auto windows = overlay_->GetWindows();
+  ASSERT_EQ(windows.size(), 2u);
+  windows[0]->window().dispatch_close_requested_event();  // Alt+F4
+  PumpSlintEvents();
+
+  EXPECT_TRUE(windows[0]->window().is_visible());
+  EXPECT_TRUE(overlay_->IsVisible());
+  EXPECT_EQ(skips, 0);
+  EXPECT_EQ(closes, 0);
+}
+
+TEST_F(OverlayManagerTest, EveryButtonAndClosingTheWindowClosesAPreview)
+{
+  int skips = 0;
+  int snoozes = 0;
+  int closes = 0;
+  overlay_->SetOnSkip([&] { ++skips; });
+  overlay_->SetOnSnooze([&] { ++snoozes; });
+  overlay_->SetOnClosePreview([&] { ++closes; });
+  overlay_->ShowPreview(MakeBreak());
+  PumpSlintEvents();
+
+  const auto windows = overlay_->GetWindows();
+  ASSERT_EQ(windows.size(), 1u);
+  EXPECT_TRUE(windows[0]->get_preview());
+  windows[0]->invoke_skip_clicked();
+  windows[0]->invoke_snooze_clicked();
+  windows[0]->invoke_close_preview_clicked();
+  windows[0]->window().dispatch_close_requested_event();
+
+  EXPECT_EQ(closes, 4);
+  EXPECT_EQ(skips, 0);
+  EXPECT_EQ(snoozes, 0);
+}
+
+TEST_F(OverlayManagerTest, BreakThatReplacesAPreviewIsNoPreviewAndKeepsTheOpacity)
+{
+  overlay_->UpdateOpacity(0.4f);
+  overlay_->ShowPreview(MakeBreak());
+  PumpSlintEvents();
+  overlay_->UpdateTimeRemaining("00:05", 0.5f);
+
+  overlay_->UpdateOpacity(0.4f);
+  overlay_->Show(MakeBreak());
+  PumpSlintEvents();
+
+  const auto windows = overlay_->GetWindows();
+  ASSERT_EQ(windows.size(), 1u);
+  EXPECT_FALSE(windows[0]->get_preview());
+  EXPECT_FLOAT_EQ(windows[0]->get_overlay_opacity(), 0.4f);
+  EXPECT_FLOAT_EQ(windows[0]->get_progress(), 0.0f);
 }
 
 TEST_F(OverlayManagerTest, DestroyingAShownOverlayPostsNothing)

@@ -263,7 +263,8 @@ void TestHarness::Observe()
   }
 
   const State state = controller_->GetState();
-  const bool overlay_visible = IsOverlayVisible();
+  // A preview of the break screen is no break.
+  const bool overlay_visible = IsOverlayVisible() && !controller_->IsPreviewingBreak();
 
   if (overlay_visible && !last_overlay_visible_)
   {
@@ -313,9 +314,11 @@ void TestHarness::AdvanceTime(DurationMs duration, DurationMs step_size)
     controller_->Tick(step);
     Pump();
 
-    // Once the event loop has run, the overlay is shown exactly while a break is active.
+    // Once the event loop has run, the overlay is shown exactly while a break is active or
+    // previewed.
     const State state = controller_->GetState();
-    if (!invariant_reported_ && (state == State::kBreakActive) != IsOverlayVisible())
+    const bool overlay_expected = state == State::kBreakActive || controller_->IsPreviewingBreak();
+    if (!invariant_reported_ && overlay_expected != IsOverlayVisible())
     {
       invariant_reported_ = true;
       ADD_FAILURE() << "At " << simulated_time_.count() << " ms the state is "

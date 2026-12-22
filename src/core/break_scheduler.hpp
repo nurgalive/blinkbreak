@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <blinkbreak/types.hpp>
@@ -146,6 +147,10 @@ public:
   /// @brief Gets the remaining time on the active break.
   /// @return Remaining break time, or nullopt if no break is active.
   [[nodiscard]] std::optional<Duration> GetTimeUntilBreakEnds() const;
+
+  /// @brief Gets the full length of the active break.
+  /// @return The length it started with, or nullopt if no break is active.
+  [[nodiscard]] std::optional<Duration> GetActiveBreakDuration() const;
 
   /// @brief Gets the type of the next break.
   /// @return The type of the next scheduled break.

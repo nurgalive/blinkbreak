@@ -338,6 +338,8 @@ export component SettingsView inherits Rectangle {
     callback start-with-windows-changed();
     // Plays the chosen sound, so that it can be judged without waiting for a break.
     callback preview-sound();
+    // Shows the break screen for a few seconds.
+    callback preview-break();
     // Puts the default messages back: of the long breaks, or of the short ones.
     callback restore-messages(bool);
 
@@ -564,6 +566,19 @@ export component SettingsView inherits Rectangle {
                     error: root.snooze-duration-error;
                     committed => {
                         root.settings-changed();
+                    }
+                }
+
+                SettingRow {
+                    label: "Preview";
+                    hint: "Shows the break screen for 10 seconds. It does not count as a break.";
+
+                    Button {
+                        text: "Show preview";
+                        accessible-label: "Show a preview of the break screen";
+                        clicked => {
+                            root.preview-break();
+                        }
                     }
                 }
 

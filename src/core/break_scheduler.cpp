@@ -326,6 +326,7 @@ bool BreakScheduler::StartBreakNow(BreakType type)
   TriggerBreak(type);
   return true;
 }
+
 void BreakScheduler::CompleteBreak()
 {
   if (!break_active_)
@@ -437,6 +438,17 @@ std::optional<Duration> BreakScheduler::GetTimeUntilBreakEnds() const
   }
 
   return break_timer_->GetRemaining();
+}
+
+std::optional<Duration> BreakScheduler::GetActiveBreakDuration() const
+{
+  if (!break_active_)
+  {
+    return std::nullopt;
+  }
+
+  // Not from the config, which can change during the break.
+  return break_timer_->GetTotalDuration();
 }
 
 BreakType BreakScheduler::GetNextBreakType() const

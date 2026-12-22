@@ -732,6 +732,22 @@ TEST(SettingsViewUiTest, SoundIsPlayedWhenItIsTurnedOnAndWhenOneIsChosen)
   EXPECT_EQ(preview_spy.count, 2);
 }
 
+TEST(SettingsViewUiTest, PreviewButtonShowsTheBreakScreen)
+{
+  auto window = MainWindow::create();
+  CallbackSpy preview_spy;
+  CallbackSpy settings_spy;
+  // This presses Space on every control before the sound switch. The button is the last of them.
+  ASSERT_TRUE(TurnSoundOn(window));
+  window->on_preview_break([&preview_spy]() { preview_spy(); });
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  PressKey(window, kBacktabKey);
+  PressKey(window, kSpaceKey);
+
+  EXPECT_EQ(preview_spy.count, 1);
+  EXPECT_EQ(settings_spy.count, 0);
+}
+
 TEST(SettingsViewUiTest, SoundCannotBeChosenWhileItIsOff)
 {
   auto window = MainWindow::create();

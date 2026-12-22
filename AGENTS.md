@@ -102,7 +102,7 @@ cpack --preset=release                                               # portable 
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 
-The last full run had 675 tests: 673 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 690 tests: 688 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -150,6 +150,8 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Never touch Slint objects off the UI thread.** Worker threads capture a `slint::ComponentWeakHandle` and plain `std::string`s and convert to Slint types inside `slint::invoke_from_event_loop`. (7B)
 - **Do not use std-widgets `Button` in `ui/overlay.slint`.** It crashed `slint_cpp.dll` in full-screen multi-monitor overlays; use the custom `OverlayActionButton`. Do not push per-tick action or opacity updates to an overlay that is already shown. (9B)
 - **Never give an overlay button the focus when the overlay opens.** People are often typing when a break starts, and an Enter or Space would skip or snooze it. `OverlayActionButton` is reached with Tab and has `focus-on-click: false`. (15)
+- **Slint hides a window that is asked to close** (Alt+F4, Close in the taskbar) unless it has an `on_close_requested` handler. The overlays return `KeepWindowShown`, or Alt+F4 ends the break screen on a monitor although skipping is not allowed. (23)
+- **An overlay can be visible without a break**, as a preview from the settings. Call `Show()`, `ShowPreview()` and `Hide()` from `AppController` with `scheduler_mutex_` held: they only post, and without the lock a `Hide()` for the preview can land behind the `Show()` of a break that starts at that moment. (23)
 - **Multi-monitor overlays:** one window per monitor, placed with `set_position` and `set_size` in physical pixels from Win32 before `set_fullscreen(true)`. `set_fullscreen` alone only covers the primary monitor. (8)
 - **Renderer:** `main.cpp` defaults `SLINT_BACKEND` to `winit-software`, because the GPU renderers draw portrait monitors stretched or misrotated. (8)
 - **The software renderer draws a `Path` only with Slint's `software-renderer-path` feature**, which this build leaves off (turning it on rebuilds Slint), so a `Path` is silently not drawn. Draw rings and arcs with a conic gradient in a rounded `Rectangle`, as `TimerRing` does. (18)
@@ -207,4 +209,5 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Post UI work with `PostToUiThread()`**, not `slint::invoke_from_event_loop`: `PumpSlintEvents()` drains until `PendingUiTaskCount()` is zero, and the harness fails a test that destroys the controller with tasks still queued, since they would run on a dead object. For the same reason `~OverlayManager` closes its windows at once instead of posting `Hide()`. (14)
 - **`blinkbreak_app_test_support` compiles the `src/ui` sources again** instead of linking `blinkbreak_ui`, whose debug build uses Slint live preview. Add a new `src/ui` source file to both targets. The Slint testing backend is installed through `slint::cbindgen_private::slint_testing_init_backend()`, because `slint::testing::init()` also needs `SLINT_FEATURE_EXPERIMENTAL`, and turning that on rebuilds Slint. (14)
 - **Test configs must pass `ConfigManager::Validate`.** `Save()` validates, and `AppController` falls back to the defaults when the file does not load, so an invalid config in `TestHarness::Initialize()` silently runs the defaults. A bare `AppConfig{}` is invalid (no messages, idle on with a zero threshold); start from `TestHarness::DefaultTestConfig()`. A break must be shorter than its interval. (14)
+- **Do not start several `ctest` runs at once right after a build.** They all write the list of discovered tests and break each other's file ("Parse error. Expected a command name"). Run `ctest --preset=debug -N` first; after that, `-R` runs of different suites can go side by side. (23)
 - **Tests never show real toasts or start the DND probe by default.** `NotificationManagerWin` takes an `IToastBackend` and `DndDetectorWin` a state query, so unit tests use fakes. The two tests that use the real system skip unless `BLINKBREAK_SYSTEM_TESTS` is set (any non-empty value except `0`); the toast test points `APPDATA` at a temp folder first, so WinToast never writes a shortcut into the user's Start Menu. (14)

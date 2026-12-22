@@ -61,6 +61,7 @@ export component BreakOverlay inherits Window {
     // Callbacks
     callback skip-clicked();
     callback snooze-clicked();
+    callback close-preview-clicked();
 
     // Properties
     in property <string> message: "Take a break!";
@@ -70,8 +71,14 @@ export component BreakOverlay inherits Window {
     in property <bool> can-snooze: true;
     in property <string> snooze-label: "Snooze (5 min)";
     in property <float> overlay-opacity: 0.7;
+    // How much of the break has passed, from 0 to 1.
+    in property <float> progress: 0;
+    // A look at the break screen from the settings, not a break. It always has a button to close it.
+    in property <bool> preview: false;
     // Grows with the number of lines the message takes.
     out property <length> message-height: message-text.height;
+    out property <length> progress-bar-width: progress-bar.width;
+    out property <length> progress-fill-width: progress-fill.width;
 
     // Semi-transparent background
     Rectangle {
@@ -81,7 +88,7 @@ export component BreakOverlay inherits Window {
 
             // Break type indicator
             Text {
-                text: root.break-type + " Break";
+                text: root.break-type + " Break" + (root.preview ? " (Preview)" : "");
                 font-size: Fonts.overlay-type;
                 color: white.with-alpha(0.7);
                 horizontal-alignment: center;
@@ -112,6 +119,29 @@ export component BreakOverlay inherits Window {
                 horizontal-alignment: center;
             }
 
+            // Fills as the break passes. It changes once a second, with the countdown: without an
+            // animation, which the software renderer would have to draw on every monitor. Screen
+            // readers get the time from the countdown.
+            HorizontalLayout {
+                alignment: center;
+
+                progress-bar := Rectangle {
+                    width: 320px;
+                    height: 6px;
+                    border-radius: self.height / 2;
+                    background: #FFFFFF33;
+
+                    progress-fill := Rectangle {
+                        x: 0;
+                        width: parent.width * clamp(root.progress, 0, 1);
+                        // Narrower than it is high, the rounded end would look like a dot.
+                        visible: self.width >= self.height;
+                        border-radius: parent.border-radius;
+                        background: #FFFFFFCC;
+                    }
+                }
+            }
+
             // Spacer
             Rectangle {
                 height: 40px;
@@ -131,6 +161,12 @@ export component BreakOverlay inherits Window {
                     label: root.snooze-label;
                     pressed => {
                         root.snooze-clicked();
+                    }
+                }
+                if root.preview: OverlayActionButton {
+                    label: "Close preview";
+                    pressed => {
+                        root.close-preview-clicked();
                     }
                 }
             }

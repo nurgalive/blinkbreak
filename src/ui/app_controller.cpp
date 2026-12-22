@@ -72,6 +72,9 @@ constexpr int kSettingsTab = 2;
 /// The timer thread ticks every 100 ms. A gap this long means that the PC slept in between.
 constexpr DurationMs kSleepGap = 10s;
 
+/// How long a preview of the break screen stays. The settings tab names this time.
+constexpr Duration kPreviewLength = 10s;
+
 /// How much of @p total has passed when @p left is left, from 0 to 1.
 float Progress(Duration left, Duration total)
 {
@@ -289,6 +292,7 @@ bool AppController::Initialize()
   overlay_manager_->SetShowOnAllMonitors(config_.overlay.show_on_all_monitors);
   overlay_manager_->SetOnSkip([this] { OnSkip(); });
   overlay_manager_->SetOnSnooze([this] { OnSnooze(); });
+  overlay_manager_->SetOnClosePreview([this] { OnClosePreview(); });
   overlay_manager_->UpdateOpacity(config_.overlay.opacity);
 
   // Create idle detector if enabled
@@ -384,6 +388,8 @@ bool AppController::Initialize()
         std::optional<platform::NotificationAction> pending_action;
         {
           std::lock_guard lock(mutex_);
+          // The break takes the place of a preview.
+          preview_until_.reset();
           if (requested)
           {
             // Break now comes after any toast button the user pressed for this break.
@@ -513,6 +519,7 @@ bool AppController::Initialize()
   ui->on_break_now_clicked([this] { OnBreakNow(); });
   ui->on_settings_changed([this] { OnSaveSettings(); });
   ui->on_preview_sound([this] { OnPreviewSound(); });
+  ui->on_preview_break([this] { OnPreviewBreak(); });
   ui->on_restore_messages([this](bool long_breaks) { OnRestoreMessages(long_breaks); });
   auto sound_names = std::make_shared<slint::VectorModel<slint::SharedString>>();
   for (const BreakSound& sound : kBreakSounds)
@@ -988,6 +995,7 @@ void AppController::OnReset()
   {
     std::lock_guard lock(mutex_);
     pause_until_.reset();
+    preview_until_.reset();
     is_paused_by_idle_ = false;
   }
   UpdateUI();
@@ -1012,6 +1020,48 @@ void AppController::OnBreakNow()
   static_cast<void>(scheduler_->StartBreakNow(scheduler_->GetNextBreakType()));
   std::lock_guard lock(mutex_);
   break_requested_ = false;
+}
+
+void AppController::OnPreviewBreak()
+{
+  spdlog::debug("OnPreviewBreak called");
+
+  // scheduler_mutex_ keeps a break from starting before the preview is on its way to the event
+  // loop, where the preview would then replace the break.
+  std::lock_guard scheduler_lock(scheduler_mutex_);
+  if (!overlay_manager_ || GetCurrentStateSnapshot() == State::kBreakActive)
+  {
+    return;
+  }
+
+  BreakInfo info{};
+  {
+    std::lock_guard lock(mutex_);
+    const bool only_long = !config_.short_break.enabled && config_.long_break.enabled;
+    info.type = only_long ? BreakType::kLong : BreakType::kShort;
+    info.can_skip = config_.overlay.allow_skip;
+    info.can_snooze = config_.overlay.allow_snooze;
+    info.snooze_duration = config_.overlay.snooze_duration;
+    preview_until_ = Now() + kPreviewLength;
+  }
+  info.duration = kPreviewLength;
+  info.message = scheduler_->GetUpcomingMessage(info.type);
+  overlay_manager_->ShowPreview(info);
+}
+
+void AppController::OnClosePreview()
+{
+  // Under scheduler_mutex_, so that Hide() cannot close a break that starts right now.
+  std::lock_guard scheduler_lock(scheduler_mutex_);
+  {
+    std::lock_guard lock(mutex_);
+    if (!preview_until_)
+    {
+      return;
+    }
+    preview_until_.reset();
+  }
+  overlay_manager_->Hide();
 }
 
 void AppController::OnOpenSettings()
@@ -1573,6 +1623,12 @@ bool AppController::IsPausedByIdle() const
   return is_paused_by_idle_;
 }
 
+bool AppController::IsPreviewingBreak() const
+{
+  std::lock_guard lock(mutex_);
+  return preview_until_.has_value();
+}
+
 std::optional<std::chrono::system_clock::time_point> AppController::GetPauseEnd() const
 {
   std::lock_guard lock(mutex_);
@@ -1844,6 +1900,7 @@ void AppController::UpdateUI()
   std::string idle_time = "00:00";
   bool overlay_active = false;
   std::string overlay_time_remaining;
+  float overlay_progress = 0.0f;
   TrayStatus tray_status;
 
   {
@@ -1869,8 +1926,31 @@ void AppController::UpdateUI()
       if (break_remaining)
       {
         overlay_time_remaining = FormatDuration(*break_remaining);
+        overlay_progress =
+            Progress(*break_remaining, scheduler_->GetActiveBreakDuration().value_or(Duration(0)));
         overlay_active = true;
       }
+    }
+    else if (preview_until_)
+    {
+      // Rounded up, so that the countdown begins with the full length.
+      const auto left = std::chrono::ceil<Duration>(*preview_until_ - Now());
+      if (left > Duration::zero())
+      {
+        overlay_time_remaining = FormatDuration(left);
+        overlay_progress = Progress(left, kPreviewLength);
+        overlay_active = true;
+      }
+      else
+      {
+        preview_until_.reset();
+      }
+    }
+
+    // Under the locks, so that a break which starts right after them is not hidden again.
+    if (!overlay_active && overlay_manager_ && overlay_manager_->IsVisible())
+    {
+      overlay_manager_->Hide();
     }
 
     // Get current idle time for display and reset-on-idle check
@@ -1922,16 +2002,9 @@ void AppController::UpdateUI()
     tray_manager_->Update(tray_status);
   }
 
-  if (overlay_manager_)
+  if (overlay_manager_ && overlay_active)
   {
-    if (overlay_active && !overlay_time_remaining.empty())
-    {
-      overlay_manager_->UpdateTimeRemaining(overlay_time_remaining);
-    }
-    else if (overlay_manager_->IsVisible())
-    {
-      overlay_manager_->Hide();
-    }
+    overlay_manager_->UpdateTimeRemaining(overlay_time_remaining, overlay_progress);
   }
 
   if (!main_window_)

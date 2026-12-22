@@ -510,6 +510,7 @@ bool AppController::Initialize()
   ui->on_break_now_clicked([this] { OnBreakNow(); });
   ui->on_settings_changed([this] { OnSaveSettings(); });
   ui->on_preview_sound([this] { OnPreviewSound(); });
+  ui->on_restore_messages([this](bool long_breaks) { OnRestoreMessages(long_breaks); });
   auto sound_names = std::make_shared<slint::VectorModel<slint::SharedString>>();
   for (const BreakSound& sound : kBreakSounds)
   {
@@ -1044,9 +1045,11 @@ void AppController::PopulateSettingsTab()
   window->set_short_enabled(form.short_enabled);
   window->set_short_interval_minutes(slint::SharedString(form.short_interval_minutes));
   window->set_short_duration_seconds(slint::SharedString(form.short_duration_seconds));
+  window->set_short_messages(slint::SharedString(form.short_messages));
   window->set_long_enabled(form.long_enabled);
   window->set_long_interval_minutes(slint::SharedString(form.long_interval_minutes));
   window->set_long_duration_minutes(slint::SharedString(form.long_duration_minutes));
+  window->set_long_messages(slint::SharedString(form.long_messages));
   window->set_snooze_duration_minutes(slint::SharedString(form.snooze_duration_minutes));
   window->set_overlay_all_monitors(form.overlay_all_monitors);
   window->set_overlay_dimming(static_cast<float>(form.overlay_dimming_percent));
@@ -1084,8 +1087,10 @@ void AppController::ClearSettingsErrors()
   window->set_validation_error(slint::SharedString(config_notice_));
   window->set_short_interval_error(slint::SharedString(""));
   window->set_short_duration_error(slint::SharedString(""));
+  window->set_short_messages_error(slint::SharedString(""));
   window->set_long_interval_error(slint::SharedString(""));
   window->set_long_duration_error(slint::SharedString(""));
+  window->set_long_messages_error(slint::SharedString(""));
   window->set_tomorrow_starts_at_error(slint::SharedString(""));
   window->set_snooze_duration_error(slint::SharedString(""));
   window->set_notification_warning_error(slint::SharedString(""));
@@ -1106,6 +1111,14 @@ void AppController::ShowSettingsError(const ConfigError& error)
   else if (error.field == "short_break.duration")
   {
     window->set_short_duration_error(message);
+  }
+  else if (error.field == "short_break.messages")
+  {
+    window->set_short_messages_error(message);
+  }
+  else if (error.field == "long_break.messages")
+  {
+    window->set_long_messages_error(message);
   }
   else if (error.field == "pause.tomorrow_starts_at")
   {
@@ -1182,9 +1195,11 @@ void AppController::OnSaveSettings()
       .short_enabled = window->get_short_enabled(),
       .short_interval_minutes = ToStdString(window->get_short_interval_minutes()),
       .short_duration_seconds = ToStdString(window->get_short_duration_seconds()),
+      .short_messages = ToStdString(window->get_short_messages()),
       .long_enabled = window->get_long_enabled(),
       .long_interval_minutes = ToStdString(window->get_long_interval_minutes()),
       .long_duration_minutes = ToStdString(window->get_long_duration_minutes()),
+      .long_messages = ToStdString(window->get_long_messages()),
       .snooze_duration_minutes = ToStdString(window->get_snooze_duration_minutes()),
       .overlay_all_monitors = window->get_overlay_all_monitors(),
       .overlay_dimming_percent = static_cast<int>(std::lround(window->get_overlay_dimming())),
@@ -1229,11 +1244,40 @@ void AppController::OnSaveSettings()
     return;
   }
 
-  // Show what was saved: "06:00" for "6:00".
-  if (applied->pause.tomorrow_starts_at != form.tomorrow_starts_at)
+  // Show what was saved: without empty lines and spaces around the messages, and "06:00" for
+  // "6:00".
+  const auto show = [&window](const std::string& saved, const std::string& shown, auto set)
   {
-    window->set_tomorrow_starts_at(slint::SharedString(applied->pause.tomorrow_starts_at));
+    if (saved != shown)
+    {
+      ((*window).*set)(slint::SharedString(saved));
+    }
+  };
+  show(MessagesText(applied->short_break.messages), form.short_messages,
+       &MainWindow::set_short_messages);
+  show(MessagesText(applied->long_break.messages), form.long_messages,
+       &MainWindow::set_long_messages);
+  show(applied->pause.tomorrow_starts_at, form.tomorrow_starts_at,
+       &MainWindow::set_tomorrow_starts_at);
+}
+
+void AppController::OnRestoreMessages(bool long_breaks)
+{
+  if (!main_window_)
+  {
+    return;
   }
+  const AppConfig defaults = ConfigManager::GetDefault();
+  auto& window = *main_window_;
+  if (long_breaks)
+  {
+    window->set_long_messages(slint::SharedString(MessagesText(defaults.long_break.messages)));
+  }
+  else
+  {
+    window->set_short_messages(slint::SharedString(MessagesText(defaults.short_break.messages)));
+  }
+  OnSaveSettings();
 }
 
 void AppController::OnPreviewSound()

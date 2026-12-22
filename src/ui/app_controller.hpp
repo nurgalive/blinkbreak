@@ -196,6 +196,9 @@ public:
   /// when the settings tab still matches the current config.
   void OnSaveSettings();
 
+  /// @brief Puts the default messages of the long or the short breaks back and saves them.
+  void OnRestoreMessages(bool long_breaks);
+
   /// @brief Plays the sound that is chosen in the settings tab.
   void OnPreviewSound();
 

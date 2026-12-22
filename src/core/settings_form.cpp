@@ -6,6 +6,7 @@
 
 #include "settings_form.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -29,6 +30,9 @@ constexpr Duration kMinute{60};
 
 constexpr Duration kMinWarningTime{5};
 constexpr Duration kMaxWarningTime{300};
+
+/// A longer message could push the buttons off the break screen.
+constexpr std::ptrdiff_t kMaxMessageLength = 200;
 
 /// Shows @p value as a number of @p unit. A minute field shows a value that is not a whole
 /// number of minutes as minutes:seconds, so 8 s reads "0:08" and 90 s reads "1:30".
@@ -134,6 +138,59 @@ Duration ReadDuration(const std::string& text, Duration current, Duration unit, 
   return *value * unit;
 }
 
+/// The number of characters in UTF-8 text: every byte but the continuation bytes.
+std::ptrdiff_t CharacterCount(std::string_view text)
+{
+  return std::ranges::count_if(
+      text, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
+}
+
+/// Reads the messages of a break, one on each line. A text that still shows @p current keeps it,
+/// so a message with a line break of its own, written by hand in config.json, is not split.
+std::vector<std::string> ReadMessages(const std::string& text,
+                                      const std::vector<std::string>& current, const char* field,
+                                      std::vector<ConfigError>& errors)
+{
+  if (text == MessagesText(current))
+  {
+    return current;
+  }
+
+  constexpr std::string_view kSpaces = " \t\r";
+  std::vector<std::string> messages;
+  bool too_long = false;
+  std::string_view rest = text;
+  while (!rest.empty())
+  {
+    const auto end = rest.find('\n');
+    std::string_view line = rest.substr(0, end);
+    rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
+
+    const auto first = line.find_first_not_of(kSpaces);
+    if (first == std::string_view::npos)
+    {
+      continue;
+    }
+    line = line.substr(first, line.find_last_not_of(kSpaces) - first + 1);
+    too_long = too_long || CharacterCount(line) > kMaxMessageLength;
+    messages.emplace_back(line);
+  }
+
+  if (messages.empty())
+  {
+    errors.push_back({.message = "Enter at least one message.", .field = field});
+    return current;
+  }
+  if (too_long)
+  {
+    errors.push_back(
+        {.message = std::format("A message can have up to {} characters.", kMaxMessageLength),
+         .field = field});
+    return current;
+  }
+  return messages;
+}
+
 /// Reads a time of day. A field that still shows @p current keeps it.
 std::string ReadTimeOfDay(const std::string& text, const std::string& current, const char* field,
                           std::vector<ConfigError>& errors)
@@ -153,15 +210,31 @@ std::string ReadTimeOfDay(const std::string& text, const std::string& current, c
 
 }  // namespace
 
+std::string MessagesText(const std::vector<std::string>& messages)
+{
+  std::string text;
+  for (const std::string& message : messages)
+  {
+    if (!text.empty())
+    {
+      text += '\n';
+    }
+    text += message;
+  }
+  return text;
+}
+
 SettingsForm MakeSettingsForm(const AppConfig& config)
 {
   return {
       .short_enabled = config.short_break.enabled,
       .short_interval_minutes = FormatDuration(config.short_break.interval, kMinute),
       .short_duration_seconds = FormatDuration(config.short_break.duration, kSecond),
+      .short_messages = MessagesText(config.short_break.messages),
       .long_enabled = config.long_break.enabled,
       .long_interval_minutes = FormatDuration(config.long_break.interval, kMinute),
       .long_duration_minutes = FormatDuration(config.long_break.duration, kMinute),
+      .long_messages = MessagesText(config.long_break.messages),
       .snooze_duration_minutes = FormatDuration(config.overlay.snooze_duration, kMinute),
       .overlay_all_monitors = config.overlay.show_on_all_monitors,
       .overlay_dimming_percent = OpacityPercent(config.overlay.opacity),
@@ -223,6 +296,10 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
       read(form.idle_reset_long_threshold_minutes, current.idle.reset_long_threshold, kMinute,
            "idle.reset_long_threshold");
 
+  updated.short_break.messages = ReadMessages(form.short_messages, current.short_break.messages,
+                                              "short_break.messages", errors);
+  updated.long_break.messages =
+      ReadMessages(form.long_messages, current.long_break.messages, "long_break.messages", errors);
   updated.pause.tomorrow_starts_at =
       ReadTimeOfDay(form.tomorrow_starts_at, current.pause.tomorrow_starts_at,
                     "pause.tomorrow_starts_at", errors);

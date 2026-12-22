@@ -30,6 +30,7 @@ A lightweight, cross-platform eye strain prevention application.
 - Non-intrusive overlay notifications
 - System tray integration, with a break on demand and pauses that end by themselves
 - An optional sound when a break ends
+- Your own break messages
 - Multi-monitor support
 - Idle detection (auto-pause when away)
 - Do Not Disturb awareness
@@ -218,7 +219,7 @@ Config location:
 On Windows: `%APPDATA%\BlinkBreak\config.json`
 Example: `C:\Users\<your-username>\AppData\Roaming\BlinkBreak\config.json`
 
-If the file cannot be read, or has values that cannot be used, BlinkBreak uses the defaults for them, says so in Settings and keeps your file as `config.json.broken`.
+Everything in it can also be changed in the Settings tab, except `rotate_messages`. If the file cannot be read, or has values that cannot be used, BlinkBreak uses the defaults for them, says so in Settings and keeps your file as `config.json.broken`.
 
 BlinkBreak is a GUI app without a console window. It logs to `%APPDATA%\BlinkBreak\logs\blinkbreak.log` (rotated at 1 MB, three old files kept); follow it with `Get-Content -Wait`. The level is `info` in Release and `debug` in Debug builds; `--log-level <level>` or the `BLINKBREAK_LOG_LEVEL` environment variable change it (`trace`, `debug`, `info`, `warn`, `error`, `critical`, `off`). Only one copy runs per Windows session: starting it again shows the running copy's window. Set `"start_minimized": true` in `config.json` to start with only the tray icon.
 

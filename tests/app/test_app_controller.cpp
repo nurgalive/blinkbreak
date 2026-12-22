@@ -1614,6 +1614,54 @@ TEST_F(AppControllerTest, SettingsTabPlaysAndSavesTheChosenSound)
   EXPECT_EQ(saved->sound.break_end, "bell");
 }
 
+// --- Messages ---
+
+TEST_F(AppControllerTest, SettingsTabSavesTheMessagesAndTheNextBreakShowsThem)
+{
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(ToStdString(Window()->get_short_messages()),
+            "Look away from the screen\nBlink your eyes");
+  harness_.AdvanceTime(20s);
+
+  Window()->set_short_messages("  Breathe in and out  \n\nRoll your shoulders\n");
+  Window()->invoke_settings_changed();
+
+  EXPECT_THAT(harness_.GetConfig().short_break.messages,
+              ElementsAre("Breathe in and out", "Roll your shoulders"));
+  EXPECT_EQ(ToStdString(Window()->get_short_messages()), "Breathe in and out\nRoll your shoulders");
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(40)) << "the timers go on";
+
+  harness_.AdvanceTime(41s);
+  ASSERT_FALSE(Overlays().empty());
+  EXPECT_EQ(ToStdString(Overlays().front()->get_message()), "Breathe in and out");
+}
+
+TEST_F(AppControllerTest, SettingsTabNeedsAtLeastOneMessage)
+{
+  harness_.Initialize(QuickConfig());
+
+  Window()->set_short_messages(" \n ");
+  Window()->invoke_settings_changed();
+
+  EXPECT_FALSE(ToStdString(Window()->get_short_messages_error()).empty());
+  EXPECT_TRUE(ToStdString(Window()->get_long_messages_error()).empty());
+  EXPECT_EQ(harness_.GetConfig().short_break.messages.size(), 2U);
+}
+
+TEST_F(AppControllerTest, RestoreDefaultsBringsTheMessagesOfOneBreakTypeBack)
+{
+  harness_.Initialize(QuickConfig());
+  const auto defaults = ConfigManager::GetDefault();
+
+  Window()->invoke_restore_messages(true);
+
+  EXPECT_EQ(harness_.GetConfig().long_break.messages, defaults.long_break.messages);
+  EXPECT_EQ(harness_.GetConfig().short_break.messages, QuickConfig().short_break.messages);
+
+  Window()->invoke_restore_messages(false);
+  EXPECT_EQ(harness_.GetConfig().short_break.messages, defaults.short_break.messages);
+}
+
 // --- Config files with problems ---
 
 TEST_F(AppControllerTest, UnknownSettingInTheConfigFileKeepsTheOthers)

@@ -623,6 +623,73 @@ TEST(SettingsViewUiTest, BreakFieldsCannotBeEditedWhileTheirSwitchIsOff)
   EXPECT_EQ(ToStdString(long_off->get_snooze_duration_minutes()), "9");
 }
 
+/// Moves the keyboard focus from the short-break interval to the messages below it.
+void FocusShortMessages(const slint::ComponentHandle<MainWindow>& window)
+{
+  ASSERT_TRUE(FocusShortIntervalField(window));
+  PressKey(window, kTabKey);  // Length
+  PressKey(window, kTabKey);  // Restore defaults
+  PressKey(window, kTabKey);  // Messages
+}
+
+// Enter starts a new message, so the text box saves only when it loses the focus.
+TEST(SettingsViewUiTest, MessagesAreSavedWhenTheTextBoxLosesTheFocus)
+{
+  auto window = MainWindow::create();
+  window->set_short_messages("");
+  CallbackSpy settings_spy;
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  FocusShortMessages(window);
+  RunChangeHandlers();
+  const int calls_before = settings_spy.count;
+
+  PressKey(window, "a");
+  PressKey(window, kReturnKey);
+  PressKey(window, "b");
+  RunChangeHandlers();
+  EXPECT_EQ(ToStdString(window->get_short_messages()), "a\nb");
+  EXPECT_EQ(settings_spy.count, calls_before);
+
+  PressKey(window, kTabKey);
+  RunChangeHandlers();
+  EXPECT_EQ(ToStdString(window->get_short_messages()), "a\nb");
+  EXPECT_EQ(settings_spy.count, calls_before + 1);
+}
+
+TEST(SettingsViewUiTest, RestoreDefaultsNamesTheBreakType)
+{
+  auto window = MainWindow::create();
+  std::vector<bool> restored;
+  window->on_restore_messages([&restored](bool long_breaks) { restored.push_back(long_breaks); });
+  ASSERT_TRUE(FocusShortIntervalField(window));
+  PressKey(window, kTabKey);  // Length
+  PressKey(window, kTabKey);  // Restore defaults
+  PressKey(window, kSpaceKey);
+  EXPECT_EQ(restored, std::vector<bool>{false});
+
+  // Messages, Long breaks, Every, Length, Restore defaults.
+  for (int step = 0; step < 5; ++step)
+  {
+    PressKey(window, kTabKey);
+  }
+  PressKey(window, kSpaceKey);
+  EXPECT_EQ(restored, (std::vector<bool>{false, true}));
+}
+
+TEST(SettingsViewUiTest, MessagesOfABreakTypeThatIsOffCannotBeEdited)
+{
+  auto window = MainWindow::create();
+  window->set_short_messages("short");
+  window->set_long_messages("long");
+  window->set_short_enabled(false);
+  window->set_current_tab(2);
+
+  PressInEveryField(window, "9");
+
+  EXPECT_EQ(ToStdString(window->get_short_messages()), "short");
+  EXPECT_NE(ToStdString(window->get_long_messages()), "long");
+}
+
 /// Turns the sound on with the keyboard, which leaves the focus on its switch.
 bool TurnSoundOn(const slint::ComponentHandle<MainWindow>& window)
 {

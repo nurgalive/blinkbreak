@@ -7,7 +7,7 @@
 // Rows are grouped in section cards. A row whose setting has no effect, because a switch above it
 // is off, is disabled and indented under that switch.
 
-import { LineEdit, Palette, ScrollView, Slider, Switch } from "std-widgets.slint";
+import { Button, LineEdit, Palette, ScrollView, Slider, Switch, TextEdit } from "std-widgets.slint";
 
 import { AppColors } from "colors.slint";
 import { SegmentedControl } from "segmented_control.slint";
@@ -197,6 +197,102 @@ component NumberRow inherits SettingRow {
     }
 }
 
+// The messages of a break type, in a text box with one message on each line.
+component MessagesRow inherits Rectangle {
+    in-out property <string> value;
+    in property <string> spoken-label;
+    in property <string> error;
+    in property <bool> enabled: true;
+
+    // Fires when the text box loses focus. Enter starts a new line here.
+    callback committed();
+    callback restore-defaults();
+
+    // Indented like the other rows under a break's switch.
+    private property <length> indent: 40px;
+    private property <length> box-padding: 12px;
+
+    Rectangle {
+        x: root.indent;
+        y: 0;
+        width: parent.width - self.x;
+        height: 1px;
+        background: AppColors.divider;
+    }
+
+    // Measures the text, so that the box can grow with it.
+    measure := Text {
+        x: 0;
+        y: 0;
+        width: root.width - root.indent - 16px - 2 * root.box-padding;
+        visible: false;
+        text: root.value;
+        font-size: Fonts.body;
+        wrap: word-wrap;
+    }
+
+    VerticalLayout {
+        padding-left: root.indent;
+        padding-right: 16px;
+        padding-top: 6px;
+        padding-bottom: 12px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 16px;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                horizontal-stretch: 1;
+
+                Text {
+                    text: "Messages";
+                    font-size: Fonts.body;
+                    color: root.enabled ? Palette.foreground : AppColors.disabled-text;
+                }
+
+                Text {
+                    text: "One on each line, shown in turn";
+                    wrap: word-wrap;
+                    font-size: Fonts.hint;
+                    color: root.enabled ? AppColors.secondary-text : AppColors.disabled-text;
+                }
+            }
+
+            Button {
+                text: "Restore defaults";
+                enabled: root.enabled;
+                accessible-label: "Restore the default " + root.spoken-label;
+                clicked => {
+                    root.restore-defaults();
+                }
+            }
+        }
+
+        // From 3 to 8 lines high. A longer text scrolls in the box, which then keeps the mouse
+        // wheel to itself instead of scrolling the page.
+        TextEdit {
+            height: clamp(measure.preferred-height, 48px, 128px) + 2 * root.box-padding;
+            text <=> root.value;
+            font-size: Fonts.body;
+            wrap: word-wrap;
+            enabled: root.enabled;
+            accessible-label: root.spoken-label;
+            // Also covers switching tabs and closing or leaving the window.
+            changed has-focus => {
+                if !self.has-focus {
+                    root.committed();
+                }
+            }
+        }
+
+        if root.error != "": ErrorNote {
+            text: root.error;
+        }
+    }
+}
+
 // A slider with its value shown next to it, rounded to a whole number.
 component SliderRow inherits SettingRow {
     in-out property <float> value;
@@ -242,6 +338,8 @@ export component SettingsView inherits Rectangle {
     callback start-with-windows-changed();
     // Plays the chosen sound, so that it can be judged without waiting for a break.
     callback preview-sound();
+    // Puts the default messages back: of the long breaks, or of the short ones.
+    callback restore-messages(bool);
 
     // The names of the sounds, set from C++.
     in property <[string]> sound-names;
@@ -249,9 +347,11 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> short-enabled: true;
     in-out property <string> short-interval-minutes: "10";
     in-out property <string> short-duration-seconds: "20";
+    in-out property <string> short-messages;
     in-out property <bool> long-enabled: true;
     in-out property <string> long-interval-minutes: "60";
     in-out property <string> long-duration-minutes: "5";
+    in-out property <string> long-messages;
     in-out property <bool> overlay-all-monitors: true;
     // The overlay's opacity in percent.
     in-out property <float> overlay-dimming: 70;
@@ -284,8 +384,10 @@ export component SettingsView inherits Rectangle {
 
     in-out property <string> short-interval-error: "";
     in-out property <string> short-duration-error: "";
+    in-out property <string> short-messages-error: "";
     in-out property <string> long-interval-error: "";
     in-out property <string> long-duration-error: "";
+    in-out property <string> long-messages-error: "";
     in-out property <string> tomorrow-starts-at-error: "";
     in-out property <string> snooze-duration-error: "";
     in-out property <string> notification-warning-error: "";
@@ -347,6 +449,19 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
+                MessagesRow {
+                    enabled: root.short-enabled;
+                    spoken-label: "Short break messages";
+                    value <=> root.short-messages;
+                    error: root.short-messages-error;
+                    committed => {
+                        root.settings-changed();
+                    }
+                    restore-defaults => {
+                        root.restore-messages(false);
+                    }
+                }
+
                 SwitchRow {
                     label: "Long breaks";
                     checked <=> root.long-enabled;
@@ -378,6 +493,19 @@ export component SettingsView inherits Rectangle {
                     error: root.long-duration-error;
                     committed => {
                         root.settings-changed();
+                    }
+                }
+
+                MessagesRow {
+                    enabled: root.long-enabled;
+                    spoken-label: "Long break messages";
+                    value <=> root.long-messages;
+                    error: root.long-messages-error;
+                    committed => {
+                        root.settings-changed();
+                    }
+                    restore-defaults => {
+                        root.restore-messages(true);
                     }
                 }
             }

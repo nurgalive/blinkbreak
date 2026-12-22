@@ -119,16 +119,16 @@ Test changes normally use the scope of the component under test, for example `sc
 
 ### Build, Tooling and Repository
 
-| Scope       | Covers                                                                                                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build`     | `CMakeLists.txt` files, `CMakePresets.json`, compiler and linker flags, FetchContent wiring                                                                                                              |
-| `deps`      | Third-party version bumps: Slint, Glaze, spdlog, GoogleTest, WinToast                                                                                                                                    |
-| `resources` | `resources/` icons and logos, `resources/blinkbreak.rc`, `resources/resource.h`                                                                                                                          |
-| `scripts`   | `scripts/`: icon conversion, Dr. Memory runner                                                                                                                                                           |
-| `tooling`   | `.clang-format`, `.gitattributes`, `.clang-tidy`, `.clangd`, `.pre-commit-config.yaml`, `.markdownlint.json`, `cspell_words.txt`, `.gitignore`, `.vscode/`, `.zed/`, `.opencode/`                        |
-| `docs`      | `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/`, `scripts/README.md`                                                                                                                                      |
-| `release`   | Version bumps (`include/blinkbreak/version.hpp`, the `project(VERSION …)` in `CMakeLists.txt`), release checklist                                                                                        |
-| `treewide`  | Mechanical changes across the whole tree, such as a mass reformat or rename                                                                                                                              |
+| Scope       | Covers                                                                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build`     | `CMakeLists.txt` files, `CMakePresets.json`, compiler and linker flags, FetchContent wiring                                                                                       |
+| `deps`      | Third-party version bumps: Slint, Glaze, spdlog, GoogleTest, WinToast                                                                                                             |
+| `resources` | `resources/` icons and logos, `resources/blinkbreak.rc`, `resources/resource.h`                                                                                                   |
+| `scripts`   | `scripts/`: icon conversion, Dr. Memory runner                                                                                                                                    |
+| `tooling`   | `.clang-format`, `.gitattributes`, `.clang-tidy`, `.clangd`, `.pre-commit-config.yaml`, `.markdownlint.json`, `cspell_words.txt`, `.gitignore`, `.vscode/`, `.zed/`, `.opencode/` |
+| `docs`      | `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/`, `scripts/README.md`                                                                                                               |
+| `release`   | Version bumps (`include/blinkbreak/version.hpp`, the `project(VERSION …)` in `CMakeLists.txt`), release checklist, `LICENSE`                                                      |
+| `treewide`  | Mechanical changes across the whole tree, such as a mass reformat or rename                                                                                                       |
 
 If no scope fits, add a row to the right table in the same commit (or a preceding `docs:` commit). Do not invent one-off scopes.
 

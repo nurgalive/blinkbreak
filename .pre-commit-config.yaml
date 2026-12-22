@@ -2,6 +2,8 @@
 default_install_hook_types: [pre-commit, commit-msg]
 # Keep the file hooks below off the commit-msg stage (they have no stages of their own).
 default_stages: [pre-commit, pre-push, manual]
+# License texts are kept word for word.
+exclude: '^(LICENSE|THIRD-PARTY-NOTICES\.txt)$'
 
 repos:
 # Scoped Commits: enforce `<scope>: <description>` headers (docs/COMMIT_CONVENTIONS.md)

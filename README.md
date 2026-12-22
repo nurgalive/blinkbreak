@@ -236,4 +236,6 @@ build/debug/src/Debug/blinkbreak.exe --log-level trace
 
 ## License
 
-MIT License
+Copyright © 2026 nurgalive
+
+BlinkBreak is free software: you can redistribute it and change it under the terms of the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`). It comes without any warranty. The license also covers the logos and icons in `resources/`.

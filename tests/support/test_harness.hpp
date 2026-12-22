@@ -237,6 +237,9 @@ public:
   /// @brief Gets the mock that records opened links.
   [[nodiscard]] MockUrlOpener& GetUrlOpener() { return *url_opener_; }
 
+  /// @brief Gets the mock that records played sounds.
+  [[nodiscard]] MockSoundPlayer& GetSoundPlayer() { return *sound_player_; }
+
   /// @brief Runs the tasks the controller posted to the event loop, then updates statistics.
   void Pump();
 
@@ -273,6 +276,7 @@ private:
   std::unique_ptr<MockTrayIcon> pending_tray_icon_;
   std::unique_ptr<MockLaunchAtLogin> pending_launch_at_login_;
   std::unique_ptr<MockUrlOpener> pending_url_opener_;
+  std::unique_ptr<MockSoundPlayer> pending_sound_player_;
   MockIdleDetector* idle_detector_ = nullptr;
   MockDndDetector* dnd_detector_ = nullptr;
   MockNotificationManager* notification_manager_ = nullptr;
@@ -280,6 +284,7 @@ private:
   MockTrayIcon* tray_icon_ = nullptr;
   MockLaunchAtLogin* launch_at_login_ = nullptr;
   MockUrlOpener* url_opener_ = nullptr;
+  MockSoundPlayer* sound_player_ = nullptr;
 
   std::unique_ptr<AppController> controller_;
 

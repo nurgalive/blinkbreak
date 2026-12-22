@@ -380,16 +380,23 @@ TEST(SettingsFormTest, WarningTimeFromConfigFileIsNotRangeChecked)
 
 // --- Messages, sound, pause and statistics ---
 
-TEST(SettingsFormTest, ShowsAndAppliesTheTimeThatTomorrowStarts)
+TEST(SettingsFormTest, ShowsAndAppliesTheSoundAndPauseSettings)
 {
   AppConfig config = ConfigManager::GetDefault();
+  config.sound.break_end = "bell";
   SettingsForm form = MakeSettingsForm(config);
+  EXPECT_FALSE(form.sound_enabled);
+  EXPECT_EQ(form.sound_index, 1);
   EXPECT_EQ(form.tomorrow_starts_at, "06:00");
 
+  form.sound_enabled = true;
+  form.sound_index = 3;
   form.tomorrow_starts_at = "5:30";
   const auto applied = ApplySettingsForm(config, form);
 
   ASSERT_TRUE(applied.has_value());
+  EXPECT_TRUE(applied->sound.enabled);
+  EXPECT_EQ(applied->sound.break_end, "bowl");
   EXPECT_EQ(applied->pause.tomorrow_starts_at, "05:30");
 }
 
@@ -403,6 +410,20 @@ TEST(SettingsFormTest, RejectsATimeThatIsNoTimeOfDay)
 
   ASSERT_FALSE(applied.has_value());
   EXPECT_EQ(applied.error()[0].field, "pause.tomorrow_starts_at");
+}
+
+TEST(SettingsFormTest, UnknownSoundIsKeptUntilAnotherOneIsChosen)
+{
+  AppConfig config = ConfigManager::GetDefault();
+  config.sound.break_end = "from-a-newer-version";
+  SettingsForm form = MakeSettingsForm(config);
+  EXPECT_EQ(form.sound_index, 0);
+
+  form.auto_start = !form.auto_start;
+  EXPECT_EQ(ApplySettingsForm(config, form)->sound.break_end, "from-a-newer-version");
+
+  form.sound_index = 2;
+  EXPECT_EQ(ApplySettingsForm(config, form)->sound.break_end, "marimba");
 }
 
 }  // namespace

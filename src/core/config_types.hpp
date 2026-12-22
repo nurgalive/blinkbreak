@@ -82,6 +82,15 @@ struct ThemeConfig
   bool operator==(const ThemeConfig&) const = default;
 };
 
+/// @brief Configuration for the sound at the end of a break.
+struct SoundConfig
+{
+  bool enabled = false;             ///< Play a sound when a break ends.
+  std::string break_end = "chime";  ///< The sound's id; see break_sounds.hpp.
+
+  bool operator==(const SoundConfig&) const = default;
+};
+
 /// @brief Configuration for pauses that end on their own.
 struct PauseConfig
 {
@@ -99,6 +108,7 @@ struct AppConfig
   NotificationConfig notification;  ///< Notification configuration.
   OverlayConfig overlay;            ///< Overlay configuration.
   ThemeConfig theme;                ///< Application theme configuration.
+  SoundConfig sound;                ///< Break end sound configuration.
   PauseConfig pause;                ///< Timed pause configuration.
   bool start_minimized = false;     ///< Start in system tray.
   bool auto_start = true;           ///< Auto-start timer on launch.
@@ -157,6 +167,13 @@ struct glz::meta<blinkbreak::ThemeConfig>
 };
 
 template <>
+struct glz::meta<blinkbreak::SoundConfig>
+{
+  using T = blinkbreak::SoundConfig;
+  static constexpr auto value = glz::object("enabled", &T::enabled, "break_end", &T::break_end);
+};
+
+template <>
 struct glz::meta<blinkbreak::PauseConfig>
 {
   using T = blinkbreak::PauseConfig;
@@ -167,8 +184,9 @@ template <>
 struct glz::meta<blinkbreak::AppConfig>
 {
   using T = blinkbreak::AppConfig;
-  static constexpr auto value = glz::object(
-      "short_break", &T::short_break, "long_break", &T::long_break, "idle", &T::idle,
-      "notification", &T::notification, "overlay", &T::overlay, "theme", &T::theme, "pause",
-      &T::pause, "start_minimized", &T::start_minimized, "auto_start", &T::auto_start);
+  static constexpr auto value =
+      glz::object("short_break", &T::short_break, "long_break", &T::long_break, "idle", &T::idle,
+                  "notification", &T::notification, "overlay", &T::overlay, "theme", &T::theme,
+                  "sound", &T::sound, "pause", &T::pause, "start_minimized", &T::start_minimized,
+                  "auto_start", &T::auto_start);
 };

@@ -375,6 +375,8 @@ AppConfig ConfigManager::GetDefault()
   config.overlay.allow_snooze = true;
   config.overlay.snooze_duration = Duration(300);
 
+  config.sound.enabled = false;
+  config.sound.break_end = "chime";
   config.pause.tomorrow_starts_at = "06:00";
 
   config.start_minimized = false;

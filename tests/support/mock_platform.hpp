@@ -606,6 +606,25 @@ private:
   std::function<void()> on_change_;
 };
 
+/// @brief Mock sound player that records what was played instead of making a sound.
+class MockSoundPlayer : public ISoundPlayer
+{
+public:
+  bool Play(std::string_view id) override
+  {
+    played_.emplace_back(id);
+    return true;
+  }
+
+  // --- Test control methods ---
+
+  /// @brief Gets the ids of the played sounds, oldest first.
+  [[nodiscard]] const std::vector<std::string>& GetPlayed() const { return played_; }
+
+private:
+  std::vector<std::string> played_;
+};
+
 /// @brief Mock tray icon for integration testing.
 class MockTrayIcon : public ITrayIcon
 {

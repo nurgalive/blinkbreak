@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
+// sounds.rc: the sounds a break can end with. The unit tests link this file too.
+//
+// scripts/generate_sounds.py writes the WAV files. The names are the ids in
+// src/core/break_sounds.hpp.
+
+chime   WAVE "sounds/chime.wav"
+bell    WAVE "sounds/bell.wav"
+marimba WAVE "sounds/marimba.wav"
+bowl    WAVE "sounds/bowl.wav"
+harp    WAVE "sounds/harp.wav"

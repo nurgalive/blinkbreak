@@ -7,7 +7,9 @@
 #include <slint-platform.h>
 
 #include <array>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -98,7 +100,7 @@ bool FocusDimmingSlider(const slint::ComponentHandle<MainWindow>& window)
   return false;
 }
 
-constexpr size_t kSwitchCount = 16;
+constexpr size_t kSwitchCount = 17;
 using Switches = std::array<bool, kSwitchCount>;
 
 /// Reads every settings switch, in the order of the settings tab.
@@ -109,6 +111,7 @@ Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
           window->get_overlay_all_monitors(),
           window->get_overlay_allow_skip(),
           window->get_overlay_allow_snooze(),
+          window->get_sound_enabled(),
           window->get_notification_enabled(),
           window->get_idle_enabled(),
           window->get_idle_pause_on_idle(),
@@ -520,16 +523,16 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   }
 
   ASSERT_TRUE(reached_idle_switch);
-  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[7]);
-  EXPECT_EQ(window->get_idle_show_timer(), initial[8]);
-  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[9]);
-  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[10]);
+  EXPECT_EQ(window->get_idle_pause_on_idle(), initial[8]);
+  EXPECT_EQ(window->get_idle_show_timer(), initial[9]);
+  EXPECT_EQ(window->get_idle_reset_short_on_idle(), initial[10]);
+  EXPECT_EQ(window->get_idle_reset_long_on_idle(), initial[11]);
   // The switches after the idle section were reached first and did toggle.
-  EXPECT_NE(window->get_notification_respect_dnd(), initial[11]);
-  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[12]);
-  EXPECT_NE(window->get_start_with_windows(), initial[13]);
-  EXPECT_NE(window->get_start_minimized(), initial[14]);
-  EXPECT_NE(window->get_auto_start(), initial[15]);
+  EXPECT_NE(window->get_notification_respect_dnd(), initial[12]);
+  EXPECT_NE(window->get_notification_respect_fullscreen(), initial[13]);
+  EXPECT_NE(window->get_start_with_windows(), initial[14]);
+  EXPECT_NE(window->get_start_minimized(), initial[15]);
+  EXPECT_NE(window->get_auto_start(), initial[16]);
 }
 
 // Windows keeps the Start with Windows setting, so its switch must not save the config.
@@ -618,6 +621,61 @@ TEST(SettingsViewUiTest, BreakFieldsCannotBeEditedWhileTheirSwitchIsOff)
   EXPECT_EQ(ToStdString(long_off->get_long_duration_minutes()), "5");
   EXPECT_EQ(ToStdString(long_off->get_short_interval_minutes()), "9");
   EXPECT_EQ(ToStdString(long_off->get_snooze_duration_minutes()), "9");
+}
+
+/// Turns the sound on with the keyboard, which leaves the focus on its switch.
+bool TurnSoundOn(const slint::ComponentHandle<MainWindow>& window)
+{
+  if (!FocusShortIntervalField(window))
+  {
+    return false;
+  }
+  for (int step = 0; step < kFieldCount && !window->get_sound_enabled(); ++step)
+  {
+    PressKey(window, kTabKey);
+    PressKey(window, kSpaceKey);
+  }
+  return window->get_sound_enabled();
+}
+
+TEST(SettingsViewUiTest, SoundIsPlayedWhenItIsTurnedOnAndWhenOneIsChosen)
+{
+  auto window = MainWindow::create();
+  window->set_sound_names(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector<slint::SharedString>{"One", "Two", "Three"}));
+  CallbackSpy preview_spy;
+  CallbackSpy settings_spy;
+  window->on_preview_sound([&preview_spy]() { preview_spy(); });
+  ASSERT_TRUE(TurnSoundOn(window));
+  EXPECT_EQ(preview_spy.count, 1);
+
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  PressKey(window, kTabKey);  // The choice of sounds.
+  PressKey(window, kRightKey);
+  EXPECT_EQ(window->get_sound_index(), 1);
+  EXPECT_EQ(preview_spy.count, 2);
+  EXPECT_EQ(settings_spy.count, 1);
+
+  // Turning the sound off is quiet.
+  PressKey(window, kBacktabKey);
+  PressKey(window, kSpaceKey);
+  EXPECT_FALSE(window->get_sound_enabled());
+  EXPECT_EQ(preview_spy.count, 2);
+}
+
+TEST(SettingsViewUiTest, SoundCannotBeChosenWhileItIsOff)
+{
+  auto window = MainWindow::create();
+  window->set_sound_names(std::make_shared<slint::VectorModel<slint::SharedString>>(
+      std::vector<slint::SharedString>{"One", "Two", "Three"}));
+  CallbackSpy preview_spy;
+  window->on_preview_sound([&preview_spy]() { preview_spy(); });
+  ASSERT_TRUE(FocusShortIntervalField(window));
+
+  PressInEveryField(window, kRightKey);
+
+  EXPECT_EQ(window->get_sound_index(), 0);
+  EXPECT_EQ(preview_spy.count, 0);
 }
 
 }  // namespace

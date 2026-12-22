@@ -35,6 +35,8 @@ struct SettingsForm
   int overlay_dimming_percent = 70;
   bool overlay_allow_skip = true;
   bool overlay_allow_snooze = true;
+  bool sound_enabled = false;
+  int sound_index = 0;  ///< The position in kBreakSounds.
   bool theme_follow_system = true;
   bool theme_dark_mode = false;
   bool notification_enabled = true;

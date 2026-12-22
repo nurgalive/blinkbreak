@@ -413,6 +413,27 @@ public:
 /// @brief Creates the platform-specific URL opener.
 /// @return Unique pointer to the implementation.
 std::unique_ptr<IUrlOpener> CreateUrlOpener();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sound Player
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// @brief Plays the sounds that are built into the app.
+class ISoundPlayer
+{
+public:
+  virtual ~ISoundPlayer() = default;
+
+  /// @brief Starts the sound with @p id and returns at once. A sound still playing stops.
+  /// @param id The id of a sound in core/break_sounds.hpp.
+  /// @return False if there is no such sound, or the OS could not play it.
+  virtual bool Play(std::string_view id) = 0;
+};
+
+/// @brief Creates the platform-specific sound player.
+/// @return Unique pointer to the implementation.
+std::unique_ptr<ISoundPlayer> CreateSoundPlayer();
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Single Instance
 // ─────────────────────────────────────────────────────────────────────────────

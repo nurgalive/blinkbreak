@@ -28,6 +28,7 @@ if(NOT TARGET blinkbreak_core)
             core/atomic_file.hpp
             core/build_info.cpp
             core/build_info.hpp
+            core/break_sounds.hpp
             core/local_time.cpp
             core/local_time.hpp
             core/timer.cpp
@@ -140,10 +141,11 @@ endif()
 # scripts/convert_icons.py (see scripts/README.md) and commit the result.
 if(WIN32)
     set(BLINKBREAK_RC "${PROJECT_SOURCE_DIR}/resources/blinkbreak.rc")
-    # rc.exe dependency scanning does not follow ICON statements, so recompile
-    # the resources when an icon changes.
+    file(GLOB BLINKBREAK_SOUNDS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/resources/sounds/*.wav")
+    # rc.exe dependency scanning does not follow ICON and WAVE statements, so
+    # recompile the resources when an icon or a sound changes.
     set_source_files_properties(${BLINKBREAK_RC} PROPERTIES
-        OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/resources/bb_logo_blue.ico;${PROJECT_SOURCE_DIR}/resources/bb_logo_yellow.ico"
+        OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/resources/bb_logo_blue.ico;${PROJECT_SOURCE_DIR}/resources/bb_logo_yellow.ico;${PROJECT_SOURCE_DIR}/resources/sounds.rc;${BLINKBREAK_SOUNDS}"
     )
 endif()
 

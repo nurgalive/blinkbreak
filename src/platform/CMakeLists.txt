@@ -32,6 +32,8 @@ if(WIN32)
             windows/launch_at_login_win.cpp
             windows/url_opener_win.hpp
             windows/url_opener_win.cpp
+            windows/sound_player_win.hpp
+            windows/sound_player_win.cpp
     )
 endif()
 
@@ -53,6 +55,7 @@ if(WIN32)
         PRIVATE
             advapi32
             shell32
+            winmm
             ole32
             Shcore
             WinToast::WinToast

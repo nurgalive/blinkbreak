@@ -61,6 +61,7 @@ class IDndDetector;
 class ITrayIcon;
 class ILaunchAtLogin;
 class IUrlOpener;
+class ISoundPlayer;
 enum class NotificationAction;
 }  // namespace platform
 
@@ -77,6 +78,7 @@ struct PlatformFactories
   std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;
   std::function<std::unique_ptr<platform::ILaunchAtLogin>()> launch_at_login;
   std::function<std::unique_ptr<platform::IUrlOpener>()> url_opener;
+  std::function<std::unique_ptr<platform::ISoundPlayer>()> sound_player;
 };
 
 /// @brief Construction options for AppController.
@@ -193,6 +195,9 @@ public:
   /// @details Called when the user toggles a switch or commits a number field. Does nothing
   /// when the settings tab still matches the current config.
   void OnSaveSettings();
+
+  /// @brief Plays the sound that is chosen in the settings tab.
+  void OnPreviewSound();
 
   /// @brief Turns Start with Windows on or off as the settings tab's switch shows.
   /// @details The setting lives in Windows, not in the config. Afterwards the switch shows what
@@ -328,7 +333,9 @@ private:
   bool StartTimers();
 
   /// @brief Handles the end of a break, posted by the scheduler's callback. UI thread.
-  void OnBreakOver();
+  /// @param play_sound Whether the user should hear that the break is over, if the settings have
+  /// a sound for it. Not after a skip, which the user knows about.
+  void OnBreakOver(bool play_sound);
 
   /// @brief Pauses running timers because the user is away. UI thread.
   void PauseForIdle();
@@ -421,6 +428,7 @@ private:
   std::unique_ptr<platform::IDndDetector> dnd_detector_;
   std::unique_ptr<platform::ILaunchAtLogin> launch_at_login_;
   std::unique_ptr<platform::IUrlOpener> url_opener_;
+  std::unique_ptr<platform::ISoundPlayer> sound_player_;
   AppConfig config_;
   /// What was wrong with the config file at startup, shown in the settings tab until the next
   /// save replaces the file. Used on the UI thread only.
@@ -457,6 +465,7 @@ private:
   std::optional<BreakType> pending_notification_break_;
   std::optional<platform::NotificationAction> pending_notification_action_;
   int64_t active_toast_id_;
+  bool waking_up_ = false;  ///< Set while TickAfterSleep() moves the scheduler on.
   State current_state_;
   bool is_running_;
   bool is_paused_by_idle_;

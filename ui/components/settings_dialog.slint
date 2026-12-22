@@ -240,6 +240,11 @@ export component SettingsView inherits Rectangle {
     callback settings-changed();
     // Start with Windows is kept by Windows, not in the config, so it has a callback of its own.
     callback start-with-windows-changed();
+    // Plays the chosen sound, so that it can be judged without waiting for a break.
+    callback preview-sound();
+
+    // The names of the sounds, set from C++.
+    in property <[string]> sound-names;
 
     in-out property <bool> short-enabled: true;
     in-out property <string> short-interval-minutes: "10";
@@ -253,6 +258,8 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> overlay-allow-skip: true;
     in-out property <bool> overlay-allow-snooze: true;
     in-out property <string> snooze-duration-minutes: "5";
+    in-out property <bool> sound-enabled: false;
+    in-out property <int> sound-index: 0;
     in-out property <bool> start-with-windows: false;
     in-out property <string> start-with-windows-error: "";
     in-out property <bool> start-minimized: false;
@@ -428,6 +435,39 @@ export component SettingsView inherits Rectangle {
                     error: root.snooze-duration-error;
                     committed => {
                         root.settings-changed();
+                    }
+                }
+
+                SwitchRow {
+                    label: "Play a sound when a break ends";
+                    hint: "So you can look away until it is over";
+                    checked <=> root.sound-enabled;
+                    toggled => {
+                        root.settings-changed();
+                        if root.sound-enabled {
+                            root.preview-sound();
+                        }
+                    }
+                }
+
+                SettingRow {
+                    level: 1;
+                    enabled: root.sound-enabled;
+                    label: "Sound";
+                    hint: "Click to listen";
+
+                    SegmentedControl {
+                        options: root.sound-names;
+                        current-index: root.sound-index;
+                        enabled: root.sound-enabled;
+                        accessible-label: "Sound at the end of a break";
+                        activated(index) => {
+                            if index != root.sound-index {
+                                root.sound-index = index;
+                                root.settings-changed();
+                            }
+                            root.preview-sound();
+                        }
                     }
                 }
             }

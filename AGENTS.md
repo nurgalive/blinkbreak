@@ -44,12 +44,12 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 
 ## Architecture
 
-| Target                | Directory       | Contents                                                                                                                                                                                                                                                    |
-| --------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, `UsageHistory` and its report, local time, command line, logger setup. No UI or Win32 code.                                             |
-| `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`, `ISingleInstance`, `ILaunchAtLogin`, `IUrlOpener`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
-| `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                                                                         |
-| `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, parses arguments, takes the single-instance lock, sets up logging, runs `AppController`.                                                                                                                              |
+| Target                | Directory       | Contents                                                                                                                                                                                                                                                                    |
+| --------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, `UsageHistory` and its report, `break_sounds.hpp`, local time, command line, logger setup. No UI or Win32 code.                                         |
+| `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`, `ISingleInstance`, `ILaunchAtLogin`, `IUrlOpener`, `ISoundPlayer`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
+| `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                                                                                         |
+| `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, parses arguments, takes the single-instance lock, sets up logging, runs `AppController`.                                                                                                                                              |
 
 Threads: the UI thread runs the Slint event loop. `AppController`'s timer thread advances the scheduler. The idle and DND detectors each poll on their own thread. Anything that touches Slint goes back to the UI thread through `slint::invoke_from_event_loop` (see [Slint](#slint)). So does anything that touches the tray: `TrayManager` and `ITrayIcon` are not thread-safe, and `TrayManager` logs an error (and asserts in debug builds) when called from another thread. The idle detector's callbacks are relayed to the UI thread for this reason.
 
@@ -72,9 +72,9 @@ tests/integration/ blinkbreak_integration_tests: cross-component flows through T
 tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, Slint testing backend; temp_dir.hpp
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
-resources/         icons, blinkbreak.rc, config/default_config.json
+resources/         icons, sounds/, blinkbreak.rc, sounds.rc, config/default_config.json
 cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakPackaging.cmake (install rules and CPack)
-scripts/           icon conversion, Dr. Memory runner, clang-tidy, coverage, third-party notices, version bump
+scripts/           icon conversion, end sounds, Dr. Memory runner, clang-tidy, coverage, third-party notices, version bump
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -190,6 +190,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Glaze 9 validates UTF-8.** A hand-edited `config.json` with invalid UTF-8 fails to load, and the app falls back to the defaults. (12D)
 - **A config file with problems never stops the app.** `ConfigManager` ignores unknown keys with a warning, `Repair()` replaces invalid values with their defaults, and the original is kept as `config.json.broken`. Validation of a new field therefore needs a valid default. (22)
 - **Changing a break interval resets the timers**; other settings keep them running (`BreakScheduler::UpdateConfig`). (9)
+- **Adding an end sound** means a WAV file from `scripts/generate_sounds.py`, a line in `resources/sounds.rc` and an entry in `kBreakSounds`. The config stores the id, and an unknown one plays the first sound. (22)
 - **Adding a config field** means updating `config_types.hpp` (struct and `glz::meta`), the defaults and validation in `ConfigManager`, `resources/config/default_config.json`, `SettingsForm` and the settings dialog binding in `AppController` if it is shown, and the tests.
 - **The settings tab rounds the opacity** to an opaque switch. Minute fields show values that are not whole minutes as minutes:seconds ("0:08"). `ApplySettingsForm` keeps the config value for every field the user did not edit; do not rebuild the config from the form text alone. (12F)
 

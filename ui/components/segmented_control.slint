@@ -15,6 +15,7 @@ import { Fonts } from "typography.slint";
 export component SegmentedControl inherits Rectangle {
     in property <[string]> options;
     in property <int> current-index;
+    in property <bool> enabled: true;
 
     callback activated(int);
 
@@ -24,8 +25,10 @@ export component SegmentedControl inherits Rectangle {
     border-color: AppColors.card-border;
     background: Palette.control-background;
     accessible-role: radio-group;
+    accessible-enabled: root.enabled;
 
     focus-scope := FocusScope {
+        enabled: root.enabled;
         key-pressed(event) => {
             if event.text == Key.LeftArrow && root.current-index > 0 {
                 root.activated(root.current-index - 1);
@@ -45,24 +48,28 @@ export component SegmentedControl inherits Rectangle {
             for option[index] in root.options: Rectangle {
                 min-width: max(64px, label.preferred-width + 24px);
                 border-radius: 3px;
-                background: index == root.current-index ? Palette.accent-background : touch-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+                background: index == root.current-index ? (root.enabled ? Palette.accent-background : AppColors.disabled-text.with-alpha(0.25)) : touch-area.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
                 accessible-role: radio-button;
                 accessible-label: option;
                 accessible-checkable: true;
                 accessible-checked: index == root.current-index;
+                accessible-enabled: root.enabled;
                 accessible-action-default => {
-                    root.activated(index);
+                    if root.enabled {
+                        root.activated(index);
+                    }
                 }
 
                 label := Text {
                     text: option;
                     font-size: Fonts.body;
-                    color: index == root.current-index ? Palette.accent-foreground : Palette.foreground;
+                    color: !root.enabled ? AppColors.disabled-text : index == root.current-index ? Palette.accent-foreground : Palette.foreground;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
 
                 touch-area := TouchArea {
+                    enabled: root.enabled;
                     clicked => {
                         root.activated(index);
                     }

@@ -116,6 +116,7 @@ void TestHarness::PrepareController(const std::function<void()>& before_start)
   pending_tray_icon_ = std::make_unique<MockTrayIcon>();
   pending_launch_at_login_ = std::make_unique<MockLaunchAtLogin>();
   pending_url_opener_ = std::make_unique<MockUrlOpener>();
+  pending_sound_player_ = std::make_unique<MockSoundPlayer>();
   idle_detector_ = pending_idle_detector_.get();
   dnd_detector_ = pending_dnd_detector_.get();
   notification_manager_ = pending_notification_manager_.get();
@@ -123,6 +124,7 @@ void TestHarness::PrepareController(const std::function<void()>& before_start)
   tray_icon_ = pending_tray_icon_.get();
   launch_at_login_ = pending_launch_at_login_.get();
   url_opener_ = pending_url_opener_.get();
+  sound_player_ = pending_sound_player_.get();
   if (before_start)
   {
     before_start();
@@ -189,6 +191,9 @@ bool TestHarness::StartController()
   // Never a real browser.
   options.platform.url_opener = [this]
   { return TakeMock<MockUrlOpener, IUrlOpener>(pending_url_opener_, url_opener_); };
+  // Never a real sound.
+  options.platform.sound_player = [this]
+  { return TakeMock<MockSoundPlayer, ISoundPlayer>(pending_sound_player_, sound_player_); };
 
   controller_ = std::make_unique<AppController>(std::move(options));
   if (!controller_->Initialize())

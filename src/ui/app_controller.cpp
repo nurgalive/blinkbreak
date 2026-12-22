@@ -25,6 +25,7 @@
 
 #include "blinkbreak/path_text.hpp"
 #include "blinkbreak/version.hpp"
+#include "core/break_sounds.hpp"
 #include "core/build_info.hpp"
 #include "core/local_time.hpp"
 #include "core/settings_form.hpp"
@@ -280,6 +281,7 @@ bool AppController::Initialize()
   monitor_manager_ = CreateWith(options_.platform.monitor_manager, &platform::CreateMonitorManager);
   launch_at_login_ = CreateWith(options_.platform.launch_at_login, &platform::CreateLaunchAtLogin);
   url_opener_ = CreateWith(options_.platform.url_opener, &platform::CreateUrlOpener);
+  sound_player_ = CreateWith(options_.platform.sound_player, &platform::CreateSoundPlayer);
 
   // Create overlay manager with multi-monitor support
   overlay_manager_ = std::make_unique<OverlayManager>();
@@ -469,7 +471,13 @@ bool AppController::Initialize()
           state_machine_->ProcessEvent(BreakCompletedEvent{});
         }
 
-        PostToUiThread([this]() { OnBreakOver(); });
+        bool play_sound = false;
+        {
+          // After a sleep, the break ended long ago.
+          std::lock_guard lock(mutex_);
+          play_sound = completed && !waking_up_;
+        }
+        PostToUiThread([this, play_sound]() { OnBreakOver(play_sound); });
       });
 
   SetWarningCallback(config_.notification);
@@ -501,6 +509,13 @@ bool AppController::Initialize()
   ui->on_pause_clicked([this] { OnPause(); });
   ui->on_break_now_clicked([this] { OnBreakNow(); });
   ui->on_settings_changed([this] { OnSaveSettings(); });
+  ui->on_preview_sound([this] { OnPreviewSound(); });
+  auto sound_names = std::make_shared<slint::VectorModel<slint::SharedString>>();
+  for (const BreakSound& sound : kBreakSounds)
+  {
+    sound_names->push_back(slint::SharedString(sound.name));
+  }
+  ui->set_sound_names(sound_names);
   ui->on_start_with_windows_changed([this] { OnStartWithWindowsChanged(); });
   ui->on_open_url(
       [this](const slint::SharedString& url)
@@ -1037,6 +1052,8 @@ void AppController::PopulateSettingsTab()
   window->set_overlay_dimming(static_cast<float>(form.overlay_dimming_percent));
   window->set_overlay_allow_skip(form.overlay_allow_skip);
   window->set_overlay_allow_snooze(form.overlay_allow_snooze);
+  window->set_sound_enabled(form.sound_enabled);
+  window->set_sound_index(form.sound_index);
   window->set_start_minimized(form.start_minimized);
   window->set_auto_start(form.auto_start);
   window->set_tomorrow_starts_at(slint::SharedString(form.tomorrow_starts_at));
@@ -1173,6 +1190,8 @@ void AppController::OnSaveSettings()
       .overlay_dimming_percent = static_cast<int>(std::lround(window->get_overlay_dimming())),
       .overlay_allow_skip = window->get_overlay_allow_skip(),
       .overlay_allow_snooze = window->get_overlay_allow_snooze(),
+      .sound_enabled = window->get_sound_enabled(),
+      .sound_index = window->get_sound_index(),
       .theme_follow_system = window->get_settings_theme_follow_system(),
       .theme_dark_mode = window->get_settings_theme_dark_mode(),
       .notification_enabled = window->get_notification_enabled(),
@@ -1214,6 +1233,18 @@ void AppController::OnSaveSettings()
   if (applied->pause.tomorrow_starts_at != form.tomorrow_starts_at)
   {
     window->set_tomorrow_starts_at(slint::SharedString(applied->pause.tomorrow_starts_at));
+  }
+}
+
+void AppController::OnPreviewSound()
+{
+  if (!main_window_ || !sound_player_)
+  {
+    return;
+  }
+  if (const BreakSound* const sound = BreakSoundAt((*main_window_)->get_sound_index()))
+  {
+    static_cast<void>(sound_player_->Play(sound->id));
   }
 }
 
@@ -1645,7 +1676,13 @@ void AppController::TickAfterSleep(DurationMs away)
     std::lock_guard scheduler_lock(scheduler_mutex_);
     if (scheduler_->IsBreakActive())
     {
+      {
+        std::lock_guard lock(mutex_);
+        waking_up_ = true;
+      }
       scheduler_->Update(away);
+      std::lock_guard lock(mutex_);
+      waking_up_ = false;
     }
     else
     {
@@ -2020,13 +2057,24 @@ void AppController::PauseForIdle()
   UpdateUI();
 }
 
-void AppController::OnBreakOver()
+void AppController::OnBreakOver(bool play_sound)
 {
   // The idle detector only reports changes. A user who went idle during the break was ignored
   // then, and the timers must not run until they are back.
   if (PausesForIdleNow())
   {
     PauseForIdle();
+  }
+
+  SoundConfig sound;
+  {
+    std::lock_guard lock(mutex_);
+    sound = config_.sound;
+  }
+  const BreakSound* const chosen = BreakSoundAt(BreakSoundIndex(sound.break_end));
+  if (play_sound && sound.enabled && sound_player_ && chosen != nullptr)
+  {
+    static_cast<void>(sound_player_->Play(chosen->id));
   }
 }
 

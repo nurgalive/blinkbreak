@@ -42,6 +42,10 @@
     "follow_system": true,
     "dark_mode": false
   },
+  "sound": {
+    "enabled": false,
+    "break_end": "chime"
+  },
   "pause": {
     "tomorrow_starts_at": "06:00"
   },

@@ -93,6 +93,7 @@ These scopes come from the repository layout and the component boundaries descri
 | `notifications` | `src/platform/windows/notification_win.*`, WinToast integration, pre-break toast flow              |
 | `monitors`      | `src/platform/windows/monitor_manager_win.*`: enumeration, orientation, DPI                        |
 | `autostart`     | `src/platform/windows/launch_at_login_win.*` and the Start with Windows setting                    |
+| `sound`         | `src/platform/windows/sound_player_win.*`, `src/core/break_sounds.hpp`, `resources/sounds*`        |
 
 ### UI Layer
 

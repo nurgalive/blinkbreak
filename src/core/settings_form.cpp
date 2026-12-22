@@ -16,6 +16,7 @@
 #include <system_error>
 #include <utility>
 
+#include "break_sounds.hpp"
 #include "local_time.hpp"
 
 namespace blinkbreak
@@ -166,6 +167,8 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
       .overlay_dimming_percent = OpacityPercent(config.overlay.opacity),
       .overlay_allow_skip = config.overlay.allow_skip,
       .overlay_allow_snooze = config.overlay.allow_snooze,
+      .sound_enabled = config.sound.enabled,
+      .sound_index = BreakSoundIndex(config.sound.break_end),
       .theme_follow_system = config.theme.follow_system,
       .theme_dark_mode = config.theme.dark_mode,
       .notification_enabled = config.notification.enabled,
@@ -265,6 +268,13 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
   updated.idle.reset_long_on_idle = form.idle_reset_long_on_idle;
   updated.start_minimized = form.start_minimized;
   updated.auto_start = form.auto_start;
+  updated.sound.enabled = form.sound_enabled;
+  // A sound this version does not know is shown as the default, and kept until another is chosen.
+  const BreakSound* const sound = BreakSoundAt(form.sound_index);
+  if (sound != nullptr && form.sound_index != BreakSoundIndex(current.sound.break_end))
+  {
+    updated.sound.break_end = sound->id;
+  }
 
   if (!errors.empty())
   {

@@ -1521,9 +1521,11 @@ TEST_F(AppControllerTest, SleepIsNotCountedAgainAsIdleTime)
   EXPECT_EQ(Controller().GetUsageHistory().Totals().breaks_taken, 2);
 }
 
-TEST_F(AppControllerTest, SleepEndsABreak)
+TEST_F(AppControllerTest, SleepEndsABreakWithoutASound)
 {
-  harness_.Initialize(QuickConfig());
+  auto config = QuickConfig();
+  config.sound.enabled = true;
+  harness_.Initialize(config);
   harness_.AdvanceTime(60s + 200ms);
   ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 
@@ -1532,6 +1534,7 @@ TEST_F(AppControllerTest, SleepEndsABreak)
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
   EXPECT_FALSE(harness_.IsOverlayVisible());
   EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60));
+  EXPECT_TRUE(harness_.GetSoundPlayer().GetPlayed().empty());
 }
 
 TEST_F(AppControllerTest, TimedPauseThatEndedDuringSleepIsOverAfterIt)
@@ -1544,6 +1547,71 @@ TEST_F(AppControllerTest, TimedPauseThatEndedDuringSleepIsOverAfterIt)
   harness_.SimulateSleep(2h);
 
   EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+// --- Sound ---
+
+TEST_F(AppControllerTest, SoundIsOffByDefault)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(75s);
+
+  EXPECT_EQ(Controller().GetShortBreakCount(), 1);
+  EXPECT_TRUE(harness_.GetSoundPlayer().GetPlayed().empty());
+}
+
+TEST_F(AppControllerTest, ChosenSoundPlaysOnceWhenABreakEnds)
+{
+  auto config = QuickConfig();
+  config.sound.enabled = true;
+  config.sound.break_end = "bowl";
+  harness_.Initialize(config);
+
+  harness_.AdvanceTime(65s);
+  EXPECT_TRUE(harness_.GetSoundPlayer().GetPlayed().empty()) << "the break is not over yet";
+  harness_.AdvanceTime(10s);
+
+  EXPECT_THAT(harness_.GetSoundPlayer().GetPlayed(), ElementsAre("bowl"));
+}
+
+TEST_F(AppControllerTest, NoSoundAfterASkippedSnoozedOrSuppressedBreak)
+{
+  auto config = QuickConfig();
+  config.sound.enabled = true;
+  harness_.Initialize(config);
+
+  harness_.AdvanceTime(60s + 200ms);
+  harness_.SimulateSkip();
+  harness_.AdvanceTime(60s + 200ms);
+  harness_.SimulateSnooze();
+  harness_.AdvanceTime(1s);
+  harness_.SetDndActive(true);
+  harness_.AdvanceTime(75s);
+
+  const auto stats = harness_.GetStats();
+  EXPECT_EQ(stats.breaks_skipped, 1);
+  EXPECT_EQ(stats.breaks_snoozed, 1);
+  EXPECT_GE(stats.dnd_suppressions, 1);
+  EXPECT_TRUE(harness_.GetSoundPlayer().GetPlayed().empty());
+}
+
+TEST_F(AppControllerTest, SettingsTabPlaysAndSavesTheChosenSound)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_EQ(Window()->get_sound_names()->row_count(), 5U);
+  EXPECT_EQ(ToStdString(*Window()->get_sound_names()->row_data(1)), "Bell");
+  EXPECT_FALSE(Window()->get_sound_enabled());
+
+  Window()->set_sound_enabled(true);
+  Window()->set_sound_index(1);
+  Window()->invoke_settings_changed();
+  Window()->invoke_preview_sound();
+
+  EXPECT_THAT(harness_.GetSoundPlayer().GetPlayed(), ElementsAre("bell"));
+  const auto saved = ConfigManager().Load(harness_.GetConfigPath());
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_TRUE(saved->sound.enabled);
+  EXPECT_EQ(saved->sound.break_end, "bell");
 }
 
 // --- Config files with problems ---

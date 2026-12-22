@@ -36,6 +36,10 @@ python scripts/convert_icons.py <input.svg> <output.ico> [<input2.svg> <output2.
 
 Each `.ico` holds the sizes `[256, 64, 48, 32, 24, 16]`. The output is deterministic: running it on unchanged SVGs leaves the tracked files byte-identical.
 
+## End Sounds
+
+`generate_sounds.py` writes the sounds for the end of a break to `resources/sounds/*.wav`. Like the icons, they are tracked in git and the build only reads them. It needs only Python, and its output is the same on every run.
+
 ## Utilities
 
 - `dump_ico.py`: A little inspection utility script to output and verify the layers, frame counts, and sizing embedded within a generated `.ico` package without needing a hex editor.

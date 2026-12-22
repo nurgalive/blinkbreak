@@ -7,9 +7,7 @@
 
   #include <spdlog/spdlog.h>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 namespace
@@ -166,7 +164,6 @@ std::unique_ptr<ISingleInstance> CreateSingleInstance(const std::string& name)
   return std::make_unique<SingleInstanceWin>(name);
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // _WIN32

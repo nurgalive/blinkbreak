@@ -11,9 +11,7 @@
 #endif
 #include <windows.h>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 using namespace std::chrono_literals;
@@ -25,7 +23,7 @@ IdleDetectorWin::IdleDetectorWin() : running_(false), is_idle_(false), threshold
 
 IdleDetectorWin::~IdleDetectorWin()
 {
-  Stop();
+  IdleDetectorWin::Stop();
   spdlog::debug("IdleDetectorWin destroyed");
 }
 
@@ -171,5 +169,4 @@ std::unique_ptr<IIdleDetector> CreateIdleDetector()
   return std::make_unique<IdleDetectorWin>();
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform

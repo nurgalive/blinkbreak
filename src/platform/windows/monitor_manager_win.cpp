@@ -15,12 +15,11 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 #pragma comment(lib, "Shcore.lib")
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 namespace
@@ -83,7 +82,7 @@ unsigned int QueryDpi(HMONITOR hmon)
 
 MonitorManagerWin::MonitorManagerWin()
 {
-  RefreshMonitors();
+  MonitorManagerWin::RefreshMonitors();
 }
 
 void MonitorManagerWin::RefreshMonitors()
@@ -92,13 +91,13 @@ void MonitorManagerWin::RefreshMonitors()
 
   EnumDisplayMonitors(
       nullptr, nullptr,
-      [](HMONITOR hMonitor, HDC /*hdc*/, LPRECT /*lprcMonitor*/, LPARAM dwData) -> BOOL
+      [](HMONITOR monitor, HDC /*hdc*/, LPRECT /*rect*/, LPARAM data) -> BOOL
       {
-        auto* context = reinterpret_cast<EnumContext*>(dwData);
+        auto* context = reinterpret_cast<EnumContext*>(data);
 
         MONITORINFOEXW mi{};
         mi.cbSize = sizeof(mi);
-        if (!GetMonitorInfoW(hMonitor, &mi))
+        if (!GetMonitorInfoW(monitor, &mi))
         {
           return TRUE;  // Continue enumeration.
         }
@@ -112,7 +111,7 @@ void MonitorManagerWin::RefreshMonitors()
         info.height = mi.rcMonitor.bottom - mi.rcMonitor.top;
         info.is_primary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
         info.orientation = QueryOrientation(mi.szDevice);
-        info.dpi = QueryDpi(hMonitor);
+        info.dpi = QueryDpi(monitor);
 
         context->monitors.push_back(std::move(info));
         return TRUE;
@@ -131,7 +130,7 @@ void MonitorManagerWin::RefreshMonitors()
                     });
 
   // Re-assign sequential IDs after sorting.
-  for (int i = 0; i < static_cast<int>(ctx.monitors.size()); ++i)
+  for (int i = 0; std::cmp_less(i, ctx.monitors.size()); ++i)
   {
     ctx.monitors[static_cast<std::size_t>(i)].id = i;
   }
@@ -192,5 +191,4 @@ std::unique_ptr<IMonitorManager> CreateMonitorManager()
   return std::make_unique<MonitorManagerWin>();
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform

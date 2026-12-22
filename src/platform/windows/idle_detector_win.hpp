@@ -12,9 +12,7 @@
 
 #include "platform/platform_interface.hpp"
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief Windows implementation of idle detection using GetLastInputInfo.
@@ -85,7 +83,6 @@ private:
   std::function<void()> on_active_;  ///< Callback when user becomes active.
 };
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // BLINKBREAK_PLATFORM_WINDOWS_IDLE_DETECTOR_WIN_HPP

@@ -10,9 +10,7 @@
 
 #include "platform/platform_interface.hpp"
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief Win32 implementation of IMonitorManager.
@@ -45,16 +43,11 @@ private:
     int next_id = 0;
   };
 
-  /// @brief Win32 callback for EnumDisplayMonitors.
-  static int __stdcall EnumMonitorCallback(void* hMonitor, void* hdc, void* lprcMonitor,
-                                           long long dwData);
-
   mutable std::mutex mutex_;
   std::vector<MonitorInfo> monitors_;
   std::function<void()> on_change_;
 };
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // BLINKBREAK_PLATFORM_WINDOWS_MONITOR_MANAGER_WIN_HPP

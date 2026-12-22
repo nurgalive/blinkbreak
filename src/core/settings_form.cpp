@@ -49,7 +49,7 @@ std::optional<int> ParsePositiveInt(const std::string& text)
   }
 
   char* end = nullptr;
-  const long value = std::strtol(text.c_str(), &end, 10);
+  const auto value = std::strtol(text.c_str(), &end, 10);
   if (end == text.c_str() || *end != '\0')
   {
     return std::nullopt;

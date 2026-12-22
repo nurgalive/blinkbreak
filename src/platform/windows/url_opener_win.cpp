@@ -16,9 +16,7 @@
 
 #include <spdlog/spdlog.h>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 namespace
 {
@@ -69,5 +67,4 @@ std::unique_ptr<IUrlOpener> CreateUrlOpener()
   return std::make_unique<UrlOpenerWin>();
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform

@@ -12,9 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief Menu item for system tray context menu.
@@ -445,7 +443,6 @@ public:
 /// @return Unique pointer to the single-instance guard.
 std::unique_ptr<ISingleInstance> CreateSingleInstance(const std::string& name);
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // BLINKBREAK_PLATFORM_INTERFACE_HPP

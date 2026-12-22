@@ -13,9 +13,7 @@
 
   #include <functional>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief Windows implementation of ITrayIcon.
@@ -86,7 +84,7 @@ private:
   ShellNotifyFunction shell_notify_;       ///< Shell_NotifyIconW or a test replacement.
   HWND window_;                            ///< Hidden window that receives tray callbacks.
   UINT taskbar_created_message_;           ///< Registered "TaskbarCreated" message id.
-  NOTIFYICONDATAW nid_;                    ///< Tray icon data.
+  NOTIFYICONDATAW nid_{};                  ///< Tray icon data.
   std::vector<MenuItem> menu_items_;       ///< Items for the next context menu.
   std::function<void()> on_click_;         ///< Left-click callback.
   std::function<void()> on_double_click_;  ///< Double-click callback.
@@ -100,8 +98,7 @@ private:
   static constexpr int kIconRunning = 1;
 };
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // _WIN32
 

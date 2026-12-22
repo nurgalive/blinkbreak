@@ -20,6 +20,7 @@ namespace
 
 struct FileCloser
 {
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the unique_ptr below owns the file.
   void operator()(std::FILE* file) const { std::fclose(file); }
 };
 using UniqueFile = std::unique_ptr<std::FILE, FileCloser>;

@@ -15,6 +15,7 @@
     - [UI Test Hook Examples](#ui-test-hook-examples)
     - [Clangd support](#clangd-support)
     - [Clang-Format](#clang-format)
+    - [Static Analysis](#static-analysis)
     - [Coverage](#coverage)
     - [Running](#running)
   - [Project Structure](#project-structure)
@@ -180,6 +181,15 @@ Apply formatting:
 ```powershell
 Get-ChildItem -Recurse -Include *.cpp,*.hpp src,tests,include | ForEach-Object { clang-format -i $_.FullName }; clang-format --version
 ```
+
+### Static Analysis
+
+```powershell
+.\scripts\run_analysis.ps1 -BuildFirst       # clang-tidy over src/ and include/
+.\scripts\run_analysis.ps1 -Filter src/core  # only some files
+```
+
+It reads the `ninja-debug` compilation database and the checks in `.clang-tidy`, where every enabled check is an error and every disabled one has a reason. A full run takes about three minutes, nearly all of it in the static analyzer on `app_controller.cpp`.
 
 ### Coverage
 

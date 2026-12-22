@@ -48,8 +48,8 @@ enum class State : std::uint8_t
 /// @brief Result of a state transition.
 struct TransitionResult
 {
-  bool success;                      ///< Whether the transition succeeded.
-  State new_state;                   ///< The new state after transition.
+  bool success = false;              ///< Whether the transition succeeded.
+  State new_state = State::kIdle;    ///< The new state after transition.
   std::optional<std::string> error;  ///< Error message if transition failed.
 };
 

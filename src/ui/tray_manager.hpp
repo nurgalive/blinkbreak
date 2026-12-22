@@ -42,6 +42,12 @@ public:
   /// @brief Destructor.
   ~TrayManager();
 
+  // Non-copyable, non-movable: the icon's callbacks point at this object.
+  TrayManager(const TrayManager&) = delete;
+  TrayManager& operator=(const TrayManager&) = delete;
+  TrayManager(TrayManager&&) = delete;
+  TrayManager& operator=(TrayManager&&) = delete;
+
   /// @brief Shows the tray icon.
   /// @return True if successful.
   bool Show();

@@ -74,6 +74,8 @@ void StateMachine::ForceState(State state)
   current_state_ = state;
 }
 
+// One branch per event, even where two events lead to the same state.
+// NOLINTBEGIN(bugprone-branch-clone)
 std::optional<State> StateMachine::GetNextState(const Event& event) const
 {
   return std::visit(
@@ -163,5 +165,6 @@ std::optional<State> StateMachine::GetNextState(const Event& event) const
       },
       event);
 }
+// NOLINTEND(bugprone-branch-clone)
 
 }  // namespace blinkbreak

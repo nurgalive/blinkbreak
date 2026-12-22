@@ -20,12 +20,12 @@ MessageProvider::MessageProvider(std::vector<std::string> messages, bool rotate,
 {
   if (messages_.empty())
   {
-    messages_.push_back("Take a break!");
+    messages_.emplace_back("Take a break!");
     spdlog::warn("MessageProvider created with empty messages, using default");
   }
 
   indices_.resize(messages_.size());
-  std::iota(indices_.begin(), indices_.end(), 0);
+  std::ranges::iota(indices_, 0);
   ShuffleIfNeeded();
 
   spdlog::debug("MessageProvider created with {} messages, rotate={}, random={}", messages_.size(),
@@ -40,7 +40,7 @@ MessageProvider::MessageProvider(MessageProvider&& other) noexcept
       current_index_(other.current_index_),
       rotate_(other.rotate_),
       random_(other.random_),
-      rng_(std::move(other.rng_))
+      rng_(other.rng_)
 {
 }
 
@@ -53,7 +53,7 @@ MessageProvider& MessageProvider::operator=(MessageProvider&& other) noexcept
     current_index_ = other.current_index_;
     rotate_ = other.rotate_;
     random_ = other.random_;
-    rng_ = std::move(other.rng_);
+    rng_ = other.rng_;
   }
   return *this;
 }
@@ -110,11 +110,11 @@ void MessageProvider::SetMessages(std::vector<std::string> messages)
   messages_ = std::move(messages);
   if (messages_.empty())
   {
-    messages_.push_back("Take a break!");
+    messages_.emplace_back("Take a break!");
   }
 
   indices_.resize(messages_.size());
-  std::iota(indices_.begin(), indices_.end(), 0);
+  std::ranges::iota(indices_, 0);
   current_index_ = 0;
   ShuffleIfNeeded();
 

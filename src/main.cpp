@@ -185,7 +185,7 @@ int main(int argc, char* argv[])
 #ifdef _WIN32
     AttachToParentConsole();
 #endif
-    std::cout << blinkbreak::kAppName << " version " << blinkbreak::kVersionString << std::endl;
+    std::cout << blinkbreak::kAppName << " version " << blinkbreak::kVersionString << '\n';
     return 0;
   }
 

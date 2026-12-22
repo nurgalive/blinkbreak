@@ -9,9 +9,7 @@
 
 #include "../platform_interface.hpp"
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief The registry keys LaunchAtLoginWin uses, all under HKEY_CURRENT_USER.
@@ -48,7 +46,6 @@ private:
   std::filesystem::path executable_;
 };
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // BLINKBREAK_PLATFORM_WINDOWS_LAUNCH_AT_LOGIN_WIN_HPP

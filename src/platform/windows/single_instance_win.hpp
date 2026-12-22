@@ -13,9 +13,7 @@
   #include <functional>
   #include <string>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief Windows implementation of ISingleInstance.
@@ -62,8 +60,7 @@ private:
   std::function<void()> on_activate_;
 };
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // _WIN32
 

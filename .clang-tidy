@@ -1,104 +1,124 @@
 ---
-# ==============================================================================
-# BlinkBreak .clang-tidy Configuration
-# ==============================================================================
-# This configuration enforces strict modern C++23 guidelines, performance
-# practices, and readability rules.
-# ==============================================================================
-
-# ------------------------------------------------------------------------------
-# Checks Configuration
-# ------------------------------------------------------------------------------
-# -*: Disable all default checks to explicitly opt-in to what we want.
-# bugprone-*: Catch common bug patterns (e.g., use after move, dangling handles).
-# clang-analyzer-*: Enable clang's static analyzer for deep code path analysis.
-# cppcoreguidelines-*: Enforce C++ Core Guidelines (memory safety, modern paradigms).
-# google-*: Enforce Google C++ Style Guide conventions.
-# misc-*: Miscellaneous checks (e.g., redundant expressions, unused parameters).
-# modernize-*: Modernize code to use the latest C++ features (up to C++23).
-# performance-*: Optimize for performance (e.g., move semantics, avoiding copies).
-# readability-*: Improve code readability, naming, and structure.
-# concurrency-*: Catch concurrency bugs (e.g., race conditions, thread safety).
-# portability-*: Catch portability issues across different platforms/compilers.
+# clang-tidy configuration for BlinkBreak. scripts/run_analysis.ps1 runs it over src/ and include/,
+# and clangd shows the same findings in the editor.
 #
-# Exclusions (starting with -):
-# -modernize-use-trailing-return-type: We use standard return types for normal functions.
-# -readability-identifier-length: Short names (like 'i', 'x', 'y') are fine for loop counters.
-# -cppcoreguidelines-avoid-magic-numbers: Magic numbers are often used in UI/math logic.
-# -readability-magic-numbers: Same as above.
-# -google-readability-todo: We don't require the strict TODO(username) format.
-# -cppcoreguidelines-pro-bounds-pointer-arithmetic: We might need pointer arithmetic in platform codes.
-# -cppcoreguidelines-pro-bounds-array-to-pointer-decay: Allowed for C APIs (e.g. Win32).
-# -cppcoreguidelines-pro-type-reinterpret-cast: Reinterpret casts are sometimes needed in Win32 layer.
-# -cppcoreguidelines-pro-type-vararg: Standard variadic functions are sometimes necessary.
-# -modernize-use-nodiscard: Often noisy on simple getters or standard functions.
-# ------------------------------------------------------------------------------
+# Every enabled check is an error, so a check is either enforced or listed below with the reason
+# it is off. Prefer fixing the code; for a single false positive use NOLINTNEXTLINE(check) with a
+# comment that says why.
+#
+# Off because it conflicts with the style already used here:
+#   google-readability-todo, modernize-use-trailing-return-type, modernize-use-nodiscard,
+#   modernize-return-braced-init-list, modernize-use-designated-initializers,
+#   readability-identifier-length, readability-named-parameter, readability-uppercase-literal-suffix,
+#   readability-convert-member-functions-to-static, *-magic-numbers, portability-avoid-pragma-once,
+#   *-use-default-member-init (constructors list their initial values), misc-const-correctness
+#   (const on every local, locks included), readability-redundant-parentheses (the parentheses in
+#   (std::numeric_limits<int>::max)() keep the max macro of windows.h out).
+#
+# Off because the Win32 API needs it:
+#   cppcoreguidelines-pro-bounds-pointer-arithmetic, -pro-bounds-array-to-pointer-decay,
+#   -pro-type-reinterpret-cast, -pro-type-vararg, -pro-type-union-access, performance-no-int-to-ptr
+#   (LPARAM and GWLP_USERDATA), misc-misplaced-const (const HWND), and the macro checks (rc.exe
+#   reads resource.h and knows only macros).
+#
+# Off because nearly every finding is noise:
+#   misc-include-cleaner (windows.h and slint.h are umbrella headers),
+#   bugprone-easily-swappable-parameters, readability-suspicious-call-argument,
+#   bugprone-exception-escape (reports allocation failures in the MSVC library),
+#   concurrency-mt-unsafe (getenv, only used while starting),
+#   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access, cppcoreguidelines-avoid-do-while,
+#   performance-enum-size, clang-analyzer-optin.performance.Padding.
 Checks: >
   -*,
   bugprone-*,
   clang-analyzer-*,
+  concurrency-*,
   cppcoreguidelines-*,
   google-*,
   misc-*,
   modernize-*,
   performance-*,
-  readability-*,
-  concurrency-*,
   portability-*,
-  -modernize-use-trailing-return-type,
-  -readability-identifier-length,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -clang-analyzer-optin.performance.Padding,
+  -concurrency-mt-unsafe,
+  -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-avoid-magic-numbers,
-  -readability-magic-numbers,
-  -google-readability-todo,
-  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-macro-to-enum,
+  -cppcoreguidelines-macro-usage,
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-type-union-access,
   -cppcoreguidelines-pro-type-vararg,
-  -modernize-use-nodiscard
+  -cppcoreguidelines-use-default-member-init,
+  -google-readability-todo,
+  -misc-const-correctness,
+  -misc-include-cleaner,
+  -misc-misplaced-const,
+  -modernize-macro-to-enum,
+  -modernize-return-braced-init-list,
+  -modernize-use-default-member-init,
+  -modernize-use-designated-initializers,
+  -modernize-use-nodiscard,
+  -modernize-use-trailing-return-type,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  -portability-avoid-pragma-once,
+  -readability-convert-member-functions-to-static,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-named-parameter,
+  -readability-redundant-parentheses,
+  -readability-suspicious-call-argument,
+  -readability-uppercase-literal-suffix
 
-# ------------------------------------------------------------------------------
-# Treat Warnings as Errors
-# ------------------------------------------------------------------------------
-# Treat specific critical bugprone and memory-related warnings as compilation errors.
-# ------------------------------------------------------------------------------
-WarningsAsErrors: >
-  bugprone-use-after-move,
-  bugprone-dangling-handle,
-  clang-analyzer-core.*,
-  cppcoreguidelines-owning-memory
+WarningsAsErrors: '*'
 
-# Check all headers
-HeaderFilterRegex: '.*'
+# Only BlinkBreak's own headers: not the dependencies or the headers Slint generates under build/.
+HeaderFilterRegex: 'blinkbreak[/\\](src|include)[/\\]'
 FormatStyle: file
 
-# ------------------------------------------------------------------------------
-# Check Options
-# ------------------------------------------------------------------------------
-# readability-identifier-naming:
-#   Enforces specific naming conventions across the project to maintain consistency.
-#   - Classes, Structs, Enums: CamelCase
-#   - Functions: CamelCase
-#   - Variables: lower_case
-#   - Private members: lower_case_
-#   - Constants/Enum Constants: kCamelCase
-#   - Namespaces: lower_case
-# ------------------------------------------------------------------------------
 CheckOptions:
-  - key: readability-identifier-naming.ClassCase
-    value: CamelCase
-  - key: readability-identifier-naming.FunctionCase
-    value: CamelCase
-  - key: readability-identifier-naming.VariableCase
-    value: lower_case
-  - key: readability-identifier-naming.PrivateMemberSuffix
-    value: _
-  - key: readability-identifier-naming.ConstantCase
-    value: CamelCase
-  - key: readability-identifier-naming.ConstantPrefix
-    value: k
-  - key: readability-identifier-naming.EnumConstantCase
-    value: CamelCase
-  - key: readability-identifier-naming.EnumConstantPrefix
-    value: k
-  - key: readability-identifier-naming.NamespaceCase
-    value: lower_case
+  # Types and functions CamelCase, variables lower_case, private members lower_case_. Constants
+  # known at compile time are kCamelCase; a const local or parameter is named like any variable.
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  # WinToast's handler interface names its methods in camelCase.
+  readability-identifier-naming.FunctionIgnoredRegexp: '^(main|toast[A-Z].*)$'
+  readability-identifier-naming.MethodCase: CamelCase
+  readability-identifier-naming.MethodIgnoredRegexp: '^toast[A-Z].*$'
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.PrivateMemberCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.ConstexprVariablePrefix: k
+  # Glaze looks for a member named value in glz::meta.
+  readability-identifier-naming.ConstexprVariableIgnoredRegexp: '^value$'
+  readability-identifier-naming.StaticConstantCase: CamelCase
+  readability-identifier-naming.StaticConstantPrefix: k
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: k
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.EnumConstantPrefix: k
+  # DndState and NotificationAction are older than the k prefix.
+  readability-identifier-naming.EnumConstantIgnoredRegexp: '^(NotPresent|Busy|FullScreenD3D|PresentationMode|FocusActive|DoNotDisturbActive|AcceptsNotifications|QuietTime|WindowsStoreApp|Clicked|Dismissed|SkipBreak|SnoozeBreak)$'
+
+  # The configuration structs and other plain data have only public members.
+  misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
+  # The platform interfaces declare only a virtual destructor.
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
+  # std::lock_guard is fine for one mutex.
+  modernize-use-scoped-lock.WarnOnSingleLocks: false
+  # if (pointer) and if (!Win32Call()), which returns an int-sized BOOL, are fine.
+  readability-implicit-bool-conversion.AllowIntegerConditions: true
+  readability-implicit-bool-conversion.AllowPointerConditions: true
+  # AppController::Initialize is at 74. Do not raise this; lower it when that function shrinks.
+  readability-function-cognitive-complexity.Threshold: 75
+...

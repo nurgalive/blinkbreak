@@ -16,9 +16,7 @@
 #include <blinkbreak/path_text.hpp>
 #include <spdlog/spdlog.h>
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 namespace
 {
@@ -48,7 +46,7 @@ std::filesystem::path RunningExecutable()
 bool IsTurnedOffByTheUser(const LaunchAtLoginKeys& keys)
 {
   std::array<BYTE, 64> data{};
-  DWORD size = static_cast<DWORD>(data.size());
+  auto size = static_cast<DWORD>(data.size());
   const LSTATUS status =
       RegGetValueW(HKEY_CURRENT_USER, keys.approved.c_str(), keys.value_name.c_str(),
                    RRF_RT_REG_BINARY, nullptr, data.data(), &size);
@@ -143,5 +141,4 @@ std::unique_ptr<ILaunchAtLogin> CreateLaunchAtLogin()
   return std::make_unique<LaunchAtLoginWin>();
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform

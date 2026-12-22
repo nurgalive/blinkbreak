@@ -140,10 +140,10 @@ public:
   void Tick(DurationMs elapsed);
 
   /// @brief Validates, saves and applies a new configuration.
-  /// @param config The configuration to use.
+  /// @param updated The configuration to use.
   /// @return The validation or save errors; empty on success, and when @p config equals the
   ///         current configuration (nothing is saved then).
-  std::vector<ConfigError> UpdateConfig(const AppConfig& config);
+  std::vector<ConfigError> UpdateConfig(const AppConfig& updated);
 
   /// @brief Shows the main window from the Slint event loop. Safe to call from any thread.
   void ShowMainWindow();

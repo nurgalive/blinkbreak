@@ -8,9 +8,7 @@
 
 #include "../platform_interface.hpp"
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 /// @brief Opens http, https and mailto links in the default browser or mail app.
@@ -21,7 +19,6 @@ public:
   bool Open(const std::string& url) override;
 };
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // BLINKBREAK_PLATFORM_WINDOWS_URL_OPENER_WIN_HPP

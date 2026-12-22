@@ -232,7 +232,7 @@ DndDetectorWin::DndDetectorWin(StateQuery query)
 
 DndDetectorWin::~DndDetectorWin()
 {
-  Stop();
+  DndDetectorWin::Stop();
 }
 
 void DndDetectorWin::Start()
@@ -492,8 +492,8 @@ bool DndDetectorWin::TryGetWindows11FocusActive(bool& is_active) const
 
 bool DndDetectorWin::IsWindows11FocusActiveViaRegistry() const
 {
-  HKEY hKey = nullptr;
-  LONG result = RegOpenKeyExW(HKEY_CURRENT_USER, kWin11FocusRegPath, 0, KEY_READ, &hKey);
+  HKEY key = nullptr;
+  LONG result = RegOpenKeyExW(HKEY_CURRENT_USER, kWin11FocusRegPath, 0, KEY_READ, &key);
 
   if (result != ERROR_SUCCESS)
   {
@@ -506,22 +506,22 @@ bool DndDetectorWin::IsWindows11FocusActiveViaRegistry() const
   // When Focus is ACTIVE: Data is larger (header + session data)
   // After testing, the inactive state can have up to ~50 bytes
   // Active sessions typically have 100+ bytes
-  DWORD dataSize = 0;
-  result = RegQueryValueExW(hKey, L"Data", nullptr, nullptr, nullptr, &dataSize);
+  DWORD data_size = 0;
+  result = RegQueryValueExW(key, L"Data", nullptr, nullptr, nullptr, &data_size);
 
-  RegCloseKey(hKey);
+  RegCloseKey(key);
 
   // Use a high threshold to avoid false positives
   // Testing shows inactive state can have ~50 bytes, active has 100+
-  const DWORD kMinActiveDataSize = 100;
-  const bool isActive = (result == ERROR_SUCCESS && dataSize >= kMinActiveDataSize);
+  constexpr DWORD kMinActiveDataSize = 100;
+  const bool is_active = (result == ERROR_SUCCESS && data_size >= kMinActiveDataSize);
 
   // Log at trace level to avoid spam during polling
   spdlog::trace(
       "DndDetectorWin: Win11 Focus registry data size: {} bytes (threshold: {}, detected: {})",
-      dataSize, kMinActiveDataSize, isActive);
+      data_size, kMinActiveDataSize, is_active);
 
-  return isActive;
+  return is_active;
 }
 
 bool DndDetectorWin::IsWindows11DoNotDisturbActive()

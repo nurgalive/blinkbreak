@@ -44,7 +44,7 @@ public:
   ConfigManager();
 
   /// @brief Destructor.
-  ~ConfigManager();
+  ~ConfigManager() = default;
 
   // Non-copyable, non-movable
   ConfigManager(const ConfigManager&) = delete;
@@ -61,7 +61,8 @@ public:
   /// @param config The configuration to save.
   /// @param path Path to save the configuration to.
   /// @return Success or an error.
-  [[nodiscard]] ConfigResult<void> Save(const AppConfig& config, const std::filesystem::path& path);
+  [[nodiscard]] ConfigResult<void> Save(const AppConfig& config,
+                                        const std::filesystem::path& path) const;
 
   /// @brief Validates a configuration.
   /// @param config The configuration to validate.

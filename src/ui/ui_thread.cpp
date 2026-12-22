@@ -13,6 +13,8 @@ namespace blinkbreak
 namespace
 {
 
+// Shared by every caller of PostToUiThread(), whatever thread it is on.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<int> g_pending_ui_tasks{0};
 
 }  // namespace
@@ -24,6 +26,7 @@ void PostToUiThread(std::function<void()> task)
       [task = std::move(task)]()
       {
         // Count the task as done even if it throws, so a test pump cannot spin forever.
+        // NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): never leaves this block.
         struct Done
         {
           ~Done() { g_pending_ui_tasks.fetch_sub(1); }

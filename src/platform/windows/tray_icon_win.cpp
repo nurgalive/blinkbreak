@@ -6,9 +6,7 @@
 
   #include "../resources/resource.h"
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 HICON TrayIconWin::LoadIconResource(int resource_id)
@@ -16,7 +14,7 @@ HICON TrayIconWin::LoadIconResource(int resource_id)
   const int cx = GetSystemMetrics(SM_CXSMICON);
   const int cy = GetSystemMetrics(SM_CYSMICON);
 
-  HICON icon =
+  auto* icon =
       static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(resource_id),
                                     IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR));
 
@@ -32,7 +30,7 @@ namespace
 {
 constexpr GUID kTrayIconGuid = {
     0x9f6299e7, 0xe91a, 0x4aca, {0x81, 0xc6, 0xb6, 0xb8, 0x4d, 0x1f, 0x44, 0xaa}};
-constexpr wchar_t kWindowClassName[] = L"BlinkBreakTrayWindow";
+constexpr const wchar_t* kWindowClassName = L"BlinkBreakTrayWindow";
 constexpr DWORD kAddFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_GUID;
 
 NOTIFYICONDATAW BuildNotifyIconData(const NOTIFYICONDATAW& source, DWORD flags)
@@ -112,7 +110,7 @@ TrayIconWin::TrayIconWin(ShellNotifyFunction shell_notify)
 
 TrayIconWin::~TrayIconWin()
 {
-  Hide();
+  TrayIconWin::Hide();
 
   if (window_)
   {
@@ -298,8 +296,9 @@ LRESULT TrayIconWin::HandleMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lp
       case WM_RBUTTONUP:
         ShowContextMenu();
         return 0;
+      default:
+        return 0;
     }
-    return 0;
   }
 
   if (taskbar_created_message_ != 0 && msg == taskbar_created_message_)
@@ -393,7 +392,6 @@ std::unique_ptr<ITrayIcon> CreateTrayIcon()
   return std::make_unique<TrayIconWin>();
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform
 
 #endif  // _WIN32

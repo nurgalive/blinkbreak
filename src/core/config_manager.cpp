@@ -30,8 +30,6 @@ ConfigManager::ConfigManager()
   spdlog::debug("ConfigManager initialized");
 }
 
-ConfigManager::~ConfigManager() = default;
-
 ConfigResult<AppConfig> ConfigManager::Load(const std::filesystem::path& path)
 {
   spdlog::info("Loading configuration from: {}", PathToUtf8(path));
@@ -65,7 +63,8 @@ ConfigResult<AppConfig> ConfigManager::Load(const std::filesystem::path& path)
   return config;
 }
 
-ConfigResult<void> ConfigManager::Save(const AppConfig& config, const std::filesystem::path& path)
+ConfigResult<void> ConfigManager::Save(const AppConfig& config,
+                                       const std::filesystem::path& path) const
 {
   spdlog::info("Saving configuration to: {}", PathToUtf8(path));
 

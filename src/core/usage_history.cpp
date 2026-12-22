@@ -120,9 +120,7 @@ DailyUsage& UsageHistory::EntryFor(std::chrono::year_month_day date)
   {
     return days_.back();
   }
-  auto it = std::lower_bound(days_.begin(), days_.end(), key,
-                             [](const DailyUsage& entry, const std::string& value)
-                             { return entry.date < value; });
+  auto it = std::ranges::lower_bound(days_, key, {}, &DailyUsage::date);
   if (it != days_.end() && it->date == key)
   {
     return *it;
@@ -170,9 +168,7 @@ void UsageHistory::AddTrackedTime(std::chrono::year_month_day date,
 DailyUsage UsageHistory::Day(std::chrono::year_month_day date) const
 {
   std::string key = DateKey(date);
-  auto it = std::lower_bound(days_.begin(), days_.end(), key,
-                             [](const DailyUsage& entry, const std::string& value)
-                             { return entry.date < value; });
+  auto it = std::ranges::lower_bound(days_, key, {}, &DailyUsage::date);
   if (it != days_.end() && it->date == key)
   {
     return *it;

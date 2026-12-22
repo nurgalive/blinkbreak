@@ -7,6 +7,7 @@
 #include <array>
 #include <format>
 #include <string_view>
+#include <utility>
 
 namespace blinkbreak
 {
@@ -119,7 +120,7 @@ std::string FutureDetail(const std::string& name)
 /// The columns of a week or a month: one per day.
 void AddDayColumns(PeriodReport& report, const std::vector<DailyUsage>& usage, year_month_day today)
 {
-  for (int index = 0; index < static_cast<int>(usage.size()); ++index)
+  for (int index = 0; std::cmp_less(index, usage.size()); ++index)
   {
     const DailyUsage& day = usage[static_cast<std::size_t>(index)];
     const auto date = AddDays(report.first, index);
@@ -161,7 +162,7 @@ void AddMonthColumns(PeriodReport& report, const std::vector<DailyUsage>& usage,
     int active_days = 0;
   };
   std::array<MonthSums, 12> sums{};
-  for (int index = 0; index < static_cast<int>(usage.size()); ++index)
+  for (int index = 0; std::cmp_less(index, usage.size()); ++index)
   {
     const DailyUsage& day = usage[static_cast<std::size_t>(index)];
     MonthSums& month = sums.at(static_cast<unsigned>(AddDays(report.first, index).month()) - 1);

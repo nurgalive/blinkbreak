@@ -73,7 +73,7 @@ tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
 cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake
-scripts/           icon conversion, Dr. Memory runner, coverage
+scripts/           icon conversion, Dr. Memory runner, clang-tidy, coverage
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -96,6 +96,7 @@ ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-
 
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 
+.\scripts\run_analysis.ps1                                           # clang-tidy, 0 findings expected
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 

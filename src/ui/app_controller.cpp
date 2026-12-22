@@ -1549,8 +1549,7 @@ void AppController::UpdateUI()
   BreakType next_break_type = BreakType::kShort;
 
   {
-    std::lock_guard scheduler_lock(scheduler_mutex_);
-    std::lock_guard lock(mutex_);
+    std::scoped_lock lock(scheduler_mutex_, mutex_);
 
     auto time_until_short_opt = scheduler_->GetTimeUntilShortBreak();
     auto time_until_long_opt = scheduler_->GetTimeUntilLongBreak();
@@ -1746,7 +1745,7 @@ void AppController::UpdateStatisticsView()
 {
   PeriodReport report;
   std::string all_time;
-  std::chrono::year_month_day today;
+  std::chrono::year_month_day today{};
   bool has_history = false;
   {
     std::lock_guard lock(mutex_);
@@ -1860,14 +1859,11 @@ std::string AppController::FormatDuration(Duration duration)
   {
     return std::format("{:02}:{:02}", minutes, seconds);
   }
-  else if (total_seconds < 86400)
+  if (total_seconds < 86400)
   {
     return std::format("{:02}:{:02}:{:02}", hours, minutes, seconds);
   }
-  else
-  {
-    return std::format("{}:{:02}:{:02}:{:02}", days, hours, minutes, seconds);
-  }
+  return std::format("{}:{:02}:{:02}:{:02}", days, hours, minutes, seconds);
 }
 
 void AppController::OnUserIdle()

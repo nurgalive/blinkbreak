@@ -8,9 +8,7 @@
 
 #include "platform_interface.hpp"
 
-namespace blinkbreak
-{
-namespace platform
+namespace blinkbreak::platform
 {
 
 bool IsOpenableUrl(std::string_view url)
@@ -36,5 +34,4 @@ bool IsOpenableUrl(std::string_view url)
                              });
 }
 
-}  // namespace platform
-}  // namespace blinkbreak
+}  // namespace blinkbreak::platform

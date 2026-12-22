@@ -218,7 +218,7 @@ public:
     }
 
     auto* handler = new BlinkBreakToastHandler(actions, std::move(on_action));
-    WinToastLib::WinToast::WinToastError error;
+    WinToastLib::WinToast::WinToastError error = WinToastLib::WinToast::NoError;
     const auto id = WinToastLib::WinToast::instance()->showToast(templ, handler, &error);
     if (id < 0)
     {

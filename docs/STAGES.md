@@ -52,9 +52,16 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 21 are done. The latest full run (`ctest --preset=debug`, Stage 21 on 2026-12-22) had 598 tests: 596 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 22 are done. The latest full run (`ctest --preset=debug`, Stage 22 on 2026-12-22) had 675 tests: 673 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
+
+Left over from Stage 22:
+
+- Choose which of the five end sounds stay. Nobody has listened to them yet.
+- A timed pause is lost when the app restarts. The usage history file is a possible place to keep its end.
+- See whether the text box for the messages is enough, or whether it needs a list editor.
+- A real sleep and wake-up, and the text box with a screen reader, were not tried.
 
 Before a public release:
 
@@ -71,6 +78,7 @@ Planned in Stage 12 but not done:
 Known problems:
 
 - A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
+- `IdleDetectorWinTest.GetIdleTimeIncreases` reads the real idle time and fails when someone uses the mouse or keyboard in the 50 ms it waits. Seen once in Stage 22.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
@@ -336,7 +344,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 ## Stage 22: End Sound, Timed Pauses, Messages in Settings
 
-- **Goal:** three features and eight existing problems found while planning them, and a switch that turns the statistics off.
+- **Goal:** three features and the eight existing problems from [FEATURE_RESEARCH.md](FEATURE_RESEARCH.md), and a switch that turns the statistics off.
 - **End sound:** off by default. `scripts/generate_sounds.py` makes five sounds (chime, bell, marimba, bowl, harp), so there is no license question. They are resources in the exe, played with `PlaySoundW`. Choosing one in Settings plays it. A break that was skipped, snoozed or suppressed, or that ended while the PC slept, is silent.
 - **Tray menu:** Break now, and Pause for 30 minutes, for 1 hour and until tomorrow. "Tomorrow" is the next 06:00 local time, which after midnight is the same morning; the hour is a setting and the menu shows it. The end is a wall-clock time checked in `UpdateUI()`, so it also passes during sleep. When a pause ends while the user is away, it becomes an idle pause. It does not survive a restart.
 - **Messages:** one text box per break type with one message per line, saved when it loses the focus, because Enter starts a new line.
@@ -347,3 +355,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Idle time during a manual pause** resets the timers but no longer counts as a break taken.
 - **Long messages** wrap on the break screen.
 - Saving failed now and then with "Access is denied" when tests ran in parallel, probably because a virus scanner held the new file. `WriteFileAtomically()` now retries the rename for a quarter second: 1 of 1,344 repeated tests failed before, 0 of 2,240 after, and a unit test holds the file open.
+- **Validation:** `ctest --preset=debug`: 675 tests, 673 passed and the 2 system tests skipped. clang-tidy has 0 findings. The Release build ran on 4 monitors with short intervals, driven through the real tray menu: breaks on demand, all states of the menu, a pause until 06:00, a 12-second gap made by suspending the process, statistics off, and a config file with an unknown and an invalid setting. The sound began 50 to 80 ms after the break ended, measured by the log and the output level, not by ear.

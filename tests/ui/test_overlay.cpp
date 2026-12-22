@@ -149,5 +149,20 @@ TEST(OverlayUiTest, OverlayPropertiesRemainUnchangedByThemeWork)
   EXPECT_TRUE(overlay->get_can_snooze());
 }
 
+/// @test A message that is wider than the screen goes on in the next line.
+TEST(OverlayUiTest, LongMessageWraps)
+{
+  auto overlay = BreakOverlay::create();
+  overlay->window().set_size(slint::LogicalSize({1080, 1920}));
+  overlay->set_message("Look out of the window");
+  const float one_line = overlay->get_message_height();
+
+  overlay->set_message(
+      "Look out of the window for a while, find the furthest thing you can see, and follow its "
+      "outline slowly with your eyes until the break is over");
+
+  EXPECT_GT(overlay->get_message_height(), 1.5F * one_line);
+}
+
 }  // namespace
 }  // namespace blinkbreak::ui_test

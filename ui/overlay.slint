@@ -70,6 +70,8 @@ export component BreakOverlay inherits Window {
     in property <bool> can-snooze: true;
     in property <string> snooze-label: "Snooze (5 min)";
     in property <float> overlay-opacity: 0.7;
+    // Grows with the number of lines the message takes.
+    out property <length> message-height: message-text.height;
 
     // Semi-transparent background
     Rectangle {
@@ -86,12 +88,14 @@ export component BreakOverlay inherits Window {
             }
 
             // Main message
-            Text {
+            message-text := Text {
                 text: root.message;
                 font-size: Fonts.overlay-message;
                 font-weight: Fonts.overlay-button-weight;
                 color: white;
                 horizontal-alignment: center;
+                // A long message would run off the sides of the screen, sooner on a portrait one.
+                wrap: word-wrap;
             }
 
             // Spacer

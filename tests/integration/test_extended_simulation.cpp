@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_extended_simulation.cpp
 /// @brief Extended simulation tests for stress testing and long-running scenarios.
 

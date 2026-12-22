@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file url_opener_win.hpp
 /// @brief Opens links with the program Windows has for them, through ShellExecuteW.
 

@@ -17,6 +17,13 @@ repos:
         args: [--multiline, --negate]
         stages: [commit-msg]
 
+    -   id: spdx-header
+        name: SPDX license header (AGENTS.md, Rules for Coding Agents)
+        language: pygrep
+        entry: 'SPDX-License-Identifier: GPL-3\.0-only'
+        args: [--negate]
+        files: '(\.(cpp|hpp|h|slint|rc|cmake|ps1|py)|CMakeLists\.txt)$'
+
 # Pre-commit update: automatically update pre-commit hooks
 -   repo: https://gitlab.com/vojko.pribudic.foss/pre-commit-update
     rev: v0.10.0

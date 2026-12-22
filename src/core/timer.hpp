@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file timer.hpp
 /// @brief Timer class for tracking break intervals.
 

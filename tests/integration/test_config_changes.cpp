@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_config_changes.cpp
 /// @brief Integration tests for runtime configuration changes.
 

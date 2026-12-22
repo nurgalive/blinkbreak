@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file dnd_detector_win.cpp
 /// @brief Windows Do Not Disturb detection implementation.
 

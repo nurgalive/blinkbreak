@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Platform-specific implementations
 
 add_library(blinkbreak_platform STATIC)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file launch_at_login_win.hpp
 /// @brief Starts BlinkBreak when the user signs in to Windows, through the registry's Run key.
 

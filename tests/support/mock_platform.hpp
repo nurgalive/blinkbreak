@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file mock_platform.hpp
 /// @brief Mock platform components for the integration and app tests.
 

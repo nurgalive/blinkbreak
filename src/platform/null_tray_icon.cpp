@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file null_tray_icon.cpp
 /// @brief No-op tray icon backend, selected with BLINKBREAK_DISABLE_TRAY=1.
 

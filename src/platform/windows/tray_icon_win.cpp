@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 #ifdef _WIN32
 
   #include "tray_icon_win.hpp"

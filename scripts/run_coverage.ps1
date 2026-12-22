@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
 # run_coverage.ps1
 # Builds the unit tests with clang-cl coverage, runs them and reports the line coverage of
 # src/core. Exit code 1: a failed step, a failed test, or coverage below -Threshold.

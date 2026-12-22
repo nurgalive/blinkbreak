@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_settings_dialog.cpp
 /// @brief UI tests for embedded settings properties on MainWindow.
 

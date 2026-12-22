@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_tray_icon.cpp
 /// @brief Unit tests for the no-op tray icon backend (BLINKBREAK_DISABLE_TRAY) and the Windows
 /// tray window.

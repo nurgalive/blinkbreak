@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_harness.hpp
 /// @brief Drives the real AppController with mock platform services and simulated time.
 

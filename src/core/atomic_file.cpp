@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file atomic_file.cpp
 /// @brief Writes a file through a temporary file and a rename.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_build_info.cpp
 /// @brief Unit tests for the build date and commit shown on the About tab.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_startup.cpp
 /// @brief Startup time and initialization performance tests for BlinkBreak.
 

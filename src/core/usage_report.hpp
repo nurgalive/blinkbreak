@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file usage_report.hpp
 /// @brief Turns the usage history into what the Statistics tab shows.
 

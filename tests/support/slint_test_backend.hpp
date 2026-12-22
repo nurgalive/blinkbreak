@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file slint_test_backend.hpp
 /// @brief Runs Slint headless for tests that drive AppController and its managers.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_launch_at_login.cpp
 /// @brief Tests for LaunchAtLoginWin against registry keys of the test's own.
 

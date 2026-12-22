@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file atomic_file.hpp
 /// @brief Replaces a file so that a crash never leaves it half written.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file system_tests.hpp
 /// @brief Opt-in switch for tests that touch the real system.
 

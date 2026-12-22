@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_overlay_manager.cpp
 /// @brief Tests for OverlayManager on Slint's testing backend.
 

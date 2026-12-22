@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_tray_manager.cpp
 /// @brief Tests for TrayManager with a mock tray icon.
 

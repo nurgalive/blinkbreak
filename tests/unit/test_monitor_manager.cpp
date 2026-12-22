@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_monitor_manager.cpp
 /// @brief Unit tests for IMonitorManager and MonitorInfo.
 

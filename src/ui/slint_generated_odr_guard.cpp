@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file slint_generated_odr_guard.cpp
 /// @brief Compile-time guard against name collisions between Slint-generated headers.
 ///

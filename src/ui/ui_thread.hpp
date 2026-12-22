@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file ui_thread.hpp
 /// @brief Posts work to the Slint event loop (the UI thread).
 

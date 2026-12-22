@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_app_controller.cpp
 /// @brief Tests for AppController with mock platform services on Slint's testing backend.
 

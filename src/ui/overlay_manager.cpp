@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file overlay_manager.cpp
 /// @brief Implementation of the OverlayManager class with multi-monitor support.
 

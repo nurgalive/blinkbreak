@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file single_instance_win.hpp
 /// @brief Windows single-instance guard: a named mutex and a message-only activation window.
 

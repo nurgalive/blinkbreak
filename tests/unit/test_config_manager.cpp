@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_config_manager.cpp
 /// @brief Unit tests for the ConfigManager class.
 

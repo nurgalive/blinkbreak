@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file slint_test_backend.cpp
 /// @brief Implementation of the headless Slint helpers for tests.
 

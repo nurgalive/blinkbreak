@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file launch_at_login_win.cpp
 /// @brief Starting at sign-in through the HKEY_CURRENT_USER Run key.
 

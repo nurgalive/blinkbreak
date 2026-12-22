@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
 # blinkbreak_copy_runtime_dlls(<target>)
 #
 # Copies the DLLs an executable loads at startup (slint_cpp.dll) next to

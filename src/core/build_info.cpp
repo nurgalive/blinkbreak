@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file build_info.cpp
 /// @brief Build date and commit, from the header that cmake/BlinkBreakBuildInfo.cmake writes.
 

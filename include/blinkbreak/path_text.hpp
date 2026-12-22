@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file path_text.hpp
 /// @brief Converts file system paths to UTF-8 text for logs and messages.
 

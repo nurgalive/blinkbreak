@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_timer_display.cpp
 /// @brief UI tests for the Timer tab's progress ring (TimerRing).
 

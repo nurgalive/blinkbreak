@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file temp_dir.hpp
 /// @brief Temporary folders for tests that write files.
 

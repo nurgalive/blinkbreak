@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
 # UI test executable(s)
 add_executable(blinkbreak_ui_tests
     test_main_window.cpp

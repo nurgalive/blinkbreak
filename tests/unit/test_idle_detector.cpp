@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_idle_detector.cpp
 /// @brief Unit tests for IIdleDetector interface and implementations.
 

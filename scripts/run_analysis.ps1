@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
 # run_analysis.ps1
 # Runs clang-tidy with the checks in .clang-tidy over src/ and include/.
 # Exit code 0: no findings. 1: findings or a clang-tidy failure.

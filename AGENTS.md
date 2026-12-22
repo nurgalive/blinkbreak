@@ -122,6 +122,7 @@ The last full run had 598 tests: 596 passed and the 2 system tests skipped (see 
 4. Keep this file to durable guidance. Add a pitfall below when you learn one the hard way; put history in `docs/STAGES.md`.
 5. Keep code clang-format clean and follow the Google C++ Style Guide naming already used in the code (`CamelCase` types and functions, `snake_case_` members).
 6. When you commit, you may commit directly to `main`; a feature branch is not required. Create one only when the user asks for it.
+7. BlinkBreak is licensed under `GPL-3.0-only`. Start every new source, build and script file with the two SPDX lines that the other files have; a pre-commit hook checks it. Add a dependency only when its license is compatible with GPLv3.
 
 ### Commit Messages
 

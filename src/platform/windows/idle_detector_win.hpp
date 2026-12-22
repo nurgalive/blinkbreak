@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file idle_detector_win.hpp
 /// @brief Windows-specific idle detection implementation.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_dnd_integration.cpp
 /// @brief Integration tests for Do Not Disturb functionality.
 

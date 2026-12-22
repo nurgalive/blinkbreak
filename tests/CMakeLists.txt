@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Test executable - Unit tests
 add_executable(blinkbreak_tests
     unit/test_timer.cpp

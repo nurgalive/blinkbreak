@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file settings_form.hpp
 /// @brief Conversion between AppConfig and the values shown in the settings tab.
 

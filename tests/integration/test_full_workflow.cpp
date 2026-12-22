@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 /// @file test_full_workflow.cpp
 /// @brief Integration tests for complete break cycles and workflows.
 

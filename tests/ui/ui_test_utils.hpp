@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
 #ifndef BLINKBREAK_TESTS_UI_UI_TEST_UTILS_HPP
 #define BLINKBREAK_TESTS_UI_UI_TEST_UTILS_HPP
 

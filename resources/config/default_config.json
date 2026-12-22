@@ -49,6 +49,9 @@
   "pause": {
     "tomorrow_starts_at": "06:00"
   },
+  "statistics": {
+    "enabled": true
+  },
   "overlay": {
     "opacity": 0.7,
     "show_on_all_monitors": true,

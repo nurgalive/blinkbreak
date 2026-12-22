@@ -141,6 +141,8 @@ export component MainWindow inherits Window {
     out property <string> statistics-breaks-detail: statistics_view.breaks-detail;
     out property <string> statistics-time-detail: statistics_view.time-detail;
     out property <string> statistics-calendar-detail: statistics_view.calendar-default-detail;
+    // Set from the saved config. Nothing is recorded then, and no numbers are shown.
+    in property <bool> statistics-off: false;
     out property <bool> statistics-confirming-clear: statistics_view.confirming-clear;
     in property <bool> is-running: false;
     // True while the timers run or a break is snoozed.
@@ -175,6 +177,7 @@ export component MainWindow inherits Window {
     in-out property <bool> start-minimized: false;
     in-out property <bool> auto-start: true;
     in-out property <string> tomorrow-starts-at: "06:00";
+    in-out property <bool> statistics-enabled: true;
     in-out property <bool> settings-theme-follow-system: true;
     in-out property <bool> settings-theme-dark-mode: false;
     in-out property <bool> notification-enabled: true;
@@ -303,7 +306,7 @@ export component MainWindow inherits Window {
                 }
 
                 // Today's totals, kept across restarts in statistics.json.
-                StatCard {
+                if !root.statistics-off: StatCard {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
@@ -345,6 +348,7 @@ export component MainWindow inherits Window {
                 calendar-days: root.statistics-calendar-days;
                 calendar-months: root.statistics-calendar-months;
                 all-time-text: root.statistics-all-time;
+                off: root.statistics-off;
                 period-selected(index) => {
                     root.statistics-period-selected(index);
                 }
@@ -394,6 +398,7 @@ export component MainWindow inherits Window {
                 start-minimized <=> root.start-minimized;
                 auto-start <=> root.auto-start;
                 tomorrow-starts-at <=> root.tomorrow-starts-at;
+                statistics-enabled <=> root.statistics-enabled;
                 theme-follow-system <=> root.settings-theme-follow-system;
                 theme-dark-mode <=> root.settings-theme-dark-mode;
                 notification-enabled <=> root.notification-enabled;

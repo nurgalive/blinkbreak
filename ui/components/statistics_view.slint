@@ -356,6 +356,50 @@ component CalendarChart inherits Rectangle {
     }
 }
 
+// The Clear history button and the line before it. Clicking it asks for a second click.
+component ClearHistoryRow inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> confirming;
+    in property <bool> has-history;
+
+    callback request();
+    callback cancel();
+    callback confirm();
+
+    spacing: 8px;
+
+    Text {
+        text: root.confirming ? "Delete the whole history? This cannot be undone." : root.text;
+        font-size: Fonts.hint;
+        wrap: word-wrap;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        color: root.confirming ? Palette.foreground : AppColors.secondary-text;
+    }
+
+    if root.confirming: Button {
+        text: "Delete history";
+        primary: true;
+        clicked => {
+            root.confirm();
+        }
+    }
+
+    // Keeps its width when its text changes, so a double click lands on Cancel.
+    Button {
+        text: root.confirming ? "Cancel" : "Clear history";
+        min-width: 120px;
+        enabled: root.confirming || root.has-history;
+        clicked => {
+            if root.confirming {
+                root.cancel();
+            } else {
+                root.request();
+            }
+        }
+    }
+}
+
 export component StatisticsView inherits Rectangle {
     // Set from C++: the columns of the shown period, its summary, and for a year the calendar.
     in property <[StatisticsColumn]> columns;
@@ -364,6 +408,8 @@ export component StatisticsView inherits Rectangle {
     in property <[StatisticsCalendarMonth]> calendar-months;
     // One line about the whole history.
     in property <string> all-time-text;
+    // Statistics are turned off in the settings: the tab says so instead of showing numbers.
+    in property <bool> off: false;
 
     callback period-selected(int);
     callback previous-period();
@@ -407,6 +453,7 @@ export component StatisticsView inherits Rectangle {
     // not size itself from it, which would loop: the lines under the charts follow the column
     // under the pointer, which follows the chart width, which would follow the lines.
     ScrollView {
+        visible: !root.off;
         content-width: self.visible-width;
         content-height: content.preferred-height;
 
@@ -626,39 +673,57 @@ export component StatisticsView inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
-                spacing: 8px;
-
-                Text {
-                    text: root.confirming-clear ? "Delete the whole history? This cannot be undone." : root.all-time-text;
-                    font-size: Fonts.hint;
-                    wrap: word-wrap;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    color: root.confirming-clear ? Palette.foreground : AppColors.secondary-text;
+            ClearHistoryRow {
+                text: root.all-time-text;
+                confirming: root.confirming-clear;
+                has-history: root.summary.has-history;
+                request => {
+                    root.request-clear();
                 }
-
-                if root.confirming-clear: Button {
-                    text: "Delete history";
-                    primary: true;
-                    clicked => {
-                        root.confirm-clear();
-                    }
+                cancel => {
+                    root.cancel-clear();
                 }
-
-                // Keeps its width when its text changes, so a double click lands on Cancel.
-                Button {
-                    text: root.confirming-clear ? "Cancel" : "Clear history";
-                    min-width: 120px;
-                    enabled: root.confirming-clear || root.summary.has-history;
-                    clicked => {
-                        if root.confirming-clear {
-                            root.cancel-clear();
-                        } else {
-                            root.request-clear();
-                        }
-                    }
+                confirm => {
+                    root.confirm-clear();
                 }
+            }
+        }
+    }
+
+    if root.off: VerticalLayout {
+        alignment: center;
+        padding: 40px;
+        spacing: 12px;
+
+        Text {
+            text: "Statistics are off";
+            font-size: Fonts.header;
+            font-weight: Fonts.header-weight;
+            horizontal-alignment: center;
+            color: Palette.foreground;
+        }
+
+        Text {
+            text: "BlinkBreak does not record your breaks and screen time. Turn on \"Keep statistics\" in the settings to start.";
+            font-size: Fonts.body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            color: AppColors.secondary-text;
+        }
+
+        // What was recorded before stays until the user deletes it.
+        if root.summary.has-history: ClearHistoryRow {
+            text: "The history from before is still on this PC.";
+            confirming: root.confirming-clear;
+            has-history: true;
+            request => {
+                root.request-clear();
+            }
+            cancel => {
+                root.cancel-clear();
+            }
+            confirm => {
+                root.confirm-clear();
             }
         }
     }

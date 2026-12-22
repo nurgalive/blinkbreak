@@ -378,6 +378,7 @@ AppConfig ConfigManager::GetDefault()
   config.sound.enabled = false;
   config.sound.break_end = "chime";
   config.pause.tomorrow_starts_at = "06:00";
+  config.statistics.enabled = true;
 
   config.start_minimized = false;
   config.auto_start = true;

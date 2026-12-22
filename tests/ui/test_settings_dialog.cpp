@@ -100,7 +100,7 @@ bool FocusDimmingSlider(const slint::ComponentHandle<MainWindow>& window)
   return false;
 }
 
-constexpr size_t kSwitchCount = 17;
+constexpr size_t kSwitchCount = 18;
 using Switches = std::array<bool, kSwitchCount>;
 
 /// Reads every settings switch, in the order of the settings tab.
@@ -122,7 +122,8 @@ Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
           window->get_notification_respect_fullscreen(),
           window->get_start_with_windows(),
           window->get_start_minimized(),
-          window->get_auto_start()};
+          window->get_auto_start(),
+          window->get_statistics_enabled()};
 }
 
 /// The theme choice as the settings tab shows it: 0 follows the system, 1 is light, 2 is dark.
@@ -533,6 +534,7 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   EXPECT_NE(window->get_start_with_windows(), initial[14]);
   EXPECT_NE(window->get_start_minimized(), initial[15]);
   EXPECT_NE(window->get_auto_start(), initial[16]);
+  EXPECT_NE(window->get_statistics_enabled(), initial[17]);
 }
 
 // Windows keeps the Start with Windows setting, so its switch must not save the config.
@@ -545,9 +547,9 @@ TEST(SettingsViewUiTest, StartWithWindowsHasACallbackOfItsOwn)
   window->on_start_with_windows_changed([&windows_spy]() { windows_spy(); });
   ASSERT_TRUE(FocusThemeChoice(window));
 
-  // Back from the theme: Pause until tomorrow ends at, Start breaks automatically, Start in the
-  // tray, Start with Windows.
-  for (int step = 0; step < 4; ++step)
+  // Back from the theme: Keep statistics, Pause until tomorrow ends at, Start breaks
+  // automatically, Start in the tray, Start with Windows.
+  for (int step = 0; step < 5; ++step)
   {
     PressKey(window, kBacktabKey);
   }

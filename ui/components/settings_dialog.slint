@@ -365,6 +365,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> start-minimized: false;
     in-out property <bool> auto-start: true;
     in-out property <string> tomorrow-starts-at: "06:00";
+    in-out property <bool> statistics-enabled: true;
     in-out property <bool> theme-follow-system: true;
     in-out property <bool> theme-dark-mode: false;
 
@@ -776,6 +777,15 @@ export component SettingsView inherits Rectangle {
                     value <=> root.tomorrow-starts-at;
                     error: root.tomorrow-starts-at-error;
                     committed => {
+                        root.settings-changed();
+                    }
+                }
+
+                SwitchRow {
+                    label: "Keep statistics";
+                    hint: "Your breaks and screen time per day, stored only on this PC";
+                    checked <=> root.statistics-enabled;
+                    toggled => {
                         root.settings-changed();
                     }
                 }

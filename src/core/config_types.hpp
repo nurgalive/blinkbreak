@@ -99,6 +99,14 @@ struct PauseConfig
   bool operator==(const PauseConfig&) const = default;
 };
 
+/// @brief Configuration for the usage history.
+struct StatisticsConfig
+{
+  bool enabled = true;  ///< Record breaks and screen time in statistics.json.
+
+  bool operator==(const StatisticsConfig&) const = default;
+};
+
 /// @brief Complete application configuration.
 struct AppConfig
 {
@@ -110,6 +118,7 @@ struct AppConfig
   ThemeConfig theme;                ///< Application theme configuration.
   SoundConfig sound;                ///< Break end sound configuration.
   PauseConfig pause;                ///< Timed pause configuration.
+  StatisticsConfig statistics;      ///< Usage history configuration.
   bool start_minimized = false;     ///< Start in system tray.
   bool auto_start = true;           ///< Auto-start timer on launch.
 
@@ -181,12 +190,19 @@ struct glz::meta<blinkbreak::PauseConfig>
 };
 
 template <>
+struct glz::meta<blinkbreak::StatisticsConfig>
+{
+  using T = blinkbreak::StatisticsConfig;
+  static constexpr auto value = glz::object("enabled", &T::enabled);
+};
+
+template <>
 struct glz::meta<blinkbreak::AppConfig>
 {
   using T = blinkbreak::AppConfig;
   static constexpr auto value =
       glz::object("short_break", &T::short_break, "long_break", &T::long_break, "idle", &T::idle,
                   "notification", &T::notification, "overlay", &T::overlay, "theme", &T::theme,
-                  "sound", &T::sound, "pause", &T::pause, "start_minimized", &T::start_minimized,
-                  "auto_start", &T::auto_start);
+                  "sound", &T::sound, "pause", &T::pause, "statistics", &T::statistics,
+                  "start_minimized", &T::start_minimized, "auto_start", &T::auto_start);
 };

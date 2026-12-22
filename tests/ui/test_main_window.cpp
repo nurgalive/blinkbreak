@@ -507,5 +507,30 @@ TEST(MainWindowUiTest, AboutLogoImageIsLoaded)
   EXPECT_GT(size.height, 0);
 }
 
+/// @test While statistics are off, the tab shows no charts that could be clicked.
+TEST(MainWindowUiTest, StatisticsThatAreOffHaveNoCharts)
+{
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.period = 1;
+  summary.current_column = 1;
+  auto window = StatisticsWindow(TwoStatisticsDays(), summary);
+  int opened = 0;
+  window->on_statistics_open_column([&opened](int) { ++opened; });
+  const auto click_down_the_window = [&]
+  {
+    for (float y = kBelowTheTabs; y < kStatisticsWindowHeight; y += 10)
+    {
+      Click(window, 200, y);
+    }
+  };
+  click_down_the_window();
+  ASSERT_GT(opened, 0);
+
+  opened = 0;
+  window->set_statistics_off(true);
+  click_down_the_window();
+  EXPECT_EQ(opened, 0);
+}
+
 }  // namespace
 }  // namespace blinkbreak::ui_test

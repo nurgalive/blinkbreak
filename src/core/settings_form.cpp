@@ -261,6 +261,7 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
       .start_minimized = config.start_minimized,
       .auto_start = config.auto_start,
       .tomorrow_starts_at = config.pause.tomorrow_starts_at,
+      .statistics_enabled = config.statistics.enabled,
   };
 }
 
@@ -345,6 +346,7 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
   updated.idle.reset_long_on_idle = form.idle_reset_long_on_idle;
   updated.start_minimized = form.start_minimized;
   updated.auto_start = form.auto_start;
+  updated.statistics.enabled = form.statistics_enabled;
   updated.sound.enabled = form.sound_enabled;
   // A sound this version does not know is shown as the default, and kept until another is chosen.
   const BreakSound* const sound = BreakSoundAt(form.sound_index);

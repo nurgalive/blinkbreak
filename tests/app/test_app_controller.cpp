@@ -1662,6 +1662,66 @@ TEST_F(AppControllerTest, RestoreDefaultsBringsTheMessagesOfOneBreakTypeBack)
   EXPECT_EQ(harness_.GetConfig().short_break.messages, defaults.short_break.messages);
 }
 
+// --- Statistics turned off ---
+
+TEST_F(AppControllerTest, NothingIsRecordedWhileStatisticsAreOff)
+{
+  auto config = TestHarness::DefaultTestConfig();
+  config.statistics.enabled = false;
+  harness_.SetStatisticsSaveInterval(0ms);
+  harness_.Initialize(config);
+  EXPECT_TRUE(Window()->get_statistics_off());
+
+  harness_.AdvanceTime(21min, 1s);  // One short break.
+  EXPECT_EQ(Controller().GetShortBreakCount(), 1);
+  harness_.SimulateIdle(25min);
+  harness_.AdvanceTime(1s);
+  harness_.SimulateActivity();
+  harness_.SimulateSleep(1h);
+  harness_.AdvanceTime(1s);
+  Controller().Stop();
+
+  EXPECT_TRUE(Controller().GetUsageHistory().Entries().empty());
+  EXPECT_FALSE(std::filesystem::exists(harness_.GetStatisticsPath()));
+}
+
+TEST_F(AppControllerTest, TurningStatisticsOffKeepsTheHistoryUntilItIsCleared)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(75s);
+  const auto before = Controller().GetUsageHistory().Totals();
+  ASSERT_EQ(before.breaks_taken, 1);
+
+  Window()->set_statistics_enabled(false);
+  Window()->invoke_settings_changed();
+  EXPECT_FALSE(harness_.GetConfig().statistics.enabled);
+  EXPECT_TRUE(Window()->get_statistics_off());
+  harness_.AdvanceTime(75s);
+  EXPECT_EQ(Controller().GetUsageHistory().Totals(), before);
+  Controller().Stop();
+  EXPECT_EQ(LoadUsageHistory(harness_.GetStatisticsPath()).Totals(), before);
+
+  EXPECT_TRUE(Window()->get_statistics_summary().has_history);
+  Window()->invoke_statistics_clear_history();
+  harness_.AdvanceTime(200ms);
+  EXPECT_TRUE(LoadUsageHistory(harness_.GetStatisticsPath()).Entries().empty());
+}
+
+TEST_F(AppControllerTest, TurningStatisticsOnRecordsAgain)
+{
+  auto config = QuickConfig();
+  config.statistics.enabled = false;
+  harness_.Initialize(config);
+  harness_.AdvanceTime(30s);
+
+  Window()->set_statistics_enabled(true);
+  Window()->invoke_settings_changed();
+  harness_.AdvanceTime(10s);
+
+  EXPECT_FALSE(Window()->get_statistics_off());
+  EXPECT_EQ(Controller().GetUsageHistory().Totals().tracked_seconds, 10);
+}
+
 // --- Config files with problems ---
 
 TEST_F(AppControllerTest, UnknownSettingInTheConfigFileKeepsTheOthers)

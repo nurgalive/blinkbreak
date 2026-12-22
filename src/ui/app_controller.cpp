@@ -430,9 +430,12 @@ bool AppController::Initialize()
         bool was_skip = false;
         {
           std::lock_guard lock(mutex_);
-          usage_history_.RecordBreak(Today(), info.type, completed);
-          usage_save_due_ = true;
-          ++usage_revision_;
+          if (config_.statistics.enabled)
+          {
+            usage_history_.RecordBreak(Today(), info.type, completed);
+            usage_save_due_ = true;
+            ++usage_revision_;
+          }
           if (completed)
           {
             if (info.type == BreakType::kShort)
@@ -1060,6 +1063,7 @@ void AppController::PopulateSettingsTab()
   window->set_start_minimized(form.start_minimized);
   window->set_auto_start(form.auto_start);
   window->set_tomorrow_starts_at(slint::SharedString(form.tomorrow_starts_at));
+  window->set_statistics_enabled(form.statistics_enabled);
   window->set_settings_theme_follow_system(form.theme_follow_system);
   window->set_settings_theme_dark_mode(form.theme_dark_mode);
   window->set_notification_enabled(form.notification_enabled);
@@ -1226,6 +1230,7 @@ void AppController::OnSaveSettings()
       .start_minimized = window->get_start_minimized(),
       .auto_start = window->get_auto_start(),
       .tomorrow_starts_at = ToStdString(window->get_tomorrow_starts_at()),
+      .statistics_enabled = window->get_statistics_enabled(),
   };
 
   auto applied = ApplySettingsForm(current, form);
@@ -1696,6 +1701,9 @@ void AppController::Tick(DurationMs elapsed)
       tracked_duration_ms_ += elapsed;
       tracked_duration_ = std::chrono::duration_cast<Duration>(tracked_duration_ms_);
       tracked_time_ = FormatDuration(tracked_duration_);
+    }
+    if (should_track && config_.statistics.enabled)
+    {
       const auto today = Today();
       usage_history_.AddTrackedTime(today, elapsed);
       usage_time_unsaved_ += elapsed;
@@ -1777,9 +1785,12 @@ void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
     }
     ++(is_short ? short_break_count_ : long_break_count_);
     ++(is_short ? short_idle_skipped_count_ : long_idle_skipped_count_);
-    usage_history_.RecordIdleBreak(Today(), type);
-    usage_save_due_ = true;
-    ++usage_revision_;
+    if (config_.statistics.enabled)
+    {
+      usage_history_.RecordIdleBreak(Today(), type);
+      usage_save_due_ = true;
+      ++usage_revision_;
+    }
   };
 
   apply(BreakType::kShort, config_.idle.reset_short_on_idle, config_.idle.reset_short_threshold,
@@ -1825,6 +1836,7 @@ void AppController::UpdateUI()
   float long_progress = 0.0f;
   bool short_breaks_off = false;
   bool long_breaks_off = false;
+  bool statistics_off = false;
   DailyUsage today_usage;
   bool is_running = false;
   bool can_break_now = false;
@@ -1888,6 +1900,7 @@ void AppController::UpdateUI()
     long_progress = long_progress_;
     short_breaks_off = !config_.short_break.enabled;
     long_breaks_off = !config_.long_break.enabled;
+    statistics_off = !config_.statistics.enabled;
     today_usage = usage_history_.Day(Today());
     is_running = is_running_;
     can_break_now = current_state_ == State::kRunning || current_state_ == State::kSnoozed;
@@ -1934,6 +1947,7 @@ void AppController::UpdateUI()
   ui->set_long_progress(long_progress);
   ui->set_short_breaks_off(short_breaks_off);
   ui->set_long_breaks_off(long_breaks_off);
+  ui->set_statistics_off(statistics_off);
   ui->set_today_breaks_taken(today_usage.BreaksTaken());
   ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
   ui->set_today_tracked_time(

@@ -449,7 +449,7 @@ TEST(SettingsFormTest, MessageWithALineBreakSurvivesOtherChanges)
   EXPECT_EQ(applied->short_break.messages, config.short_break.messages);
 }
 
-TEST(SettingsFormTest, ShowsAndAppliesTheSoundAndPauseSettings)
+TEST(SettingsFormTest, ShowsAndAppliesTheSoundPauseAndStatisticsSettings)
 {
   AppConfig config = ConfigManager::GetDefault();
   config.sound.break_end = "bell";
@@ -457,16 +457,19 @@ TEST(SettingsFormTest, ShowsAndAppliesTheSoundAndPauseSettings)
   EXPECT_FALSE(form.sound_enabled);
   EXPECT_EQ(form.sound_index, 1);
   EXPECT_EQ(form.tomorrow_starts_at, "06:00");
+  EXPECT_TRUE(form.statistics_enabled);
 
   form.sound_enabled = true;
   form.sound_index = 3;
   form.tomorrow_starts_at = "5:30";
+  form.statistics_enabled = false;
   const auto applied = ApplySettingsForm(config, form);
 
   ASSERT_TRUE(applied.has_value());
   EXPECT_TRUE(applied->sound.enabled);
   EXPECT_EQ(applied->sound.break_end, "bowl");
   EXPECT_EQ(applied->pause.tomorrow_starts_at, "05:30");
+  EXPECT_FALSE(applied->statistics.enabled);
 }
 
 TEST(SettingsFormTest, RejectsATimeThatIsNoTimeOfDay)

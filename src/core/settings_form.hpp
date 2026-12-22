@@ -57,6 +57,7 @@ struct SettingsForm
   bool start_minimized = false;
   bool auto_start = true;
   std::string tomorrow_starts_at;
+  bool statistics_enabled = true;
 };
 
 /// @brief Builds the settings form that shows @p config.

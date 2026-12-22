@@ -725,22 +725,24 @@ TEST_F(ConfigManagerTest, LoadIgnoresUnknownSettings)
 }
 
 /// @test A config from before these settings existed gets their defaults.
-TEST_F(ConfigManagerTest, SoundIsOffByDefault)
+TEST_F(ConfigManagerTest, SoundIsOffAndStatisticsAreOnByDefault)
 {
   const auto config = config_manager_->ParseJson("{}");
 
   ASSERT_TRUE(config.has_value());
   EXPECT_FALSE(config->sound.enabled);
+  EXPECT_TRUE(config->statistics.enabled);
   EXPECT_EQ(config->pause.tomorrow_starts_at, "06:00");
 }
 
-/// @test The sound and pause settings survive saving and loading.
-TEST_F(ConfigManagerTest, RoundtripPreservesSoundAndPause)
+/// @test The sound, pause and statistics settings survive saving and loading.
+TEST_F(ConfigManagerTest, RoundtripPreservesSoundPauseAndStatistics)
 {
   auto config = ConfigManager::GetDefault();
   config.sound.enabled = true;
   config.sound.break_end = "bowl";
   config.pause.tomorrow_starts_at = "04:30";
+  config.statistics.enabled = false;
 
   const auto parsed = config_manager_->ParseJson(config_manager_->ToJson(config));
 

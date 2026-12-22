@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "main_window.h"
@@ -478,6 +479,18 @@ TEST(MainWindowUiTest, AboutLinksPointAtTheProjectAndTheMailAddress)
 
   EXPECT_EQ(ToStdString(window->get_source_url()), "https://github.com/nurgalive/blinkbreak");
   EXPECT_EQ(ToStdString(window->get_contact_url()), "mailto:blinkbreak@nurgalive.com");
+}
+
+/// @test The About tab shows the notices the GPL asks for: copyright, no warranty and the license.
+TEST(MainWindowUiTest, AboutTabHasTheLegalNotices)
+{
+  auto window = MainWindow::create();
+
+  const auto legal = ToStdString(window->get_legal_text());
+  EXPECT_THAT(legal, ::testing::HasSubstr("nurgalive"));
+  EXPECT_THAT(legal, ::testing::HasSubstr("without any warranty"));
+  EXPECT_EQ(ToStdString(window->get_license_url()), "https://www.gnu.org/licenses/gpl-3.0.html");
+  EXPECT_EQ(ToStdString(window->get_slint_url()), "https://slint.dev");
 }
 
 /// @test Verifies the About tab logo image is loaded.

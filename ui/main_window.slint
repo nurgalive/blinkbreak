@@ -100,6 +100,10 @@ export component MainWindow inherits Window {
     out property <string> version-text: "Version " + root.app-version + " (" + root.build-commit + ", built " + root.build-date + ")";
     out property <string> source-url: "https://github.com/nurgalive/blinkbreak";
     out property <string> contact-url: "mailto:blinkbreak@nurgalive.com";
+    // The GPL asks for a copyright, a no-warranty and a license notice in the user interface.
+    out property <string> legal-text: "© 2026 nurgalive. Free software that you may share and change, without any warranty.";
+    out property <string> license-url: "https://www.gnu.org/licenses/gpl-3.0.html";
+    out property <string> slint-url: "https://slint.dev";
 
     in property <string> time-until-short: "10:00";
     in property <string> time-until-long: "30:00";
@@ -486,6 +490,45 @@ export component MainWindow inherits Window {
                         text: "blinkbreak@nurgalive.com";
                         clicked => {
                             root.open-url(root.contact-url);
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.legal-text;
+                    font-size: Fonts.body;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    color: AppColors.secondary-text;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+
+                    Text {
+                        text: "License:";
+                        font-size: Fonts.body;
+                        color: Palette.foreground;
+                    }
+
+                    Link {
+                        text: "GNU GPL version 3";
+                        clicked => {
+                            root.open-url(root.license-url);
+                        }
+                    }
+
+                    Text {
+                        text: " Built with:";
+                        font-size: Fonts.body;
+                        color: Palette.foreground;
+                    }
+
+                    Link {
+                        text: "Slint";
+                        clicked => {
+                            root.open-url(root.slint-url);
                         }
                     }
                 }

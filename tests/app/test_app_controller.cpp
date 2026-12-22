@@ -1176,10 +1176,13 @@ TEST_F(AppControllerTest, AboutTabLinksOpenWithTheUrlOpener)
 
   Window()->invoke_open_url(Window()->get_source_url());
   Window()->invoke_open_url(Window()->get_contact_url());
+  Window()->invoke_open_url(Window()->get_license_url());
+  Window()->invoke_open_url(Window()->get_slint_url());
 
   EXPECT_THAT(
       harness_.GetUrlOpener().GetOpened(),
-      ElementsAre("https://github.com/nurgalive/blinkbreak", "mailto:blinkbreak@nurgalive.com"));
+      ElementsAre("https://github.com/nurgalive/blinkbreak", "mailto:blinkbreak@nurgalive.com",
+                  "https://www.gnu.org/licenses/gpl-3.0.html", "https://slint.dev"));
 }
 
 // --- Tray and main window ---

@@ -72,8 +72,8 @@ tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, 
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
-cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake
-scripts/           icon conversion, Dr. Memory runner, clang-tidy, coverage
+cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakPackaging.cmake (install rules and CPack)
+scripts/           icon conversion, Dr. Memory runner, clang-tidy, coverage, third-party notices
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -95,6 +95,7 @@ cmake --preset ninja-debug; cmake --build --preset ninja-debug       # Ninja bui
 ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-debug test preset
 
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
+cpack --preset=release                                               # portable ZIP in build/release/package
 
 .\scripts\run_analysis.ps1                                           # clang-tidy, 0 findings expected
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
@@ -122,7 +123,7 @@ The last full run had 598 tests: 596 passed and the 2 system tests skipped (see 
 4. Keep this file to durable guidance. Add a pitfall below when you learn one the hard way; put history in `docs/STAGES.md`.
 5. Keep code clang-format clean and follow the Google C++ Style Guide naming already used in the code (`CamelCase` types and functions, `snake_case_` members).
 6. When you commit, you may commit directly to `main`; a feature branch is not required. Create one only when the user asks for it.
-7. BlinkBreak is licensed under `GPL-3.0-only`. Start every new source, build and script file with the two SPDX lines that the other files have; a pre-commit hook checks it. Add a dependency only when its license is compatible with GPLv3.
+7. BlinkBreak is licensed under `GPL-3.0-only`. Start every new source, build and script file with the two SPDX lines that the other files have; a pre-commit hook checks it. Add a dependency only when its license is compatible with GPLv3, and after every dependency change run `python scripts/third_party_notices.py` on a release build and commit `THIRD-PARTY-NOTICES.txt`.
 
 ### Commit Messages
 
@@ -174,6 +175,8 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Stale dependency checkouts:** a build directory with `FETCHCONTENT_SOURCE_DIR_<NAME>` in its `CMakeCache.txt` ignores `GIT_TAG` bumps. Clear it with `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`. (12C)
 - **`IncludeBlocks: Regroup` sorts `<shellapi.h>` above `<windows.h>`**, and shellapi.h then fails to compile without the Windows types. Keep such a pair between `// clang-format off` and `// clang-format on`, as `monitor_manager_win.cpp` and `url_opener_win.cpp` do. (18)
 - **Line endings:** `.gitattributes` checks out text files with CRLF and `.clang-format` sets `LineEnding: CRLF`. A tool that writes LF lines into a source file makes the clang-format check fail although the code is formatted; `clang-format -i` fixes it, and git shows no diff because the stored text is unchanged. (12E)
+- **Dependencies bring install rules of their own**, so BlinkBreak's are in the component `app` and CPack packages only that. An `install()` without `COMPONENT app` is missing from the ZIP. (21)
+- **Never package the MSVC runtime DLLs** (`msvcp140.dll`, `vcruntime140*.dll`). Under the GPL they count as system libraries only while they are not distributed with the program. (21)
 
 ### Configuration
 

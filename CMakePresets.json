@@ -124,5 +124,12 @@
         "outputOnFailure": true
       }
     }
+  ],
+  "packagePresets": [
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "configurations": ["Release"]
+    }
   ]
 }

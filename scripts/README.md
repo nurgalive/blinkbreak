@@ -48,6 +48,10 @@ Each `.ico` holds the sizes `[256, 64, 48, 32, 24, 16]`. The output is determini
 
 `run_coverage.ps1` reports the line coverage of `src/core` by the unit tests, built with `clang-cl`. It fails below `-Threshold` (80); `-Html` adds a report with the source lines. Needs PowerShell 7.
 
+## Third-Party Notices
+
+`third_party_notices.py` writes `THIRD-PARTY-NOTICES.txt` for the release package: the licenses of the C++ libraries and of every Rust crate in `slint_cpp.dll`. Run it after a dependency update, on a finished release build. It needs `cargo`, downloads nothing, and stops at a license that is not known to be compatible with GPLv3.
+
 ## Memory Analysis
 
 Use `run_drmemory.ps1` to run a portable Dr. Memory scan against the BlinkBreak executable without installing anything system-wide.

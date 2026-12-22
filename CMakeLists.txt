@@ -113,6 +113,10 @@ include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakCoverage.cmake)
 # Add subdirectories
 add_subdirectory(src)
 
+if(WIN32)
+    include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakPackaging.cmake)
+endif()
+
 if(BLINKBREAK_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

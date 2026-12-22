@@ -1,0 +1,34 @@
+BlinkBreak @PROJECT_VERSION@ for Windows
+============================
+
+Reminds you to take short and long breaks from the screen.
+
+Start blinkbreak.exe; it lives in the notification area next to the clock.
+
+Requirements
+------------
+64-bit Windows 10 or 11, and the current Microsoft Visual C++ Redistributable
+(x64), which many computers already have. If Windows reports that
+VCRUNTIME140.dll or MSVCP140.dll was not found, install it from Microsoft:
+https://aka.ms/vs/17/release/vc_redist.x64.exe
+
+License
+-------
+Copyright (C) 2026 nurgalive
+
+BlinkBreak is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation. It comes WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE.
+
+THIRD-PARTY-NOTICES.txt lists the other software in this package.
+
+Source code
+-----------
+The complete source code of this version, with the build scripts:
+https://github.com/nurgalive/blinkbreak/tree/v@PROJECT_VERSION@
+
+The build downloads the libraries from here:
+@BLINKBREAK_LIBRARY_SOURCES@
+The Rust crates in slint_cpp.dll are listed in Slint's Cargo.lock and come from
+https://crates.io.

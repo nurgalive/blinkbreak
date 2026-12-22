@@ -11,6 +11,7 @@
       - [Ninja build and compile commands](#ninja-build-and-compile-commands)
       - [Debug dev build](#debug-dev-build)
       - [Configure and Build Release](#configure-and-build-release)
+      - [Release Package](#release-package)
     - [UI Tests](#ui-tests)
     - [UI Test Hook Examples](#ui-test-hook-examples)
     - [Clangd support](#clangd-support)
@@ -124,9 +125,19 @@ Switching these options rebuilds Slint in that build directory.
 #### Configure and Build Release
 
 ```bash
-cmake --preset=release --fresh
+cmake --preset=release
 cmake --build --preset=release
 ```
+
+#### Release Package
+
+```bash
+cpack --preset=release
+```
+
+This writes a portable ZIP and its SHA-256 file to `build/release/package`: the app, `slint_cpp.dll`, a short `README.txt` and the licenses. Quit a BlinkBreak that runs from `build/release` first, because it keeps the build from replacing `blinkbreak.exe`.
+
+The ZIP does not contain the Microsoft Visual C++ runtime, because the GPL [does not allow shipping it with the program](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL). The app needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) on the computer.
 
 ### UI Tests
 
@@ -239,3 +250,5 @@ build/debug/src/Debug/blinkbreak.exe --log-level trace
 Copyright © 2026 nurgalive
 
 BlinkBreak is free software: you can redistribute it and change it under the terms of the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`). It comes without any warranty. The license also covers the logos and icons in `resources/`.
+
+The release package also contains third-party software under its own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Slint is used under its GPLv3 option.

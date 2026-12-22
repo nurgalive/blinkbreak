@@ -55,16 +55,22 @@ Stages 1 to 21 are done. The latest full run (`ctest --preset=debug`, Stage 21 o
 
 ## Open Work
 
+Before a public release:
+
+- A start of the packaged app on a computer without Visual Studio, with only the Visual C++ Redistributable.
+- An installer, and a CI build. Neither exists yet.
+
 Planned in Stage 12 but not done:
 
 - `Doxyfile`, and Doxygen comments on every public class, method and config struct.
-- Release binary under 15 MB; memory under 50 MB after an 8-hour simulation; a clean Dr. Memory run (the remaining findings are inside Slint's `MainWindow::create`, see Stage 12).
-- Manual 15-minute smoke test.
+- Release size under 15 MB: `blinkbreak.exe` has 2.1 MB and the ZIP 8.3 MB, but unpacked it is 17.8 MB, 15.4 MB of it `slint_cpp.dll`. Decide which number counts.
+- Memory under 50 MB: 42 MB working set after 23 hours in the tray, but 57 MB on average late in the Stage 21 smoke test, which used the window and the overlays all the time. No test checks it.
+- A clean Dr. Memory run (the remaining findings are inside Slint's `MainWindow::create`, see Stage 12).
 
-Manual checks that were never recorded as done:
+Known problems:
 
-- Stage 10: no toast when notifications are disabled; no WinToast resource leaks at exit. The toast's **Skip break** and **Snooze break** and a clean exit were checked in the Stage 11 suppression follow-up.
-- Stage 11: with `respect_dnd = false`, the overlay still appears while DND is on; clean exit.
+- A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
+- clang-tidy covers `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
 
@@ -322,3 +328,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - The About tab shows the copyright, that there is no warranty, a link to the license, and that the app is built with Slint. Validation: UI and app tests, and an off-screen render at the preferred and the minimum window size.
 - `cpack --preset=release` writes a portable ZIP with the app, `slint_cpp.dll`, a readme that says where the source code is, the license and `THIRD-PARTY-NOTICES.txt`. `scripts/third_party_notices.py` collects those notices from the build: 232 components, most of them Rust crates in `slint_cpp.dll`. The ZIP leaves out the MSVC runtime DLLs, because the GPL does not allow shipping them, so the app needs the Visual C++ Redistributable. Validation: the ZIP holds these five files, its checksum matches, and the app from it prints its version.
 - `scripts/bump_version.ps1` sets the version in both files that hold it, and [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) lists the steps of a release. Validation: every mode of the script was tried on a copy of the two files.
+- The manual checks left from Stages 10 to 12, on 4 monitors. They ran before the license change, with a ZIP that still held the MSVC runtime DLLs:
+  - A 15-minute run showed 18 breaks on every monitor, with Skip, Snooze, pause and resume, showing and hiding the window, and a changed setting; the statistics matched the log, which had no warnings or errors. The script that drove it chose the wrong tray entry at the end and stopped the process, so Quit was checked in a second run: exit code 0.
+  - With notifications off, 2 breaks came without a toast. With Do Not Disturb on, 3 of 3 breaks were suppressed with `respect_dnd` on, and 2 of 2 appeared with it off.
+  - No sign of a leak: handles, GDI and USER objects and private memory stayed the same over 12 times showing and hiding the window, and a copy in daily use had 310 handles and 17 MB of private memory after 23 hours with 18 breaks and toasts. No leak detector was run.

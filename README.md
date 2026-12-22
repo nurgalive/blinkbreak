@@ -35,7 +35,7 @@ A lightweight, cross-platform eye strain prevention application.
 
 ## Progress
 
-Stages 1 to 12E are complete. [docs/STAGES.md](docs/STAGES.md) has the stage-by-stage history, the current test status and the open work.
+[docs/STAGES.md](docs/STAGES.md) has the stage-by-stage history, the current test status and the open work.
 
 Known limitation: Slint's GPU renderers draw portrait monitors stretched or misrotated, so BlinkBreak uses the software renderer (`SLINT_BACKEND=winit-software`) by default.
 

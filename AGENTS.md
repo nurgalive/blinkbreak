@@ -7,6 +7,7 @@ This file is what a coding agent needs to work in the repository. Other docs:
 - [README.md](README.md): build setup, clangd, clang-format, live preview, running the app.
 - [docs/COMMIT_CONVENTIONS.md](docs/COMMIT_CONVENTIONS.md): commit message format and the scope table.
 - [docs/STAGES.md](docs/STAGES.md): implementation history by stage, open work, and where progress notes go.
+- [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md): the steps of a release.
 
 ## Table of Contents
 
@@ -73,7 +74,7 @@ tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, blinkbreak.rc, config/default_config.json
 cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakPackaging.cmake (install rules and CPack)
-scripts/           icon conversion, Dr. Memory runner, clang-tidy, coverage, third-party notices
+scripts/           icon conversion, Dr. Memory runner, clang-tidy, coverage, third-party notices, version bump
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```

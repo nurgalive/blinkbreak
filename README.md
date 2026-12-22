@@ -135,7 +135,7 @@ cmake --build --preset=release
 cpack --preset=release
 ```
 
-This writes a portable ZIP and its SHA-256 file to `build/release/package`: the app, `slint_cpp.dll`, a short `README.txt` and the licenses. Quit a BlinkBreak that runs from `build/release` first, because it keeps the build from replacing `blinkbreak.exe`.
+This writes a portable ZIP and its SHA-256 file to `build/release/package`: the app, `slint_cpp.dll`, a short `README.txt` and the licenses. Quit a BlinkBreak that runs from `build/release` first, because it keeps the build from replacing `blinkbreak.exe`. [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) has the steps of a release, and `scripts/bump_version.ps1` sets the version.
 
 The ZIP does not contain the Microsoft Visual C++ runtime, because the GPL [does not allow shipping it with the program](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL). The app needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) on the computer.
 

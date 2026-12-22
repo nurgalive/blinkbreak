@@ -58,7 +58,6 @@ Stages 1 to 21 are done. The latest full run (`ctest --preset=debug`, Stage 21 o
 Planned in Stage 12 but not done:
 
 - `Doxyfile`, and Doxygen comments on every public class, method and config struct.
-- `scripts/bump_version.ps1` and `RELEASE_CHECKLIST.md`.
 - Release binary under 15 MB; memory under 50 MB after an 8-hour simulation; a clean Dr. Memory run (the remaining findings are inside Slint's `MainWindow::create`, see Stage 12).
 - Manual 15-minute smoke test.
 
@@ -322,3 +321,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - Every source, build and script file starts with an SPDX copyright and license line, so a file that is copied elsewhere keeps its license. A pre-commit hook checks new files.
 - The About tab shows the copyright, that there is no warranty, a link to the license, and that the app is built with Slint. Validation: UI and app tests, and an off-screen render at the preferred and the minimum window size.
 - `cpack --preset=release` writes a portable ZIP with the app, `slint_cpp.dll`, a readme that says where the source code is, the license and `THIRD-PARTY-NOTICES.txt`. `scripts/third_party_notices.py` collects those notices from the build: 232 components, most of them Rust crates in `slint_cpp.dll`. The ZIP leaves out the MSVC runtime DLLs, because the GPL does not allow shipping them, so the app needs the Visual C++ Redistributable. Validation: the ZIP holds these five files, its checksum matches, and the app from it prints its version.
+- `scripts/bump_version.ps1` sets the version in both files that hold it, and [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md) lists the steps of a release. Validation: every mode of the script was tried on a copy of the two files.

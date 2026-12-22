@@ -337,5 +337,6 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 ## Stage 22: End Sound, Timed Pauses, Messages in Settings
 
 - **Goal:** three features and eight existing problems found while planning them, and a switch that turns the statistics off.
+- **Config problems:** unknown keys are ignored and logged, so an older version can read a newer file. An invalid value gets its default instead of stopping the app. In both an invalid and an unreadable file the user is told in Settings, and the file is kept as `config.json.broken`.
 - **Long messages** wrap on the break screen.
 - Saving failed now and then with "Access is denied" when tests ran in parallel, probably because a virus scanner held the new file. `WriteFileAtomically()` now retries the rename for a quarter second: 1 of 1,344 repeated tests failed before, 0 of 2,240 after, and a unit test holds the file open.

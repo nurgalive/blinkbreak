@@ -293,6 +293,10 @@ private:
   /// @brief Applies a validated, saved configuration to the running components.
   void ApplyConfig(const AppConfig& updated);
 
+  /// @brief Loads the config file into config_. Settings that cannot be used get their default,
+  /// and config_notice_ then tells the user about it.
+  void LoadConfig();
+
   /// @brief Updates UI bindings (called from timer thread).
   void UpdateUI();
 
@@ -372,6 +376,9 @@ private:
   std::unique_ptr<platform::ILaunchAtLogin> launch_at_login_;
   std::unique_ptr<platform::IUrlOpener> url_opener_;
   AppConfig config_;
+  /// What was wrong with the config file at startup, shown in the settings tab until the next
+  /// save replaces the file. Used on the UI thread only.
+  std::string config_notice_;
   std::filesystem::path config_path_;
 
   std::unique_ptr<slint::ComponentHandle<MainWindow>> main_window_;

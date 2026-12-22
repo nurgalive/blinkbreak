@@ -231,17 +231,7 @@ bool AppController::Initialize()
   config_path_ =
       options_.config_path.empty() ? ConfigManager::GetDefaultPath() : options_.config_path;
 
-  auto loaded = config_manager_->Load(config_path_);
-  if (loaded)
-  {
-    config_ = loaded.value();
-    spdlog::info("Configuration loaded from {}", PathToUtf8(config_path_));
-  }
-  else
-  {
-    config_ = ConfigManager::GetDefault();
-    spdlog::info("Using default configuration");
-  }
+  LoadConfig();
 
   statistics_path_ = StatisticsPathFor(config_path_);
   usage_history_ = LoadUsageHistory(statistics_path_);
@@ -251,18 +241,6 @@ bool AppController::Initialize()
       "Notification config: enabled={}, warning_time={}s, respect_dnd={}, respect_fullscreen={}",
       config_.notification.enabled, config_.notification.warning_time.count(),
       config_.notification.respect_dnd, config_.notification.respect_fullscreen);
-
-  // Validate configuration
-  auto errors = config_manager_->Validate(config_);
-  if (!errors.empty())
-  {
-    spdlog::error("Configuration validation failed");
-    for (const auto& error : errors)
-    {
-      spdlog::error("  {}: {}", error.field, error.message);
-    }
-    return false;
-  }
 
   spdlog::info(
       "Configured breaks: short[enabled={}, interval={}s, duration={}s] long[enabled={}, "
@@ -649,6 +627,51 @@ bool AppController::Initialize()
   return true;
 }
 
+void AppController::LoadConfig()
+{
+  auto loaded = config_manager_->Load(config_path_);
+  if (loaded)
+  {
+    config_ = std::move(*loaded);
+    spdlog::info("Configuration loaded from {}", PathToUtf8(config_path_));
+
+    const auto problems = config_manager_->Repair(config_);
+    if (problems.empty())
+    {
+      return;
+    }
+    std::string fields;
+    for (const auto& [message, field] : problems)
+    {
+      spdlog::warn("Configuration: using the default for {}: {}", field, message);
+      fields += (fields.empty() ? "" : ", ") + field;
+    }
+    config_notice_ = std::format(
+        "config.json has values that cannot be used. BlinkBreak uses the defaults instead of: {}.",
+        fields);
+  }
+  else
+  {
+    config_ = ConfigManager::GetDefault();
+    std::error_code ec;
+    if (!std::filesystem::exists(config_path_, ec))
+    {
+      spdlog::info("Using default configuration");
+      return;
+    }
+    spdlog::warn("Using default configuration: {}", loaded.error().message);
+    config_notice_ = "config.json could not be read. BlinkBreak uses the default settings.";
+  }
+
+  // The next change in the settings tab writes config.json again.
+  if (const auto error = ConfigManager::KeepBrokenCopy(config_path_))
+  {
+    spdlog::warn("Configuration: cannot keep a copy of the file: {}", error.message());
+    return;
+  }
+  config_notice_ += " Your file was copied to config.json.broken.";
+}
+
 int AppController::Run()
 {
   Start();
@@ -976,7 +999,7 @@ void AppController::PopulateSettingsTab()
 void AppController::ClearSettingsErrors()
 {
   auto& window = *main_window_;
-  window->set_validation_error(slint::SharedString(""));
+  window->set_validation_error(slint::SharedString(config_notice_));
   window->set_short_interval_error(slint::SharedString(""));
   window->set_short_duration_error(slint::SharedString(""));
   window->set_long_interval_error(slint::SharedString(""));
@@ -1136,6 +1159,12 @@ std::vector<ConfigError> AppController::UpdateConfig(const AppConfig& updated)
   {
     // No settings field has this name, so the settings tab shows it below the form.
     return {ConfigError{.message = save_result.error().message, .field = "save"}};
+  }
+  // The file is whole again.
+  if (!config_notice_.empty())
+  {
+    config_notice_.clear();
+    ClearSettingsErrors();
   }
 
   ApplyConfig(updated);

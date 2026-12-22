@@ -8,6 +8,8 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include <gmock/gmock.h>
@@ -30,6 +32,7 @@ namespace
 using namespace std::chrono_literals;
 using ::testing::Contains;
 using ::testing::ElementsAre;
+using ::testing::HasSubstr;
 
 std::string ToStdString(const slint::SharedString& value)
 {
@@ -1225,6 +1228,53 @@ TEST_F(AppControllerTest, MainWindowButtonsStartAndPause)
   harness_.AdvanceTime(100ms);
   EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
   EXPECT_FALSE(Window()->get_is_running());
+}
+
+// --- Config files with problems ---
+
+TEST_F(AppControllerTest, UnknownSettingInTheConfigFileKeepsTheOthers)
+{
+  harness_.InitializeFromConfigText(
+      R"({"short_break": {"interval_seconds": 900}, "from_a_newer_version": true})");
+
+  EXPECT_EQ(harness_.GetConfig().short_break.interval, Duration(900));
+  EXPECT_TRUE(ToStdString(Window()->get_validation_error()).empty());
+}
+
+TEST_F(AppControllerTest, InvalidSettingGetsItsDefaultAndTheUserIsTold)
+{
+  const std::string text =
+      R"({"short_break": {"interval_seconds": 900, "messages": []}, "auto_start": true})";
+  harness_.InitializeFromConfigText(text);
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(harness_.GetConfig().short_break.interval, Duration(900));
+  EXPECT_EQ(harness_.GetConfig().short_break.messages,
+            ConfigManager::GetDefault().short_break.messages);
+  EXPECT_THAT(ToStdString(Window()->get_validation_error()), HasSubstr("short_break.messages"));
+
+  auto copy = harness_.GetConfigPath();
+  copy += ".broken";
+  std::ifstream file(copy);
+  EXPECT_EQ(std::string(std::istreambuf_iterator<char>(file), {}), text);
+
+  // The note stays until the file is written again.
+  Window()->invoke_settings_changed();
+  EXPECT_FALSE(ToStdString(Window()->get_validation_error()).empty());
+  Window()->set_overlay_allow_skip(false);
+  Window()->invoke_settings_changed();
+  EXPECT_TRUE(ToStdString(Window()->get_validation_error()).empty());
+}
+
+TEST_F(AppControllerTest, UnreadableConfigFileIsKeptAndTheDefaultsAreUsed)
+{
+  harness_.InitializeFromConfigText("{ this is not JSON");
+
+  EXPECT_EQ(harness_.GetConfig(), ConfigManager::GetDefault());
+  EXPECT_FALSE(ToStdString(Window()->get_validation_error()).empty());
+  auto copy = harness_.GetConfigPath();
+  copy += ".broken";
+  EXPECT_TRUE(std::filesystem::exists(copy));
 }
 
 TEST_F(AppControllerTest, QuitHidesTheTrayIconAndTheOverlay)

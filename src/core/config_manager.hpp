@@ -6,7 +6,10 @@
 
 #pragma once
 
+#include <expected>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "config_types.hpp"
@@ -56,6 +59,8 @@ public:
   ConfigManager& operator=(ConfigManager&&) = delete;
 
   /// @brief Loads configuration from a file.
+  /// @details Settings the file leaves out get their default. Settings this version does not know,
+  /// such as those of a newer version, are ignored and logged.
   /// @param path Path to the configuration file.
   /// @return The loaded configuration or an error.
   [[nodiscard]] ConfigResult<AppConfig> Load(const std::filesystem::path& path);
@@ -71,6 +76,17 @@ public:
   /// @param config The configuration to validate.
   /// @return List of validation errors (empty if valid).
   [[nodiscard]] std::vector<ConfigError> Validate(const AppConfig& config) const;
+
+  /// @brief Puts the default into every setting that Validate() rejects, so the app can start.
+  /// @details Settings that depend on each other, such as the two break intervals, are reset
+  /// together when one of them alone does not help. The result passes Validate().
+  /// @return The errors Validate() found before the repair (empty if there was nothing to do).
+  [[nodiscard]] std::vector<ConfigError> Repair(AppConfig& config) const;
+
+  /// @brief Copies a config file the app cannot use to "<name>.broken", so that the next save
+  /// does not destroy what the user wrote. Replaces an older copy.
+  /// @return An empty error code on success.
+  [[nodiscard]] static std::error_code KeepBrokenCopy(const std::filesystem::path& path);
 
   /// @brief Gets the default configuration.
   /// @return The default configuration with sensible values.

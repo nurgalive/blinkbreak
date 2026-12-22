@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <format>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -93,7 +94,7 @@ void TestHarness::DestroyController()
   EXPECT_EQ(PendingUiTaskCount(), 0) << "the controller left tasks on the event loop";
 }
 
-void TestHarness::Initialize(const AppConfig& config, const std::function<void()>& before_start)
+void TestHarness::PrepareController(const std::function<void()>& before_start)
 {
   DestroyController();
 
@@ -123,13 +124,35 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   {
     before_start();
   }
+}
+
+void TestHarness::Initialize(const AppConfig& config, const std::function<void()>& before_start)
+{
+  PrepareController(before_start);
 
   // The controller reads its configuration from disk, like the app.
   if (const auto saved = ConfigManager().Save(config, config_path_); !saved)
   {
     ADD_FAILURE() << "Cannot save the test configuration: " << saved.error().message;
   }
+  if (!StartController())
+  {
+    ADD_FAILURE() << "AppController did not initialize";
+  }
+}
 
+void TestHarness::InitializeFromConfigText(std::string_view text)
+{
+  PrepareController({});
+  std::ofstream(config_path_, std::ios::binary) << text;
+  if (!StartController())
+  {
+    ADD_FAILURE() << "AppController did not initialize";
+  }
+}
+
+bool TestHarness::StartController()
+{
   AppControllerOptions options;
   options.config_path = config_path_;
   options.run_timer_thread = false;
@@ -166,14 +189,12 @@ void TestHarness::Initialize(const AppConfig& config, const std::function<void()
   controller_ = std::make_unique<AppController>(std::move(options));
   if (!controller_->Initialize())
   {
-    ADD_FAILURE() << "AppController rejected the test configuration; using the defaults";
-    controller_.reset();
-    Initialize(DefaultTestConfig());
-    return;
+    return false;
   }
   controller_->Start();
   Pump();
   ResetStats();
+  return true;
 }
 
 AppConfig TestHarness::DefaultTestConfig()

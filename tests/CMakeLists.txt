@@ -40,6 +40,11 @@ target_include_directories(blinkbreak_tests
         ${CMAKE_CURRENT_SOURCE_DIR}/support
 )
 
+target_compile_definitions(blinkbreak_tests
+    PRIVATE
+        BLINKBREAK_RESOURCES_DIR="${PROJECT_SOURCE_DIR}/resources"
+)
+
 if(WIN32)
     # The shortcut tests write .lnk files with IShellLinkW; the launch-at-login tests use the
     # registry.

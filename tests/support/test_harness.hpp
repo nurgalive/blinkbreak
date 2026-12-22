@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <blinkbreak/events.hpp>
@@ -69,6 +70,9 @@ public:
   /// @param before_start Called once the mocks exist and before the controller is created,
   ///        to set them up (for example a dual-monitor layout).
   void Initialize(const AppConfig& config, const std::function<void()>& before_start = {});
+
+  /// @brief Writes @p text to the config file as it is, then starts a new controller with it.
+  void InitializeFromConfigText(std::string_view text);
 
   /// @brief Initializes with DefaultTestConfig().
   void InitializeWithDefaults();
@@ -224,6 +228,13 @@ private:
   /// @brief Hands out a mock the harness created, or a new one if the controller asks again.
   template <typename Mock, typename Interface>
   std::unique_ptr<Interface> TakeMock(std::unique_ptr<Mock>& pending, Mock*& current);
+
+  /// @brief Resets the harness and creates the mocks for a new controller.
+  void PrepareController(const std::function<void()>& before_start);
+
+  /// @brief Creates and starts a controller that reads the config file.
+  /// @return False if it did not initialize.
+  bool StartController();
 
   /// @brief Destroys the controller after draining its event loop tasks.
   void DestroyController();

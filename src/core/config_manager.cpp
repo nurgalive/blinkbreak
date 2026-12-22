@@ -8,6 +8,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <glaze/glaze.hpp>
 #include <spdlog/spdlog.h>
@@ -24,6 +25,81 @@ const AppConfig& DefaultConfig()
 {
   static const AppConfig kDefaultConfig = ConfigManager::GetDefault();
   return kDefaultConfig;
+}
+
+/// Logs every setting in @p file that @p known lacks.
+void LogUnknownKeys(const glz::generic& file, const glz::generic& known, const std::string& prefix)
+{
+  if (!file.is_object() || !known.is_object())
+  {
+    return;
+  }
+  for (const auto& [key, value] : file.get_object())
+  {
+    if (!known.contains(key))
+    {
+      spdlog::warn("Configuration: ignoring the unknown setting '{}'", prefix + key);
+    }
+  }
+}
+
+/// Logs every setting in @p file that @p known, the config as this version writes it, lacks. The
+/// config has sections with settings in them, and nothing deeper.
+void LogUnknownSettings(const glz::generic& file, const glz::generic& known)
+{
+  LogUnknownKeys(file, known, "");
+  if (!file.is_object() || !known.is_object())
+  {
+    return;
+  }
+  for (const auto& [name, section] : known.get_object())
+  {
+    if (file.contains(name))
+    {
+      LogUnknownKeys(file.at(name), section, name + ".");
+    }
+  }
+}
+
+/// Reads @p json over the values in @p config. Unknown settings are logged, not an error: they
+/// come from a newer version or a typing mistake, and must not cost the user the other settings.
+glz::error_ctx ReadConfig(AppConfig& config, const std::string& json)
+{
+  // Almost every file has only known settings, so the slower search for the others runs only when
+  // this strict read finds one.
+  AppConfig strict = config;
+  const auto strict_error = glz::read_json(strict, json);
+  if (!strict_error)
+  {
+    config = std::move(strict);
+    return strict_error;
+  }
+  if (strict_error.ec != glz::error_code::unknown_key)
+  {
+    return strict_error;
+  }
+
+  const auto error = glz::read<glz::opts{.error_on_unknown_keys = false}>(config, json);
+  if (error)
+  {
+    return error;
+  }
+
+  glz::generic file;
+  glz::generic known;
+  std::string written;
+  if (!glz::read_json(file, json) && !glz::write_json(config, written) &&
+      !glz::read_json(known, written))
+  {
+    LogUnknownSettings(file, known);
+  }
+  return error;
+}
+
+void ResetTiming(BreakConfig& config, const BreakConfig& defaults)
+{
+  config.interval = defaults.interval;
+  config.duration = defaults.duration;
 }
 
 }  // namespace
@@ -54,7 +130,7 @@ ConfigResult<AppConfig> ConfigManager::Load(const std::filesystem::path& path)
   const std::string buffer{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 
   AppConfig config = GetDefault();
-  auto error = glz::read_json(config, buffer);
+  const auto error = ReadConfig(config, buffer);
   if (error)
   {
     return std::unexpected(
@@ -187,6 +263,66 @@ std::vector<ConfigError> ConfigManager::Validate(const AppConfig& config) const
   return errors;
 }
 
+std::vector<ConfigError> ConfigManager::Repair(AppConfig& config) const
+{
+  const AppConfig& defaults = DefaultConfig();
+  auto errors = Validate(config);
+  for (const auto& [message, field] : errors)
+  {
+    if (field == "short_break.messages")
+    {
+      config.short_break.messages = defaults.short_break.messages;
+    }
+    else if (field == "long_break.messages")
+    {
+      config.long_break.messages = defaults.long_break.messages;
+    }
+    else if (field.starts_with("short_break."))
+    {
+      ResetTiming(config.short_break, defaults.short_break);
+    }
+    else if (field.starts_with("long_break."))
+    {
+      ResetTiming(config.long_break, defaults.long_break);
+    }
+    else if (field.starts_with("idle."))
+    {
+      config.idle.threshold = defaults.idle.threshold;
+      config.idle.reset_short_threshold = defaults.idle.reset_short_threshold;
+      config.idle.reset_long_threshold = defaults.idle.reset_long_threshold;
+    }
+    else if (field == "notification.warning_time")
+    {
+      config.notification.warning_time = defaults.notification.warning_time;
+    }
+    else if (field == "overlay.opacity")
+    {
+      config.overlay.opacity = defaults.overlay.opacity;
+    }
+    else if (field == "overlay.snooze_duration")
+    {
+      config.overlay.snooze_duration = defaults.overlay.snooze_duration;
+    }
+  }
+
+  // The default of one break can still clash with the other one, which was fine on its own.
+  if (!errors.empty() && !Validate(config).empty())
+  {
+    ResetTiming(config.short_break, defaults.short_break);
+    ResetTiming(config.long_break, defaults.long_break);
+  }
+  return errors;
+}
+
+std::error_code ConfigManager::KeepBrokenCopy(const std::filesystem::path& path)
+{
+  std::filesystem::path copy = path;
+  copy += ".broken";
+  std::error_code ec;
+  std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing, ec);
+  return ec;
+}
+
 AppConfig ConfigManager::GetDefault()
 {
   AppConfig config;
@@ -263,7 +399,7 @@ std::filesystem::path ConfigManager::GetDefaultPath()
 ConfigResult<AppConfig> ConfigManager::ParseJson(const std::string& json_string)
 {
   AppConfig config = GetDefault();
-  auto error = glz::read_json(config, json_string);
+  const auto error = ReadConfig(config, json_string);
   if (error)
   {
     return std::unexpected(ConfigError{

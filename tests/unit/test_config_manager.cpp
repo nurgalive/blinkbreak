@@ -7,8 +7,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -702,6 +705,109 @@ TEST_F(ConfigManagerTest, ToJsonRoundtripPreservesResetOnIdleValues)
   EXPECT_EQ(result->idle.reset_short_threshold, 1800s);
   EXPECT_TRUE(result->idle.reset_long_on_idle);
   EXPECT_EQ(result->idle.reset_long_threshold, 2400s);
+}
+
+// ============================================================================
+// Unknown Settings and Repair Tests
+// ============================================================================
+
+/// @test Settings of a newer version do not cost the user the settings this version knows.
+TEST_F(ConfigManagerTest, LoadIgnoresUnknownSettings)
+{
+  const auto path = CreateTestFile(
+      R"({"short_break": {"interval_seconds": 900, "color": "red"}, "new_section": {"a": [1]}})");
+
+  const auto config = config_manager_->Load(path);
+
+  ASSERT_TRUE(config.has_value()) << config.error().message;
+  EXPECT_EQ(config->short_break.interval, 900s);
+  EXPECT_EQ(config->short_break.duration, ConfigManager::GetDefault().short_break.duration);
+}
+
+/// @test The shipped default_config.json has the values of GetDefault().
+TEST_F(ConfigManagerTest, DefaultConfigFileMatchesTheDefaults)
+{
+  const auto config = config_manager_->Load(std::filesystem::path(BLINKBREAK_RESOURCES_DIR) /
+                                            "config" / "default_config.json");
+
+  ASSERT_TRUE(config.has_value()) << config.error().message;
+  EXPECT_EQ(*config, ConfigManager::GetDefault());
+}
+
+TEST_F(ConfigManagerTest, RepairLeavesAValidConfigAlone)
+{
+  auto config = ConfigManager::GetDefault();
+  config.short_break.interval = 700s;
+  const auto before = config;
+
+  EXPECT_TRUE(config_manager_->Repair(config).empty());
+  EXPECT_EQ(config, before);
+}
+
+/// @test Only the setting that is wrong gets its default.
+TEST_F(ConfigManagerTest, RepairKeepsEverySettingThatIsFine)
+{
+  auto config = ConfigManager::GetDefault();
+  config.short_break.interval = 700s;
+  config.short_break.messages.clear();
+  config.overlay.allow_skip = false;
+
+  const auto errors = config_manager_->Repair(config);
+
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].field, "short_break.messages");
+  EXPECT_EQ(config.short_break.messages, ConfigManager::GetDefault().short_break.messages);
+  EXPECT_EQ(config.short_break.interval, 700s);
+  EXPECT_FALSE(config.overlay.allow_skip);
+}
+
+/// @test Whatever is wrong, the repaired config can be used.
+TEST_F(ConfigManagerTest, RepairedConfigIsAlwaysValid)
+{
+  using Break = std::function<void(AppConfig&)>;
+  const std::vector<Break> ways{
+      [](AppConfig& c) { c.short_break.interval = 0s; },
+      [](AppConfig& c) { c.short_break.duration = -5s; },
+      [](AppConfig& c) { c.long_break.duration = c.long_break.interval; },
+      [](AppConfig& c) { c.long_break.messages.clear(); },
+      // The default long interval of an hour is still below this short one.
+      [](AppConfig& c)
+      {
+        c.short_break.interval = 7200s;
+        c.long_break.interval = 0s;
+      },
+      [](AppConfig& c) { c.idle.threshold = 0s; },
+      [](AppConfig& c) { c.idle.threshold = 5000s; },
+      [](AppConfig& c) { c.idle.reset_long_threshold = 0s; },
+      [](AppConfig& c) { c.notification.warning_time = -1s; },
+      [](AppConfig& c) { c.overlay.opacity = 7.0F; },
+      [](AppConfig& c) { c.overlay.snooze_duration = 0s; },
+  };
+
+  auto all = ConfigManager::GetDefault();
+  for (std::size_t i = 0; i < ways.size(); ++i)
+  {
+    auto config = ConfigManager::GetDefault();
+    ways[i](config);
+    ways[i](all);
+    EXPECT_FALSE(config_manager_->Repair(config).empty()) << "way " << i;
+    EXPECT_TRUE(config_manager_->Validate(config).empty()) << "way " << i;
+  }
+  EXPECT_FALSE(config_manager_->Repair(all).empty());
+  EXPECT_TRUE(config_manager_->Validate(all).empty());
+}
+
+/// @test The copy has the text of the file, and a newer copy replaces an older one.
+TEST_F(ConfigManagerTest, KeepBrokenCopyKeepsTheFileAndItsLatestText)
+{
+  const auto path = CreateTestFile("first");
+  ASSERT_FALSE(ConfigManager::KeepBrokenCopy(path));
+  CreateTestFile("second");
+  ASSERT_FALSE(ConfigManager::KeepBrokenCopy(path));
+
+  std::ifstream copy(test_dir_ / "test_config.json.broken");
+  EXPECT_EQ(std::string(std::istreambuf_iterator<char>(copy), {}), "second");
+  EXPECT_TRUE(std::filesystem::exists(path));
 }
 
 }  // namespace

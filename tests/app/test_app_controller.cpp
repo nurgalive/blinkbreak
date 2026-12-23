@@ -2126,6 +2126,77 @@ TEST_F(AppControllerTest, RestoreDefaultsBringsTheMessagesOfOneBreakTypeBack)
   EXPECT_EQ(harness_.GetConfig().short_break.messages, defaults.short_break.messages);
 }
 
+// --- Apps to ignore during calls ---
+
+/// The rows of the list, such as "obs64.exe ignored in use".
+std::vector<std::string> ShownCallApps(const slint::ComponentHandle<MainWindow>& window)
+{
+  std::vector<std::string> rows;
+  const auto model = window->get_call_apps();
+  for (std::size_t row = 0; row < model->row_count(); ++row)
+  {
+    const auto app = *model->row_data(row);
+    rows.push_back(ToStdString(app.name) + (app.ignored ? " ignored" : "") +
+                   (app.in_use ? " in use" : ""));
+  }
+  return rows;
+}
+
+/// Moves the switch of a row, as a click does.
+void ToggleCallApp(const slint::ComponentHandle<MainWindow>& window, std::size_t row)
+{
+  const auto model = window->get_call_apps();
+  auto app = *model->row_data(row);
+  app.ignored = !app.ignored;
+  model->set_row_data(row, app);
+  window->invoke_call_app_toggled(static_cast<int>(row));
+}
+
+TEST_F(AppControllerTest, TheAppsThatUseTheMicrophoneCanBeIgnored)
+{
+  harness_.Initialize(QuickConfig());
+  EXPECT_TRUE(ShownCallApps(Window()).empty());
+  Window()->set_current_tab(2);
+  harness_.SetDeviceApps(
+      {{.id = "zoom.exe"}, {.id = "obs64.exe", .in_use = true}, {.id = "MSTeams_8wekyb3d8bbwe"}});
+  harness_.AdvanceTime(1s);
+  EXPECT_THAT(ShownCallApps(Window()), ElementsAre("MSTeams", "obs64.exe in use", "zoom.exe"));
+
+  ToggleCallApp(Window(), 1);
+  EXPECT_THAT(harness_.GetConfig().notification.calls_ignored_apps, ElementsAre("obs64.exe"));
+  EXPECT_THAT(ShownCallApps(Window()),
+              ElementsAre("MSTeams", "obs64.exe ignored in use", "zoom.exe"));
+  const auto saved = ConfigManager().Load(harness_.GetConfigPath());
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_THAT(saved->notification.calls_ignored_apps, ElementsAre("obs64.exe"));
+
+  ToggleCallApp(Window(), 0);
+  ToggleCallApp(Window(), 1);
+  EXPECT_THAT(harness_.GetConfig().notification.calls_ignored_apps,
+              ElementsAre("MSTeams_8wekyb3d8bbwe"));
+}
+
+// Windows forgets an app, or it was used long ago. Turning its switch off must not take the row
+// away under the mouse.
+TEST_F(AppControllerTest, AnIgnoredAppStaysInTheListWithoutARecord)
+{
+  auto config = QuickConfig();
+  config.notification.calls_ignored_apps = {"Recorder.exe"};
+  harness_.Initialize(config);
+  EXPECT_THAT(ShownCallApps(Window()), ElementsAre("Recorder.exe ignored"));
+
+  Window()->set_current_tab(2);
+  harness_.SetDeviceApps({{.id = "recorder.exe", .in_use = true}});
+  harness_.AdvanceTime(1s);
+  EXPECT_THAT(ShownCallApps(Window()), ElementsAre("Recorder.exe ignored in use"));
+
+  harness_.SetDeviceApps({});
+  ToggleCallApp(Window(), 0);
+  harness_.AdvanceTime(1s);
+  EXPECT_THAT(ShownCallApps(Window()), ElementsAre("Recorder.exe"));
+  EXPECT_TRUE(harness_.GetConfig().notification.calls_ignored_apps.empty());
+}
+
 // --- Statistics turned off ---
 
 TEST_F(AppControllerTest, NothingIsRecordedWhileStatisticsAreOff)

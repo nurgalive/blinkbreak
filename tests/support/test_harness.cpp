@@ -439,6 +439,11 @@ void TestHarness::SetInCall(bool in_call)
   call_detector_->SetInCall(in_call);
 }
 
+void TestHarness::SetDeviceApps(std::vector<platform::DeviceApp> apps)
+{
+  call_detector_->SetApps(std::move(apps));
+}
+
 void TestHarness::SetDndState(platform::DndState state)
 {
   dnd_detector_->SetState(state);

@@ -56,7 +56,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 782 tests: 780 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 793 tests: 791 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -407,3 +407,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Display:** the Timer tab and the tray say "Short break after the call" while a break waits. The log names the app that uses the microphone or camera, in case one never lets go of it.
 - **Setting:** **Hold breaks during calls** (`notification.hold_during_calls`), on by default.
 - **Validation:** 27 new tests, in the full run under [Status](#status). clang-tidy has 0 findings. In a real Teams call, the Release build with short intervals and a scratch profile held a short and a long break, and the tray menu said so. In everyday use, a Teams call and a later use of the microphone by OBS each ended with a short break waiting: the warning came 50 seconds after the end, the break after 60. The settings row was checked in an off-screen render.
+- **Follow-up (2026-12-23): apps to ignore.** An app that keeps the microphone open, such as a recorder that is always running, held every break back for as long as it ran, without a word. The settings tab now lists the apps that used the microphone or camera in the last 30 days, from the same record, with a switch each and a note at the one that uses them now. An ignored app is no call (`notification.calls_ignored_apps`, by file name or package name). The detector's poll reads all of the record for that, which it already did whenever there was no call. The rows are sorted by name and never leave the list while the app runs, so that no switch moves or goes away under the mouse. 11 new tests; clang-tidy has 0 findings. In the Release build with a scratch profile, switching on the app that held the microphone ended the call at once, and with it ignored from the start two breaks came on time on all 4 monitors.

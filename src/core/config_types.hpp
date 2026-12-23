@@ -58,6 +58,8 @@ struct NotificationConfig
   bool respect_dnd = true;               ///< Respect Do Not Disturb mode.
   bool respect_fullscreen = false;       ///< Respect full-screen app detection (QUNS_BUSY).
   bool hold_during_calls = true;         ///< Hold breaks back until a call is over.
+  /// Apps that can use the microphone and camera without being a call; see app_id.hpp.
+  std::vector<std::string> calls_ignored_apps;
 
   bool operator==(const NotificationConfig&) const = default;
 };
@@ -155,7 +157,8 @@ struct glz::meta<blinkbreak::NotificationConfig>
   using T = blinkbreak::NotificationConfig;
   static constexpr auto value = glz::object(
       "enabled", &T::enabled, "warning_seconds", &T::warning_time, "respect_dnd", &T::respect_dnd,
-      "respect_fullscreen", &T::respect_fullscreen, "hold_during_calls", &T::hold_during_calls);
+      "respect_fullscreen", &T::respect_fullscreen, "hold_during_calls", &T::hold_during_calls,
+      "calls_ignored_apps", &T::calls_ignored_apps);
 };
 
 template <>

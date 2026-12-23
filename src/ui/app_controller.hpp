@@ -49,6 +49,7 @@ class MainWindow;
 struct StatisticsCalendarDay;
 struct StatisticsCalendarMonth;
 struct StatisticsColumn;
+struct CallApp;
 }  // namespace blinkbreak_main_window_ui
 
 namespace blinkbreak
@@ -248,6 +249,14 @@ public:
 
   /// @brief Shows an error below the messages of a break type; an empty text removes it.
   void ShowMessagesError(BreakType type, const std::string& error);
+
+  /// @brief Shows the apps that used the microphone or camera lately, and those that are ignored.
+  /// @details An app that is in the list stays there until the app ends, so that a click cannot
+  /// remove its own switch. UI thread.
+  void ShowCallApps();
+
+  /// @brief Saves whether the app in a row of that list is ignored, as its switch shows.
+  void OnCallAppToggled(int row);
 
   /// @brief Plays the sound that is chosen in the settings tab.
   void OnPreviewSound();
@@ -517,6 +526,10 @@ private:
   std::string config_notice_;
   MessageEditor short_messages_;
   MessageEditor long_messages_;
+  /// The apps in the settings tab that can be ignored during calls, and the id of each row. Used
+  /// on the UI thread only.
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::CallApp>> call_apps_model_;
+  std::vector<std::string> call_app_ids_;
   std::filesystem::path config_path_;
 
   std::unique_ptr<slint::ComponentHandle<MainWindow>> main_window_;

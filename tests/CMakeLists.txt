@@ -15,6 +15,7 @@ add_executable(blinkbreak_tests
     unit/test_notification.cpp
     unit/test_dnd_detector.cpp
     unit/test_call_detector.cpp
+    unit/test_app_id.cpp
     unit/test_tray_icon.cpp
     unit/test_single_instance.cpp
     unit/test_launch_at_login.cpp

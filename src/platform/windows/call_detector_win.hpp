@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 /// @file call_detector_win.hpp
-/// @brief Finds out from Windows' own record whether an app uses the microphone or camera.
+/// @brief Finds out from Windows' own record which apps use the microphone or camera.
 
 #ifndef BLINKBREAK_PLATFORM_WINDOWS_CALL_DETECTOR_WIN_HPP
 #define BLINKBREAK_PLATFORM_WINDOWS_CALL_DETECTOR_WIN_HPP
@@ -13,22 +13,29 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "platform/platform_interface.hpp"
 
 namespace blinkbreak::platform
 {
 
-/// @brief Finds an app that is using a device, in the record that Windows keeps of each use.
-/// @param store_path The record of one device, a key under HKEY_CURRENT_USER.
-/// @param boot_time When Windows started, as a FILETIME value. A use that began before that and
-///        has no end was cut off with the power.
-/// @return The name of the app, or nullopt if no app uses the device.
-[[nodiscard]] std::optional<std::string> FindDeviceUser(const std::wstring& store_path,
-                                                        std::uint64_t boot_time);
+/// @brief The times that decide which uses count, as FILETIME values.
+struct DeviceUseTimes
+{
+  /// When Windows started. A use that began before that and has no end was cut off with the power.
+  std::uint64_t boot = 0;
+  /// Apps that began their latest use before this are left out.
+  std::uint64_t oldest = 0;
+};
+
+/// @brief Reads the apps from the record that Windows keeps of each use of a device.
+/// @param stores The records of the devices, keys under HKEY_CURRENT_USER.
+/// @return Each app once, even if it is in several records or was started from several folders.
+[[nodiscard]] std::vector<DeviceApp> ReadDeviceApps(const std::vector<std::wstring>& stores,
+                                                    const DeviceUseTimes& times);
 
 /// @brief Windows implementation of ICallDetector.
 ///
@@ -38,13 +45,14 @@ namespace blinkbreak::platform
 class CallDetectorWin : public ICallDetector
 {
 public:
-  /// @brief Names an app that uses the microphone or camera now. Runs on the poll thread.
-  using DeviceUserQuery = std::function<std::optional<std::string>()>;
+  /// @brief Finds the apps that use the microphone or camera, or did lately. Runs on the poll
+  /// thread.
+  using DeviceAppsQuery = std::function<std::vector<DeviceApp>()>;
 
   /// @brief Constructs the detector.
   /// @param query Replaces the OS query, for tests; empty queries the OS.
   /// @param interval The time between two polls.
-  explicit CallDetectorWin(DeviceUserQuery query = {},
+  explicit CallDetectorWin(DeviceAppsQuery query = {},
                            std::chrono::milliseconds interval = std::chrono::seconds(2));
   ~CallDetectorWin() override;
 
@@ -58,6 +66,8 @@ public:
   void Stop() override;
   [[nodiscard]] bool IsRunning() const override;
   [[nodiscard]] bool IsInCall() const override;
+  void SetIgnoredApps(std::vector<std::string> ids) override;
+  [[nodiscard]] std::vector<DeviceApp> GetApps() const override;
 
 private:
   /// @brief Stops monitoring; also for the destructor, which must not call a virtual function.
@@ -66,12 +76,17 @@ private:
   /// @brief Polls until Stop().
   void PollThread();
 
-  const DeviceUserQuery query_;  ///< Replaces the OS query, unless empty.
+  /// @brief Works out from the apps whether there is a call. Call it with mutex_ held.
+  void UpdateCallLocked();
+
+  const DeviceAppsQuery query_;  ///< Replaces the OS query, unless empty.
   const std::chrono::milliseconds interval_;
   std::atomic<bool> in_call_{false};
   std::atomic<bool> running_{false};
-  std::mutex mutex_;                 ///< Guards the wait between two polls.
+  mutable std::mutex mutex_;         ///< Guards the lists and the wait between two polls.
   std::condition_variable stopped_;  ///< Notified by Stop().
+  std::vector<DeviceApp> apps_;      ///< What the latest poll found.
+  std::vector<std::string> ignored_apps_;
   std::thread poll_thread_;
 };
 

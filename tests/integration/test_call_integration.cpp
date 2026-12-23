@@ -177,4 +177,25 @@ TEST_F(CallIntegrationTest, ALockDuringTheCallTakesTheHeldBreak)
   EXPECT_FALSE(harness_.IsBreakActive()) << "it was taken while the PC was locked";
 }
 
+/// @test A recorder that keeps the microphone open all day must not stop the breaks all day.
+TEST_F(CallIntegrationTest, AnIgnoredAppHoldsNoBreaksBack)
+{
+  harness_.SetDeviceApps({{.id = "obs64.exe", .in_use = true}});
+  harness_.AdvanceTime(130s);
+  ASSERT_EQ(Controller().GetStatusText(), "Short break after the call");
+
+  AppConfig config = harness_.GetConfig();
+  config.notification.calls_ignored_apps = {"obs64.exe"};
+  ASSERT_TRUE(Controller().UpdateConfig(config).empty());
+  harness_.AdvanceTime(1s);
+  EXPECT_EQ(Controller().GetStatusText(), "Running");
+  harness_.AdvanceTime(61s);
+  EXPECT_TRUE(harness_.IsBreakActive()) << "it comes after the same minute";
+
+  harness_.AdvanceTime(10s);
+  harness_.SetDeviceApps({{.id = "obs64.exe", .in_use = true}, {.id = "zoom.exe", .in_use = true}});
+  harness_.AdvanceTime(130s);
+  EXPECT_EQ(Controller().GetStatusText(), "Short break after the call") << "a real call counts";
+}
+
 }  // namespace blinkbreak::testing

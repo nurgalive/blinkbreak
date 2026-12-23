@@ -652,15 +652,26 @@ public:
   void Start() override { running_ = true; }
   void Stop() override { running_ = false; }
   [[nodiscard]] bool IsRunning() const override { return running_; }
-  [[nodiscard]] bool IsInCall() const override { return running_ && in_call_; }
+  [[nodiscard]] bool IsInCall() const override
+  {
+    return running_ &&
+           std::ranges::any_of(apps_, [this](const platform::DeviceApp& app)
+                               { return app.in_use && !std::ranges::contains(ignored_, app.id); });
+  }
+  void SetIgnoredApps(std::vector<std::string> ids) override { ignored_ = std::move(ids); }
+  [[nodiscard]] std::vector<platform::DeviceApp> GetApps() const override { return apps_; }
 
   // --- Test control methods ---
 
-  void SetInCall(bool in_call) { in_call_ = in_call; }
+  /// @brief Starts or ends a call with zoom.exe, as the only app.
+  void SetInCall(bool in_call) { apps_ = {{.id = "zoom.exe", .in_use = in_call}}; }
+
+  void SetApps(std::vector<platform::DeviceApp> apps) { apps_ = std::move(apps); }
 
 private:
   bool running_ = false;
-  bool in_call_ = false;
+  std::vector<platform::DeviceApp> apps_;
+  std::vector<std::string> ignored_;
 };
 
 /// @brief Mock tray icon for integration testing.

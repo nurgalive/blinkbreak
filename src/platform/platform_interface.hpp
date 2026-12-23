@@ -382,6 +382,15 @@ std::unique_ptr<IDndDetector> CreateDndDetector();
 // Call Detection
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// @brief An app that has used the microphone or camera.
+struct DeviceApp
+{
+  std::string id;       ///< "zoom.exe", or the package family name of an app from the Store.
+  bool in_use = false;  ///< Whether it uses one of them now.
+
+  bool operator==(const DeviceApp&) const = default;
+};
+
 /// @brief Finds out whether the user is in a call: whether an app uses the microphone or camera.
 class ICallDetector
 {
@@ -402,6 +411,13 @@ public:
   /// Safe to call from any thread and never blocks.
   /// @return True during a call, false while the detector is stopped.
   [[nodiscard]] virtual bool IsInCall() const = 0;
+
+  /// @brief Sets the apps whose use of the microphone and camera is no call. Takes effect at once.
+  virtual void SetIgnoredApps(std::vector<std::string> ids) = 0;
+
+  /// @brief Gets the apps that the latest poll found, without querying the OS.
+  /// @return The apps that used the microphone or camera lately, ignored ones too.
+  [[nodiscard]] virtual std::vector<DeviceApp> GetApps() const = 0;
 };
 
 /// @brief Creates platform-specific call detector implementation.

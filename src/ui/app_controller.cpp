@@ -23,6 +23,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "blinkbreak/app_id.hpp"
 #include "blinkbreak/path_text.hpp"
 #include "blinkbreak/version.hpp"
 #include "core/break_sounds.hpp"
@@ -61,6 +62,7 @@ std::unique_ptr<T> CreateWith(const std::function<std::unique_ptr<T>()>& factory
   return factory ? factory() : fallback();
 }
 
+using blinkbreak_main_window_ui::CallApp;
 using blinkbreak_main_window_ui::StatisticsCalendarDay;
 using blinkbreak_main_window_ui::StatisticsCalendarMonth;
 using blinkbreak_main_window_ui::StatisticsColumn;
@@ -324,6 +326,10 @@ bool AppController::Initialize()
   EnsureDndDetectorState(config_.notification.respect_dnd ||
                          config_.notification.respect_fullscreen);
   call_detector_ = CreateWith(options_.platform.call_detector, &platform::CreateCallDetector);
+  if (call_detector_)
+  {
+    call_detector_->SetIgnoredApps(config_.notification.calls_ignored_apps);
+  }
   EnsureCallDetectorState(config_.notification.hold_during_calls);
 
   scheduler_->SetOnBreakStart(
@@ -512,6 +518,9 @@ bool AppController::Initialize()
   ui->on_preview_sound([this] { OnPreviewSound(); });
   ui->on_preview_break([this] { OnPreviewBreak(); });
   WireMessageEditors();
+  call_apps_model_ = std::make_shared<slint::VectorModel<CallApp>>();
+  ui->set_call_apps(call_apps_model_);
+  ui->on_call_app_toggled([this](int row) { OnCallAppToggled(row); });
   auto sound_names = std::make_shared<slint::VectorModel<slint::SharedString>>();
   for (const BreakSound& sound : kBreakSounds)
   {
@@ -1213,6 +1222,7 @@ void AppController::PopulateSettingsTab()
   ClearSettingsErrors();
   ShowMessages(BreakType::kShort);
   ShowMessages(BreakType::kLong);
+  ShowCallApps();
 }
 
 void AppController::ClearSettingsErrors()
@@ -1531,6 +1541,64 @@ void AppController::ShowMessagesError(BreakType type, const std::string& error)
   }
 }
 
+void AppController::ShowCallApps()
+{
+  const auto apps = call_detector_ ? call_detector_->GetApps() : std::vector<platform::DeviceApp>{};
+  const auto ignored = GetConfig().notification.calls_ignored_apps;
+
+  const auto add = [this](const std::string& id)
+  {
+    if (std::ranges::none_of(call_app_ids_,
+                             [&](const std::string& known) { return IsSameApp(known, id); }))
+    {
+      call_app_ids_.push_back(id);
+    }
+  };
+  std::ranges::for_each(apps, add, &platform::DeviceApp::id);
+  std::ranges::for_each(ignored, add);
+  // By name, so that the switches do not change places when an app is used.
+  std::ranges::sort(call_app_ids_, {},
+                    [](const std::string& id) { return ToLowerCase(AppLabel(id)); });
+
+  ShowRows(*call_apps_model_, call_app_ids_,
+           [&](const std::string& id)
+           {
+             const auto is_this_app = [&](const std::string& other)
+             { return IsSameApp(other, id); };
+             CallApp row{};
+             row.name = slint::SharedString(AppLabel(id));
+             row.ignored = std::ranges::any_of(ignored, is_this_app);
+             row.in_use = std::ranges::any_of(apps, [&](const platform::DeviceApp& app)
+                                              { return app.in_use && is_this_app(app.id); });
+             return row;
+           });
+}
+
+void AppController::OnCallAppToggled(int row)
+{
+  const auto index = static_cast<std::size_t>(row);
+  const auto shown = call_apps_model_->row_data(index);
+  if (!shown || index >= call_app_ids_.size())
+  {
+    return;
+  }
+
+  const std::string& id = call_app_ids_[index];
+  AppConfig updated = GetConfig();
+  auto& ignored = updated.notification.calls_ignored_apps;
+  std::erase_if(ignored, [&](const std::string& other) { return IsSameApp(other, id); });
+  if (shown->ignored)
+  {
+    ignored.push_back(id);
+  }
+  (*main_window_)->set_validation_error(slint::SharedString(config_notice_));
+  if (const auto errors = UpdateConfig(updated); !errors.empty())
+  {
+    ShowSettingsError(errors[0]);
+  }
+  ShowCallApps();
+}
+
 void AppController::OnPreviewSound()
 {
   if (!main_window_ || !sound_player_)
@@ -1590,6 +1658,10 @@ void AppController::ApplyConfig(const AppConfig& updated)
 
   EnsureDndDetectorState(updated.notification.respect_dnd ||
                          updated.notification.respect_fullscreen);
+  if (call_detector_)
+  {
+    call_detector_->SetIgnoredApps(updated.notification.calls_ignored_apps);
+  }
   EnsureCallDetectorState(updated.notification.hold_during_calls);
   if (updated.notification.enabled)
   {
@@ -2282,6 +2354,10 @@ void AppController::UpdateUI()
   ui->set_idle_time(slint::SharedString(idle_time));
 
   UpdateStatisticsView();
+  if (ui->get_current_tab() == kSettingsTab)
+  {
+    ShowCallApps();
+  }
 }
 
 void AppController::UpdateStatisticsView()

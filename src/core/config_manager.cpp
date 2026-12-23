@@ -366,6 +366,7 @@ AppConfig ConfigManager::GetDefault()
   config.notification.respect_dnd = true;
   config.notification.respect_fullscreen = false;
   config.notification.hold_during_calls = true;
+  config.notification.calls_ignored_apps = {};
 
   config.theme.follow_system = true;
   config.theme.dark_mode = false;

@@ -21,6 +21,7 @@ namespace blinkbreak::ui_test
 {
 namespace
 {
+using ui_test_main_window::CallApp;
 using ui_test_main_window::MainWindow;
 
 constexpr const char* kTabKey = "\t";
@@ -816,6 +817,75 @@ TEST(SettingsViewUiTest, MessagesOfABreakTypeThatIsOffCannotBeEdited)
 
   EXPECT_EQ(ToStdString(*short_messages->row_data(0)), "short");
   EXPECT_NE(ToStdString(*long_messages->row_data(0)), "long");
+}
+
+std::shared_ptr<slint::VectorModel<CallApp>> MakeCallApps(const std::vector<std::string>& names)
+{
+  auto apps = std::make_shared<slint::VectorModel<CallApp>>();
+  for (const std::string& name : names)
+  {
+    CallApp app{};
+    app.name = slint::SharedString(name);
+    apps->push_back(app);
+  }
+  return apps;
+}
+
+/// Presses Space in one field after the other until a switch in the list of apps was changed.
+/// @return The rows that were reported.
+std::shared_ptr<std::vector<int>> WalkToTheCallApps(
+    const slint::ComponentHandle<MainWindow>& window)
+{
+  auto toggled = std::make_shared<std::vector<int>>();
+  window->on_call_app_toggled([toggled](int row) { toggled->push_back(row); });
+  EXPECT_TRUE(FocusFirstSwitch(window));
+  for (int step = 0; step < kFieldCount && toggled->empty(); ++step)
+  {
+    PressKey(window, kTabKey);
+    PressKey(window, kSpaceKey);
+  }
+  return toggled;
+}
+
+TEST(SettingsViewUiTest, AnAppToIgnoreReportsItsRowAndFollowsTheList)
+{
+  auto window = MainWindow::create();
+  const auto apps = MakeCallApps({"obs64.exe", "zoom.exe"});
+  window->set_call_apps(apps);
+  // The walk turns it on before it reaches the apps.
+  window->set_notification_hold_during_calls(false);
+  CallbackSpy settings_spy;
+
+  const auto toggled = WalkToTheCallApps(window);
+  EXPECT_EQ(*toggled, std::vector<int>{0});
+  EXPECT_TRUE(apps->row_data(0)->ignored);
+
+  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  PressKey(window, kTabKey);
+  PressKey(window, kSpaceKey);
+  EXPECT_EQ(*toggled, (std::vector<int>{0, 1}));
+  EXPECT_TRUE(apps->row_data(1)->ignored);
+
+  // C++ sets the row back when it cannot save the change. The switch has to show that.
+  CallApp row = *apps->row_data(1);
+  row.ignored = false;
+  apps->set_row_data(1, row);
+  PressKey(window, kSpaceKey);
+  EXPECT_TRUE(apps->row_data(1)->ignored);
+  EXPECT_EQ(settings_spy.count, 0) << "the list is saved through its own callback";
+}
+
+TEST(SettingsViewUiTest, AppsCannotBeIgnoredWhileCallsHoldNoBreaks)
+{
+  auto window = MainWindow::create();
+  const auto apps = MakeCallApps({"obs64.exe"});
+  window->set_call_apps(apps);
+
+  // The walk turns holding breaks off before it reaches the app.
+  EXPECT_TRUE(WalkToTheCallApps(window)->empty());
+
+  EXPECT_FALSE(window->get_notification_hold_during_calls());
+  EXPECT_FALSE(apps->row_data(0)->ignored);
 }
 
 /// Turns the sound on with the keyboard, which leaves the focus on its switch.

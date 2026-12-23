@@ -91,6 +91,7 @@ TEST_F(ConfigManagerTest, NotificationConfigDefaults)
   EXPECT_TRUE(config.notification.respect_dnd);
   EXPECT_FALSE(config.notification.respect_fullscreen);
   EXPECT_TRUE(config.notification.hold_during_calls);
+  EXPECT_TRUE(config.notification.calls_ignored_apps.empty());
 }
 
 /// @test A new install starts its breaks on launch and shows its window.

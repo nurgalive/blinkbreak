@@ -338,6 +338,15 @@ component MessagesRow inherits Rectangle {
     }
 }
 
+// An app that uses the microphone or camera, or did lately.
+export struct CallApp {
+    name: string,
+    // Its use of them is no call, so it holds no breaks back.
+    ignored: bool,
+    // It uses one of them now.
+    in-use: bool,
+}
+
 // A slider with its value shown next to it, rounded to a whole number.
 component SliderRow inherits SettingRow {
     in-out property <float> value;
@@ -391,6 +400,8 @@ export component SettingsView inherits Rectangle {
     callback add-message(bool, string) -> bool;
     callback undo-messages(bool);
     callback restore-messages(bool);
+    // The switch of an app in call-apps was changed; it is saved at once.
+    callback call-app-toggled(int);
 
     // The names of the sounds, set from C++.
     in property <[string]> sound-names;
@@ -427,6 +438,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> notification-respect-dnd: true;
     in-out property <bool> notification-respect-fullscreen: false;
     in-out property <bool> notification-hold-during-calls: true;
+    in property <[CallApp]> call-apps;
 
     in-out property <bool> idle-enabled: true;
     in-out property <string> idle-threshold-minutes: "3";
@@ -833,6 +845,25 @@ export component SettingsView inherits Rectangle {
                     checked <=> root.notification-hold-during-calls;
                     toggled => {
                         root.settings-changed();
+                    }
+                }
+
+                SettingRow {
+                    level: 1;
+                    enabled: root.notification-hold-during-calls;
+                    label: "Apps to ignore";
+                    hint: root.call-apps.length > 0 ? "They can keep the microphone or camera without holding breaks" : "Apps that use the microphone or camera will be listed here";
+                }
+
+                for app[index] in root.call-apps: SwitchRow {
+                    level: 2;
+                    enabled: root.notification-hold-during-calls;
+                    label: app.name;
+                    spoken-label: "Ignore " + app.name;
+                    hint: app.in-use ? "Uses the microphone or camera now" : "";
+                    checked <=> app.ignored;
+                    toggled => {
+                        root.call-app-toggled(index);
                     }
                 }
             }

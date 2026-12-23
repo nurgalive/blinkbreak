@@ -129,6 +129,9 @@ public:
   /// @brief Starts or ends a call. The controller notices with the next tick.
   void SetInCall(bool in_call);
 
+  /// @brief Sets the apps that use the microphone or camera, or did lately.
+  void SetDeviceApps(std::vector<platform::DeviceApp> apps);
+
   /// @brief Sets the DND detector's state.
   void SetDndState(platform::DndState state);
 

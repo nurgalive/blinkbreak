@@ -37,7 +37,8 @@
     "warning_seconds": 30,
     "respect_dnd": true,
     "respect_fullscreen": false,
-    "hold_during_calls": true
+    "hold_during_calls": true,
+    "calls_ignored_apps": []
   },
   "theme": {
     "follow_system": true,

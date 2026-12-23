@@ -11,7 +11,7 @@ import {
 } from "std-widgets.slint";
 
 import { AppColors } from "components/colors.slint";
-import { SettingsView } from "components/settings_dialog.slint";
+import { CallApp, SettingsView } from "components/settings_dialog.slint";
 import { StatCard, StatTile } from "components/stat_tile.slint";
 import { StatisticsCalendarDay, StatisticsCalendarMonth, StatisticsColumn, StatisticsSummary, StatisticsView } from "components/statistics_view.slint";
 import { TimerRing } from "components/timer_display.slint";
@@ -91,6 +91,8 @@ export component MainWindow inherits Window {
     callback add-message(bool, string) -> bool;
     callback undo-messages(bool);
     callback restore-messages(bool);
+    // The switch of an app in call-apps was changed.
+    callback call-app-toggled(int);
     // Opens a link from the About tab.
     callback open-url(string);
     // The Statistics tab: 0 for a week, 1 for a month, 2 for a year.
@@ -194,6 +196,7 @@ export component MainWindow inherits Window {
     in-out property <bool> notification-respect-dnd: true;
     in-out property <bool> notification-respect-fullscreen: false;
     in-out property <bool> notification-hold-during-calls: true;
+    in property <[CallApp]> call-apps;
     in-out property <bool> idle-enabled: true;
     in-out property <string> idle-threshold-minutes: "3";
     in-out property <bool> idle-pause-on-idle: true;
@@ -418,6 +421,7 @@ export component MainWindow inherits Window {
                 notification-respect-dnd <=> root.notification-respect-dnd;
                 notification-respect-fullscreen <=> root.notification-respect-fullscreen;
                 notification-hold-during-calls <=> root.notification-hold-during-calls;
+                call-apps: root.call-apps;
                 idle-enabled <=> root.idle-enabled;
                 idle-threshold-minutes <=> root.idle-threshold-minutes;
                 idle-pause-on-idle <=> root.idle-pause-on-idle;
@@ -466,6 +470,9 @@ export component MainWindow inherits Window {
                 }
                 restore-messages(long-breaks) => {
                     root.restore-messages(long-breaks);
+                }
+                call-app-toggled(index) => {
+                    root.call-app-toggled(index);
                 }
             }
         }

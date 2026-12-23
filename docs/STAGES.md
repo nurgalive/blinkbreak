@@ -83,7 +83,6 @@ Planned in Stage 12 but not done:
 
 Known problems:
 
-- Slint keeps about 1.8 KB of every window it has created, also of one that BlinkBreak's code never touched. With 4 monitors and 50 breaks a day that is 0.35 MB a day. Measured with Slint's testing backend; keeping the overlay windows between breaks would avoid it.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
@@ -386,6 +385,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Memory test:** the 50 MB are the target for the app in the tray. A new test runs the real `AppController` over 150 breaks on 4 monitors and checks the working set (34 MB) and the growth. It has no frame buffers, which come on top while a break is shown: 4 bytes for each pixel, 85 MB on the 4 monitors used here. A real break took the Release build from 43 to 128 MB, and back to 43 MB right after it. That probably explains the 57 MB average in the Stage 21 smoke test. The older memory tests measured reserved address space, which hides leaks; they now measure private memory, with a limit of 1 MB instead of 10.
 - **Validation:** `ctest --preset=debug`: 742 tests, 740 passed and the 2 system tests skipped. clang-tidy has 0 findings. The startup test did not fail in 60 runs, with 0.46 ms at most. Off-screen renders of the message list in both themes and at the minimum width. The app itself was not run with the new list, because a copy in daily use was running; that copy stayed at 42.9 MB in the tray for 15 minutes.
 - **Follow-up (2026-12-23):** the message list was tried in the Release build through UI Automation, with a scratch profile: removing and editing a message were saved at once, and Undo took both back.
+- **Follow-up (2026-12-23): Slint keeps no memory for each window.** The 1.8 KB per window noted here as a leak came from the measurement. Slint puts off some work for each new window until its timers run, which the event loop of the app does at once, but the tests never did. With the event loop, 200 and 2,400 windows leave the same 0.2 MB behind. `PumpSlintEvents()` now runs the timers too, and the memory test allows 0.5 MB in all instead of 3 KB per window.
 
 ## Stage 25: Locked PC Counts as Away
 

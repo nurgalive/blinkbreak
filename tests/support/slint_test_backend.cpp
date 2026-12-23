@@ -6,6 +6,7 @@
 
 #include "slint_test_backend.hpp"
 
+#include <slint-platform.h>
 #include <slint-testing.h>
 #include <slint.h>
 
@@ -45,6 +46,9 @@ void PumpSlintEvents()
     slint::invoke_from_event_loop([] { slint::quit_event_loop(); });
     slint::run_event_loop(slint::EventLoopMode::RunUntilQuit);
   }
+  // The testing backend leaves this out. Slint puts off some work for each new window until then,
+  // and keeps a little memory for it.
+  slint::platform::update_timers_and_animations();
   if (PendingUiTaskCount() > 0)
   {
     ADD_FAILURE() << PendingUiTaskCount() << " UI tasks still pending after " << kMaxPasses

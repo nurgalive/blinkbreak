@@ -362,8 +362,8 @@ TEST(AppMemoryTest, StaysSmallOverManyBreaks)
   constexpr size_t kMonitorCount = 4;
   // The target for the app in the tray.
   constexpr size_t kMaxWorkingSet = 50 * 1024 * 1024;
-  // Slint 1.19 keeps about 1.8 KB of every window it has created, also of an empty program's.
-  constexpr size_t kMaxGrowthPerWindow = 3 * 1024;
+  // The whole growth, for well over 500 windows: a leak of 1 KB for each of them is found.
+  constexpr size_t kMaxTotalGrowth = 512 * 1024;
 
   AppConfig config = blinkbreak::testing::TestHarness::DefaultTestConfig();
   config.short_break.interval = Duration(60);
@@ -398,7 +398,7 @@ TEST(AppMemoryTest, StaysSmallOverManyBreaks)
   const size_t growth = after.PrivateUsage > before ? after.PrivateUsage - before : 0;
   RecordProperty("GrowthPerWindowBytes", static_cast<int64_t>(growth / (breaks * kMonitorCount)));
   RecordProperty("WorkingSetBytes", static_cast<int64_t>(after.WorkingSetSize));
-  EXPECT_LT(growth, breaks * kMonitorCount * kMaxGrowthPerWindow)
+  EXPECT_LT(growth, kMaxTotalGrowth)
       << "Memory grew by " << FormatBytes(growth) << " over " << breaks << " breaks";
   EXPECT_LT(after.WorkingSetSize, kMaxWorkingSet)
       << "The working set is " << FormatBytes(after.WorkingSetSize);

@@ -54,15 +54,14 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 23 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 727 tests: 725 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 24 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 742 tests: 740 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
 Left over from Stage 22:
 
 - Choose which of the five end sounds stay. Nobody has listened to them yet.
-- See whether the text box for the messages is enough, or whether it needs a list editor.
-- A real sleep and wake-up, and the text box with a screen reader, were not tried.
+- A real sleep and wake-up, and the message list with a screen reader, were not tried.
 
 Before a public release:
 
@@ -374,5 +373,8 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 ## Stage 24: Message List, Startup and Memory Tests
 
 - **Goal:** break messages that are easier to edit, and the two problems with the performance tests. All five end sounds stay.
+- **Message list:** each message has a field of its own and a Remove button, and an empty field below adds another. The text box from Stage 22 was hard to edit. A change is saved at once on Enter or when the field loses the focus, without the rest of the settings form, so an invalid number elsewhere does not hold it back. The last message cannot be removed.
+- **Undo** takes back the changes to a list one by one, also Remove and Restore defaults, up to 50 steps for each break type. It lasts until the app quits: a history in a file would need a view of its own to be of use.
 - **Startup test:** `perf_StartupTest.CoreComponentInitialization` went over its 10 ms in 3 of 60 runs. The time was not the console, but the first `std::random_device` of the process, which took 3 to 6 ms. `MessageProvider` created one for a random order that the app never uses. It now does so only for a shuffle, so the app starts faster too: the core needs 0.15 ms instead of 4 ms. The startup tests also use a null sink, like the CPU tests.
 - **Memory test:** the 50 MB are the target for the app in the tray. A new test runs the real `AppController` over 150 breaks on 4 monitors and checks the working set (34 MB) and the growth. It has no frame buffers, which come on top while a break is shown: 4 bytes for each pixel, 85 MB on the 4 monitors used here. A real break took the Release build from 43 to 128 MB, and back to 43 MB right after it. That probably explains the 57 MB average in the Stage 21 smoke test. The older memory tests measured reserved address space, which hides leaks; they now measure private memory, with a limit of 1 MB instead of 10.
+- **Validation:** `ctest --preset=debug`: 742 tests, 740 passed and the 2 system tests skipped. clang-tidy has 0 findings. The startup test did not fail in 60 runs, with 0.46 ms at most. Off-screen renders of the message list in both themes and at the minimum width. The app itself was not run with the new list, because a copy in daily use was running; that copy stayed at 42.9 MB in the tray for 15 minutes.

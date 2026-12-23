@@ -7,6 +7,7 @@ add_executable(blinkbreak_tests
     unit/test_state_machine.cpp
     unit/test_config_manager.cpp
     unit/test_settings_form.cpp
+    unit/test_message_list.cpp
     unit/test_message_provider.cpp
     unit/test_break_scheduler.cpp
     unit/test_monitor_manager.cpp

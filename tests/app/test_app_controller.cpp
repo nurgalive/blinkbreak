@@ -1988,19 +1988,30 @@ TEST_F(AppControllerTest, SettingsTabPlaysAndSavesTheChosenSound)
 
 // --- Messages ---
 
-TEST_F(AppControllerTest, SettingsTabSavesTheMessagesAndTheNextBreakShowsThem)
+/// The messages that the fields of the settings tab show.
+std::vector<std::string> Shown(const std::shared_ptr<slint::Model<slint::SharedString>>& model)
+{
+  std::vector<std::string> messages;
+  for (std::size_t row = 0; row < model->row_count(); ++row)
+  {
+    messages.push_back(ToStdString(*model->row_data(row)));
+  }
+  return messages;
+}
+
+TEST_F(AppControllerTest, AnEditedMessageIsSavedAndTheNextBreakShowsIt)
 {
   harness_.Initialize(QuickConfig());
-  EXPECT_EQ(ToStdString(Window()->get_short_messages()),
-            "Look away from the screen\nBlink your eyes");
+  EXPECT_THAT(Shown(Window()->get_short_messages()),
+              ElementsAre("Look away from the screen", "Blink your eyes"));
   harness_.AdvanceTime(20s);
 
-  Window()->set_short_messages("  Breathe in and out  \n\nRoll your shoulders\n");
-  Window()->invoke_settings_changed();
+  Window()->invoke_edit_message(false, 0, "  Breathe in and out ");
 
   EXPECT_THAT(harness_.GetConfig().short_break.messages,
-              ElementsAre("Breathe in and out", "Roll your shoulders"));
-  EXPECT_EQ(ToStdString(Window()->get_short_messages()), "Breathe in and out\nRoll your shoulders");
+              ElementsAre("Breathe in and out", "Blink your eyes"));
+  EXPECT_THAT(Shown(Window()->get_short_messages()),
+              ElementsAre("Breathe in and out", "Blink your eyes"));
   EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(40)) << "the timers go on";
 
   harness_.AdvanceTime(41s);
@@ -2008,16 +2019,97 @@ TEST_F(AppControllerTest, SettingsTabSavesTheMessagesAndTheNextBreakShowsThem)
   EXPECT_EQ(ToStdString(Overlays().front()->get_message()), "Breathe in and out");
 }
 
-TEST_F(AppControllerTest, SettingsTabNeedsAtLeastOneMessage)
+TEST_F(AppControllerTest, MessagesCanBeAddedAndRemoved)
 {
   harness_.Initialize(QuickConfig());
 
-  Window()->set_short_messages(" \n ");
-  Window()->invoke_settings_changed();
+  EXPECT_TRUE(Window()->invoke_add_message(false, "Roll your shoulders"));
+  Window()->invoke_remove_message(false, 0);
+
+  EXPECT_THAT(harness_.GetConfig().short_break.messages,
+              ElementsAre("Blink your eyes", "Roll your shoulders"));
+  EXPECT_THAT(Shown(Window()->get_short_messages()),
+              ElementsAre("Blink your eyes", "Roll your shoulders"));
+  EXPECT_EQ(harness_.GetConfig().long_break.messages, QuickConfig().long_break.messages);
+}
+
+TEST_F(AppControllerTest, UndoTakesBackOneMessageChangeAfterTheOther)
+{
+  harness_.Initialize(QuickConfig());
+  const auto original = QuickConfig().short_break.messages;
+  EXPECT_FALSE(Window()->get_short_messages_can_undo());
+
+  Window()->invoke_edit_message(false, 1, "Close your eyes");
+  const auto edited = harness_.GetConfig().short_break.messages;
+  Window()->invoke_remove_message(false, 0);
+  const auto removed = harness_.GetConfig().short_break.messages;
+  Window()->invoke_restore_messages(false);
+  EXPECT_EQ(harness_.GetConfig().short_break.messages,
+            ConfigManager::GetDefault().short_break.messages);
+  EXPECT_TRUE(Window()->get_short_messages_can_undo());
+  EXPECT_FALSE(Window()->get_long_messages_can_undo()) << "each break type has its own changes";
+
+  for (const auto& expected : {removed, edited, original})
+  {
+    Window()->invoke_undo_messages(false);
+    EXPECT_EQ(harness_.GetConfig().short_break.messages, expected);
+    EXPECT_EQ(Shown(Window()->get_short_messages()), expected);
+  }
+  EXPECT_FALSE(Window()->get_short_messages_can_undo());
+
+  Window()->invoke_undo_messages(false);
+  EXPECT_EQ(harness_.GetConfig().short_break.messages, original);
+}
+
+// Every field commits when it loses the focus, also when nothing was typed.
+TEST_F(AppControllerTest, VisitingAMessageFieldIsNoChangeToTakeBack)
+{
+  harness_.Initialize(QuickConfig());
+
+  Window()->invoke_edit_message(false, 0, "Look away from the screen");
+  EXPECT_TRUE(Window()->invoke_add_message(false, "  "));
+
+  EXPECT_FALSE(Window()->get_short_messages_can_undo());
+  EXPECT_EQ(harness_.GetConfig().short_break.messages, QuickConfig().short_break.messages);
+}
+
+TEST_F(AppControllerTest, SettingsTabNeedsAtLeastOneMessage)
+{
+  harness_.Initialize(QuickConfig());
+  Window()->invoke_remove_message(false, 0);
+
+  Window()->invoke_edit_message(false, 0, " ");
 
   EXPECT_FALSE(ToStdString(Window()->get_short_messages_error()).empty());
   EXPECT_TRUE(ToStdString(Window()->get_long_messages_error()).empty());
-  EXPECT_EQ(harness_.GetConfig().short_break.messages.size(), 2U);
+  EXPECT_THAT(harness_.GetConfig().short_break.messages, ElementsAre("Blink your eyes"));
+
+  Window()->invoke_edit_message(false, 0, "Blink");
+  EXPECT_TRUE(ToStdString(Window()->get_short_messages_error()).empty());
+}
+
+TEST_F(AppControllerTest, AMessageThatIsTooLongIsNotAdded)
+{
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_FALSE(Window()->invoke_add_message(true, slint::SharedString(std::string(201, 'x'))));
+
+  EXPECT_FALSE(ToStdString(Window()->get_long_messages_error()).empty());
+  EXPECT_EQ(harness_.GetConfig().long_break.messages, QuickConfig().long_break.messages);
+}
+
+// A number that is not finished yet must not keep the messages from being saved, or be lost.
+TEST_F(AppControllerTest, MessagesAreSavedWhileAnotherFieldIsInvalid)
+{
+  harness_.Initialize(QuickConfig());
+  Window()->set_short_interval_minutes("abc");
+  Window()->invoke_settings_changed();
+
+  EXPECT_TRUE(Window()->invoke_add_message(true, "Open a window"));
+
+  EXPECT_THAT(harness_.GetConfig().long_break.messages, Contains("Open a window"));
+  EXPECT_EQ(ToStdString(Window()->get_short_interval_minutes()), "abc");
+  EXPECT_FALSE(ToStdString(Window()->get_short_interval_error()).empty());
 }
 
 TEST_F(AppControllerTest, RestoreDefaultsBringsTheMessagesOfOneBreakTypeBack)

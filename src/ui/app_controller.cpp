@@ -496,7 +496,7 @@ bool AppController::Initialize()
   ui->on_settings_changed([this] { OnSaveSettings(); });
   ui->on_preview_sound([this] { OnPreviewSound(); });
   ui->on_preview_break([this] { OnPreviewBreak(); });
-  ui->on_restore_messages([this](bool long_breaks) { OnRestoreMessages(long_breaks); });
+  WireMessageEditors();
   auto sound_names = std::make_shared<slint::VectorModel<slint::SharedString>>();
   for (const BreakSound& sound : kBreakSounds)
   {
@@ -1162,11 +1162,9 @@ void AppController::PopulateSettingsTab()
   window->set_short_enabled(form.short_enabled);
   window->set_short_interval_minutes(slint::SharedString(form.short_interval_minutes));
   window->set_short_duration_seconds(slint::SharedString(form.short_duration_seconds));
-  window->set_short_messages(slint::SharedString(form.short_messages));
   window->set_long_enabled(form.long_enabled);
   window->set_long_interval_minutes(slint::SharedString(form.long_interval_minutes));
   window->set_long_duration_minutes(slint::SharedString(form.long_duration_minutes));
-  window->set_long_messages(slint::SharedString(form.long_messages));
   window->set_snooze_duration_minutes(slint::SharedString(form.snooze_duration_minutes));
   window->set_overlay_all_monitors(form.overlay_all_monitors);
   window->set_overlay_dimming(static_cast<float>(form.overlay_dimming_percent));
@@ -1197,6 +1195,8 @@ void AppController::PopulateSettingsTab()
   // Windows keeps this setting, and Task Manager can change it while the app runs.
   window->set_start_with_windows(launch_at_login_ && launch_at_login_->IsEnabled());
   ClearSettingsErrors();
+  ShowMessages(BreakType::kShort);
+  ShowMessages(BreakType::kLong);
 }
 
 void AppController::ClearSettingsErrors()
@@ -1205,10 +1205,8 @@ void AppController::ClearSettingsErrors()
   window->set_validation_error(slint::SharedString(config_notice_));
   window->set_short_interval_error(slint::SharedString(""));
   window->set_short_duration_error(slint::SharedString(""));
-  window->set_short_messages_error(slint::SharedString(""));
   window->set_long_interval_error(slint::SharedString(""));
   window->set_long_duration_error(slint::SharedString(""));
-  window->set_long_messages_error(slint::SharedString(""));
   window->set_tomorrow_starts_at_error(slint::SharedString(""));
   window->set_snooze_duration_error(slint::SharedString(""));
   window->set_notification_warning_error(slint::SharedString(""));
@@ -1229,14 +1227,6 @@ void AppController::ShowSettingsError(const ConfigError& error)
   else if (error.field == "short_break.duration")
   {
     window->set_short_duration_error(message);
-  }
-  else if (error.field == "short_break.messages")
-  {
-    window->set_short_messages_error(message);
-  }
-  else if (error.field == "long_break.messages")
-  {
-    window->set_long_messages_error(message);
   }
   else if (error.field == "pause.tomorrow_starts_at")
   {
@@ -1313,11 +1303,9 @@ void AppController::OnSaveSettings()
       .short_enabled = window->get_short_enabled(),
       .short_interval_minutes = ToStdString(window->get_short_interval_minutes()),
       .short_duration_seconds = ToStdString(window->get_short_duration_seconds()),
-      .short_messages = ToStdString(window->get_short_messages()),
       .long_enabled = window->get_long_enabled(),
       .long_interval_minutes = ToStdString(window->get_long_interval_minutes()),
       .long_duration_minutes = ToStdString(window->get_long_duration_minutes()),
-      .long_messages = ToStdString(window->get_long_messages()),
       .snooze_duration_minutes = ToStdString(window->get_snooze_duration_minutes()),
       .overlay_all_monitors = window->get_overlay_all_monitors(),
       .overlay_dimming_percent = static_cast<int>(std::lround(window->get_overlay_dimming())),
@@ -1363,40 +1351,167 @@ void AppController::OnSaveSettings()
     return;
   }
 
-  // Show what was saved: without empty lines and spaces around the messages, and "06:00" for
-  // "6:00".
-  const auto show = [&window](const std::string& saved, const std::string& shown, auto set)
+  // Show what was saved: "06:00" for "6:00".
+  if (applied->pause.tomorrow_starts_at != form.tomorrow_starts_at)
   {
-    if (saved != shown)
-    {
-      ((*window).*set)(slint::SharedString(saved));
-    }
-  };
-  show(MessagesText(applied->short_break.messages), form.short_messages,
-       &MainWindow::set_short_messages);
-  show(MessagesText(applied->long_break.messages), form.long_messages,
-       &MainWindow::set_long_messages);
-  show(applied->pause.tomorrow_starts_at, form.tomorrow_starts_at,
-       &MainWindow::set_tomorrow_starts_at);
+    window->set_tomorrow_starts_at(slint::SharedString(applied->pause.tomorrow_starts_at));
+  }
 }
 
-void AppController::OnRestoreMessages(bool long_breaks)
+void AppController::WireMessageEditors()
 {
-  if (!main_window_)
+  const auto type_of = [](bool long_breaks)
+  { return long_breaks ? BreakType::kLong : BreakType::kShort; };
+
+  auto& window = *main_window_;
+  window->set_short_messages(short_messages_.shown);
+  window->set_long_messages(long_messages_.shown);
+  window->on_add_message(
+      [this, type_of](bool long_breaks, const slint::SharedString& text)
+      {
+        const BreakType type = type_of(long_breaks);
+        return ChangeMessages(type, AddMessage(SavedMessages(type), ToStdString(text)));
+      });
+  window->on_edit_message(
+      [this, type_of](bool long_breaks, int index, const slint::SharedString& text)
+      {
+        const BreakType type = type_of(long_breaks);
+        ChangeMessages(type, EditMessage(SavedMessages(type), static_cast<std::size_t>(index),
+                                         ToStdString(text)));
+      });
+  window->on_remove_message(
+      [this, type_of](bool long_breaks, int index)
+      {
+        const BreakType type = type_of(long_breaks);
+        ChangeMessages(type, RemoveMessage(SavedMessages(type), static_cast<std::size_t>(index)));
+      });
+  window->on_restore_messages(
+      [this, type_of](bool long_breaks)
+      {
+        const AppConfig defaults = ConfigManager::GetDefault();
+        ChangeMessages(type_of(long_breaks),
+                       long_breaks ? defaults.long_break.messages : defaults.short_break.messages);
+      });
+  window->on_undo_messages([this, type_of](bool long_breaks)
+                           { UndoMessages(type_of(long_breaks)); });
+}
+
+AppController::MessageEditor& AppController::EditorOf(BreakType type)
+{
+  return type == BreakType::kLong ? long_messages_ : short_messages_;
+}
+
+MessageList AppController::SavedMessages(BreakType type) const
+{
+  std::lock_guard lock(mutex_);
+  return type == BreakType::kLong ? config_.long_break.messages : config_.short_break.messages;
+}
+
+bool AppController::ChangeMessages(BreakType type,
+                                   const std::expected<MessageList, std::string>& changed)
+{
+  constexpr std::size_t kMaxUndoSteps = 50;
+
+  if (!changed)
+  {
+    ShowMessagesError(type, changed.error());
+    return false;
+  }
+  if (MessageList before = SavedMessages(type); before != *changed)
+  {
+    if (!SaveMessages(type, *changed))
+    {
+      return false;
+    }
+    auto& undo = EditorOf(type).undo;
+    undo.push_back(std::move(before));
+    if (undo.size() > kMaxUndoSteps)
+    {
+      undo.pop_front();
+    }
+  }
+  ShowMessages(type);
+  return true;
+}
+
+void AppController::UndoMessages(BreakType type)
+{
+  auto& undo = EditorOf(type).undo;
+  if (undo.empty() || !SaveMessages(type, undo.back()))
   {
     return;
   }
-  const AppConfig defaults = ConfigManager::GetDefault();
-  auto& window = *main_window_;
-  if (long_breaks)
+  undo.pop_back();
+  ShowMessages(type);
+}
+
+bool AppController::SaveMessages(BreakType type, const MessageList& messages)
+{
+  AppConfig updated = GetConfig();
+  (type == BreakType::kLong ? updated.long_break : updated.short_break).messages = messages;
+  const auto errors = UpdateConfig(updated);
+  if (!errors.empty())
   {
-    window->set_long_messages(slint::SharedString(MessagesText(defaults.long_break.messages)));
+    ShowMessagesError(type, errors[0].message);
+    return false;
+  }
+  return true;
+}
+
+void AppController::ShowMessages(BreakType type)
+{
+  const MessageList saved = SavedMessages(type);
+  const MessageEditor& editor = EditorOf(type);
+  auto& shown = *editor.shown;
+
+  // Add and remove rows only where the lists differ: a field keeps the focus as long as its row
+  // stays.
+  const auto is_shown = [&](std::size_t row)
+  { return ToStdString(shown.row_data(row).value_or("")) == saved[row]; };
+  std::size_t first = 0;
+  while (first < std::min(shown.row_count(), saved.size()) && is_shown(first))
+  {
+    ++first;
+  }
+  while (shown.row_count() > saved.size())
+  {
+    shown.erase(first);
+  }
+  for (; shown.row_count() < saved.size(); ++first)
+  {
+    shown.insert(first, slint::SharedString(saved[first]));
+  }
+  for (std::size_t row = 0; row < saved.size(); ++row)
+  {
+    if (!is_shown(row))
+    {
+      shown.set_row_data(row, slint::SharedString(saved[row]));
+    }
+  }
+
+  auto& window = *main_window_;
+  if (type == BreakType::kLong)
+  {
+    window->set_long_messages_can_undo(!editor.undo.empty());
   }
   else
   {
-    window->set_short_messages(slint::SharedString(MessagesText(defaults.short_break.messages)));
+    window->set_short_messages_can_undo(!editor.undo.empty());
   }
-  OnSaveSettings();
+  ShowMessagesError(type, "");
+}
+
+void AppController::ShowMessagesError(BreakType type, const std::string& error)
+{
+  auto& window = *main_window_;
+  if (type == BreakType::kLong)
+  {
+    window->set_long_messages_error(slint::SharedString(error));
+  }
+  else
+  {
+    window->set_short_messages_error(slint::SharedString(error));
+  }
 }
 
 void AppController::OnPreviewSound()

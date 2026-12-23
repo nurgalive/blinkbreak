@@ -44,6 +44,8 @@ if(NOT TARGET blinkbreak_core)
             core/break_scheduler.hpp
             core/saved_state.cpp
             core/saved_state.hpp
+            core/message_list.cpp
+            core/message_list.hpp
             core/settings_form.cpp
             core/settings_form.hpp
             core/command_line.cpp

@@ -380,63 +380,8 @@ TEST(SettingsFormTest, WarningTimeFromConfigFileIsNotRangeChecked)
 
 // --- Messages, sound, pause and statistics ---
 
-TEST(SettingsFormTest, ShowsOneMessageOnEachLine)
-{
-  AppConfig config = ConfigManager::GetDefault();
-  config.short_break.messages = {"First", "Second"};
-
-  EXPECT_EQ(MakeSettingsForm(config).short_messages, "First\nSecond");
-}
-
-TEST(SettingsFormTest, ReadsTheMessagesWithoutEmptyLinesAndOuterSpaces)
-{
-  const AppConfig config = ConfigManager::GetDefault();
-  SettingsForm form = MakeSettingsForm(config);
-  form.short_messages = "\n  Look out of the window \r\n\n\tDrink some water\n   \n";
-
-  const auto applied = ApplySettingsForm(config, form);
-
-  ASSERT_TRUE(applied.has_value());
-  EXPECT_EQ(applied->short_break.messages,
-            (std::vector<std::string>{"Look out of the window", "Drink some water"}));
-  EXPECT_EQ(applied->long_break.messages, config.long_break.messages);
-}
-
-TEST(SettingsFormTest, RejectsMessagesWithoutAnyText)
-{
-  const AppConfig config = ConfigManager::GetDefault();
-  SettingsForm form = MakeSettingsForm(config);
-  form.long_messages = " \n\n";
-
-  const auto applied = ApplySettingsForm(config, form);
-
-  ASSERT_FALSE(applied.has_value());
-  ASSERT_EQ(applied.error().size(), 1U);
-  EXPECT_EQ(applied.error()[0].field, "long_break.messages");
-}
-
-// The limit counts characters, not the bytes of their UTF-8 form.
-TEST(SettingsFormTest, MessageCanHaveTwoHundredCharacters)
-{
-  const AppConfig config = ConfigManager::GetDefault();
-  SettingsForm form = MakeSettingsForm(config);
-  std::string longest;
-  for (int i = 0; i < 200; ++i)
-  {
-    longest += "\xD0\xB6";  // One Cyrillic letter.
-  }
-
-  form.short_messages = longest;
-  EXPECT_TRUE(ApplySettingsForm(config, form).has_value());
-
-  form.short_messages = longest + "!";
-  const auto applied = ApplySettingsForm(config, form);
-  ASSERT_FALSE(applied.has_value());
-  EXPECT_EQ(applied.error()[0].field, "short_break.messages");
-}
-
-// Written by hand in config.json. The text box shows it as two lines.
-TEST(SettingsFormTest, MessageWithALineBreakSurvivesOtherChanges)
+// The settings tab saves them on their own; see message_list.hpp.
+TEST(SettingsFormTest, KeepsTheMessages)
 {
   AppConfig config = ConfigManager::GetDefault();
   config.short_break.messages = {"Two\nlines", "One line"};
@@ -447,6 +392,7 @@ TEST(SettingsFormTest, MessageWithALineBreakSurvivesOtherChanges)
 
   ASSERT_TRUE(applied.has_value());
   EXPECT_EQ(applied->short_break.messages, config.short_break.messages);
+  EXPECT_EQ(applied->long_break.messages, config.long_break.messages);
 }
 
 TEST(SettingsFormTest, ShowsAndAppliesTheSoundPauseAndStatisticsSettings)

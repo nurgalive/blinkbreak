@@ -46,7 +46,7 @@ All dependencies come from `FetchContent` in the root `CMakeLists.txt`; bump a v
 
 | Target                | Directory       | Contents                                                                                                                                                                                                                                                                    |
 | --------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, `UsageHistory` and its report, `SavedState`, `break_sounds.hpp`, local time, command line, logger setup. No UI or Win32 code.                           |
+| `blinkbreak_core`     | `src/core`      | `Timer`, `StateMachine`, `ConfigManager` + `config_types.hpp`, `MessageProvider`, `BreakScheduler`, `SettingsForm`, `message_list.hpp`, `UsageHistory` and its report, `SavedState`, `break_sounds.hpp`, local time, command line, logger setup. No UI or Win32 code.       |
 | `blinkbreak_platform` | `src/platform`  | Interfaces in `platform_interface.hpp` (`ITrayIcon`, `IMonitorManager`, `IIdleDetector`, `INotificationManager`, `IDndDetector`, `ISingleInstance`, `ILaunchAtLogin`, `IUrlOpener`, `ISoundPlayer`) with `Create*()` factories; Win32 backends in `windows/`; a no-op tray. |
 | `blinkbreak_ui`       | `src/ui`, `ui/` | `AppController` (wires everything together), `OverlayManager` (one overlay window per monitor), `TrayManager`, and the Slint files.                                                                                                                                         |
 | `blinkbreak`          | `src/main.cpp`  | Entry point: picks the Slint backend, parses arguments, takes the single-instance lock, sets up logging, runs `AppController`.                                                                                                                                              |
@@ -102,7 +102,7 @@ cpack --preset=release                                               # portable 
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 
-The last full run had 727 tests: 725 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 742 tests: 740 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -161,6 +161,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Slint's generated structs leave `int`, `float` and `bool` fields uninitialized.** Write `StatisticsSummary summary{};`, not `StatisticsSummary summary;`, in the app and in tests: a field left out otherwise holds garbage, which the UI then shows. (20)
 - **A `ScrollView` whose content can wrap text gets a binding loop** through the content's minimum width, the scroll view's content width and the text's width. Place and size the content layout explicitly (`x: 0; y: 0; width: parent.width; height: self.preferred-height;`) and set the scroll view's `content-width: self.visible-width;` and `content-height` from the layout, as the Statistics tab does. (20)
 - **`ComboBox` and `RadioGroup` assign their own `current-index`** when the user picks an item. That breaks a binding to it, so a value set later from C++ no longer shows. For a choice that C++ also sets, use a control that only reports the choice, like the settings tab's `SegmentedControl`. (16)
+- **Typing in a field breaks a plain binding to a model row**, so a later change from C++ no longer shows in it. Use `text <=> row` in the `for`, as the message list does; the model then holds the text while it is typed. Change only the rows that differ: `set_vector()` creates every row again and drops the keyboard focus. (24)
 - **Derive the status text, do not store it.** `AppController::StatusTextLocked()` builds it from the state, and `UpdateUI()` shows it in the window and the tray. A stored copy went stale whenever one of the many paths forgot to set it. (22)
 
 ### Windows Platform Layer

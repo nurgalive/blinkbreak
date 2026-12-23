@@ -9,6 +9,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -625,37 +626,154 @@ TEST(SettingsViewUiTest, BreakFieldsCannotBeEditedWhileTheirSwitchIsOff)
   EXPECT_EQ(ToStdString(long_off->get_snooze_duration_minutes()), "9");
 }
 
-/// Moves the keyboard focus from the short-break interval to the messages below it.
+using Messages = slint::VectorModel<slint::SharedString>;
+
+std::shared_ptr<Messages> MakeMessages(std::vector<slint::SharedString> messages)
+{
+  return std::make_shared<Messages>(std::move(messages));
+}
+
+/// Moves the keyboard focus from the short-break interval to the first message below it, or to the
+/// field for a new one if there is none.
 void FocusShortMessages(const slint::ComponentHandle<MainWindow>& window)
 {
   ASSERT_TRUE(FocusShortIntervalField(window));
   PressKey(window, kTabKey);  // Length
-  PressKey(window, kTabKey);  // Restore defaults
+  PressKey(window, kTabKey);  // Restore defaults; Undo is off
   PressKey(window, kTabKey);  // Messages
 }
 
-// Enter starts a new message, so the text box saves only when it loses the focus.
-TEST(SettingsViewUiTest, MessagesAreSavedWhenTheTextBoxLosesTheFocus)
+/// Writes down the calls of edit-message, such as "short 0 text".
+std::shared_ptr<std::vector<std::string>> RecordEdits(
+    const slint::ComponentHandle<MainWindow>& window)
+{
+  auto edits = std::make_shared<std::vector<std::string>>();
+  window->on_edit_message(
+      [edits](bool long_breaks, int index, const slint::SharedString& text)
+      {
+        edits->push_back((long_breaks ? "long " : "short ") + std::to_string(index) + " " +
+                         ToStdString(text));
+      });
+  return edits;
+}
+
+TEST(SettingsViewUiTest, AMessageIsSavedOnEnterAndWhenItsFieldLosesTheFocus)
 {
   auto window = MainWindow::create();
-  window->set_short_messages("");
-  CallbackSpy settings_spy;
-  window->on_settings_changed([&settings_spy]() { settings_spy(); });
+  window->set_short_messages(MakeMessages({"one", "two"}));
   FocusShortMessages(window);
   RunChangeHandlers();
-  const int calls_before = settings_spy.count;
+  const auto edits = RecordEdits(window);
+
+  PressKey(window, "a");
+  PressKey(window, "b");
+  RunChangeHandlers();
+  EXPECT_TRUE(edits->empty()) << "not while typing";
+
+  PressKey(window, kReturnKey);
+  EXPECT_EQ(*edits, std::vector<std::string>{"short 0 ab"});
+
+  PressKey(window, "c");
+  PressKey(window, kTabKey);
+  RunChangeHandlers();
+  EXPECT_EQ(*edits, (std::vector<std::string>{"short 0 ab", "short 0 abc"}));
+}
+
+// Undo and the trimmed text reach a field that the user has typed in.
+TEST(SettingsViewUiTest, AMessageFieldFollowsTheListAfterTyping)
+{
+  auto window = MainWindow::create();
+  const auto messages = MakeMessages({"one", "two"});
+  window->set_short_messages(messages);
+  FocusShortMessages(window);
+  PressKey(window, "x");
+  const auto edits = RecordEdits(window);
+
+  messages->set_row_data(0, "one");
+  PressKey(window, kReturnKey);
+
+  EXPECT_EQ(*edits, std::vector<std::string>{"short 0 one"});
+}
+
+TEST(SettingsViewUiTest, SeveralMessagesCanBeAddedOneAfterTheOther)
+{
+  auto window = MainWindow::create();
+  std::vector<std::string> added;
+  bool accept = true;
+  window->on_add_message(
+      [&](bool long_breaks, const slint::SharedString& text)
+      {
+        EXPECT_FALSE(long_breaks);
+        added.push_back(ToStdString(text));
+        return accept;
+      });
+  FocusShortMessages(window);
 
   PressKey(window, "a");
   PressKey(window, kReturnKey);
   PressKey(window, "b");
-  RunChangeHandlers();
-  EXPECT_EQ(ToStdString(window->get_short_messages()), "a\nb");
-  EXPECT_EQ(settings_spy.count, calls_before);
+  PressKey(window, kReturnKey);
+  PressKey(window, kReturnKey);
+  EXPECT_EQ(added, (std::vector<std::string>{"a", "b"})) << "the field is empty after each one";
 
+  // A message that is too long stays in the field, to be shortened.
+  accept = false;
+  PressKey(window, "c");
+  PressKey(window, kReturnKey);
+  accept = true;
+  PressKey(window, "d");
   PressKey(window, kTabKey);
   RunChangeHandlers();
-  EXPECT_EQ(ToStdString(window->get_short_messages()), "a\nb");
-  EXPECT_EQ(settings_spy.count, calls_before + 1);
+  EXPECT_EQ(added, (std::vector<std::string>{"a", "b", "c", "cd"}));
+}
+
+TEST(SettingsViewUiTest, RemovingAMessageMovesTheFocusToUndo)
+{
+  auto window = MainWindow::create();
+  const auto messages = MakeMessages({"one", "two", "three"});
+  window->set_short_messages(messages);
+  std::vector<int> removed;
+  window->on_remove_message(
+      [&](bool long_breaks, int index)
+      {
+        EXPECT_FALSE(long_breaks);
+        removed.push_back(index);
+        messages->erase(static_cast<std::size_t>(index));
+        window->set_short_messages_can_undo(true);
+      });
+  std::vector<bool> undone;
+  window->on_undo_messages([&undone](bool long_breaks) { undone.push_back(long_breaks); });
+  FocusShortMessages(window);
+
+  PressKey(window, kTabKey);  // The first Remove button
+  PressKey(window, kTabKey);  // The second message
+  PressKey(window, kTabKey);  // Its Remove button
+  PressKey(window, kSpaceKey);
+  EXPECT_EQ(removed, std::vector<int>{1});
+
+  PressKey(window, kSpaceKey);
+  EXPECT_EQ(removed, std::vector<int>{1});
+  EXPECT_EQ(undone, std::vector<bool>{false});
+}
+
+TEST(SettingsViewUiTest, TheLastMessageHasNoRemoveButtonToPress)
+{
+  auto window = MainWindow::create();
+  window->set_short_messages(MakeMessages({"only"}));
+  std::vector<std::string> added;
+  window->on_add_message(
+      [&](bool, const slint::SharedString& text)
+      {
+        added.push_back(ToStdString(text));
+        return true;
+      });
+  FocusShortMessages(window);
+
+  PressKey(window, kTabKey);
+  PressKey(window, "z");
+  PressKey(window, kReturnKey);
+
+  EXPECT_EQ(added, std::vector<std::string>{"z"}) << "Tab goes on to the field for a new message";
 }
 
 TEST(SettingsViewUiTest, RestoreDefaultsNamesTheBreakType)
@@ -669,7 +787,7 @@ TEST(SettingsViewUiTest, RestoreDefaultsNamesTheBreakType)
   PressKey(window, kSpaceKey);
   EXPECT_EQ(restored, std::vector<bool>{false});
 
-  // Messages, Long breaks, Every, Length, Restore defaults.
+  // Add a message, Long breaks, Every, Length, Restore defaults.
   for (int step = 0; step < 5; ++step)
   {
     PressKey(window, kTabKey);
@@ -681,15 +799,17 @@ TEST(SettingsViewUiTest, RestoreDefaultsNamesTheBreakType)
 TEST(SettingsViewUiTest, MessagesOfABreakTypeThatIsOffCannotBeEdited)
 {
   auto window = MainWindow::create();
-  window->set_short_messages("short");
-  window->set_long_messages("long");
+  const auto short_messages = MakeMessages({"short"});
+  const auto long_messages = MakeMessages({"long"});
+  window->set_short_messages(short_messages);
+  window->set_long_messages(long_messages);
   window->set_short_enabled(false);
   window->set_current_tab(2);
 
   PressInEveryField(window, "9");
 
-  EXPECT_EQ(ToStdString(window->get_short_messages()), "short");
-  EXPECT_NE(ToStdString(window->get_long_messages()), "long");
+  EXPECT_EQ(ToStdString(*short_messages->row_data(0)), "short");
+  EXPECT_NE(ToStdString(*long_messages->row_data(0)), "long");
 }
 
 /// Turns the sound on with the keyboard, which leaves the focus on its switch.

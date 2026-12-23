@@ -7,7 +7,7 @@
 // Rows are grouped in section cards. A row whose setting has no effect, because a switch above it
 // is off, is disabled and indented under that switch.
 
-import { Button, LineEdit, Palette, ScrollView, Slider, Switch, TextEdit } from "std-widgets.slint";
+import { Button, LineEdit, Palette, ScrollView, Slider, Switch } from "std-widgets.slint";
 
 import { AppColors } from "colors.slint";
 import { SegmentedControl } from "segmented_control.slint";
@@ -197,20 +197,37 @@ component NumberRow inherits SettingRow {
     }
 }
 
-// The messages of a break type, in a text box with one message on each line.
+// The messages of a break type: a field for each one, and an empty one that adds another.
 component MessagesRow inherits Rectangle {
-    in-out property <string> value;
-    in property <string> spoken-label;
+    in property <[string]> messages;
+    // Names the break type for screen readers: "short break" or "long break".
+    in property <string> break-name;
     in property <string> error;
     in property <bool> enabled: true;
+    in property <bool> can-undo;
 
-    // Fires when the text box loses focus. Enter starts a new line here.
-    callback committed();
+    // Fires when the user is done with a message: on Enter, and when its field loses focus.
+    callback edited(int, string);
+    callback removed(int);
+    // Returns whether the message was added. The field then becomes empty for the next one.
+    callback added(string) -> bool;
+    callback undo();
     callback restore-defaults();
 
     // Indented like the other rows under a break's switch.
     private property <length> indent: 40px;
-    private property <length> box-padding: 12px;
+
+    function remove(index: int) {
+        root.removed(index);
+        // The button that had the focus is gone with its row.
+        undo-button.focus();
+    }
+
+    function add-new-message() {
+        if new-message.text != "" && root.added(new-message.text) {
+            new-message.text = "";
+        }
+    }
 
     Rectangle {
         x: root.indent;
@@ -218,17 +235,6 @@ component MessagesRow inherits Rectangle {
         width: parent.width - self.x;
         height: 1px;
         background: AppColors.divider;
-    }
-
-    // Measures the text, so that the box can grow with it.
-    measure := Text {
-        x: 0;
-        y: 0;
-        width: root.width - root.indent - 16px - 2 * root.box-padding;
-        visible: false;
-        text: root.value;
-        font-size: Fonts.body;
-        wrap: word-wrap;
     }
 
     VerticalLayout {
@@ -239,7 +245,7 @@ component MessagesRow inherits Rectangle {
         spacing: 6px;
 
         HorizontalLayout {
-            spacing: 16px;
+            spacing: 8px;
 
             VerticalLayout {
                 alignment: center;
@@ -253,36 +259,75 @@ component MessagesRow inherits Rectangle {
                 }
 
                 Text {
-                    text: "One on each line, shown in turn";
+                    text: "Shown in turn";
                     wrap: word-wrap;
                     font-size: Fonts.hint;
                     color: root.enabled ? AppColors.secondary-text : AppColors.disabled-text;
                 }
             }
 
+            undo-button := Button {
+                text: "Undo";
+                enabled: root.enabled && root.can-undo;
+                accessible-label: "Undo the last change to the " + root.break-name + " messages";
+                clicked => {
+                    root.undo();
+                }
+            }
+
             Button {
                 text: "Restore defaults";
                 enabled: root.enabled;
-                accessible-label: "Restore the default " + root.spoken-label;
+                accessible-label: "Restore the default " + root.break-name + " messages";
                 clicked => {
                     root.restore-defaults();
                 }
             }
         }
 
-        // From 3 to 8 lines high. A longer text scrolls in the box, which then keeps the mouse
-        // wheel to itself instead of scrolling the page.
-        TextEdit {
-            height: clamp(measure.preferred-height, 48px, 128px) + 2 * root.box-padding;
-            text <=> root.value;
+        for message[index] in root.messages: HorizontalLayout {
+            spacing: 6px;
+
+            LineEdit {
+                text <=> message;
+                font-size: Fonts.body;
+                enabled: root.enabled;
+                accessible-label: root.break-name + " message " + (index + 1);
+                accepted => {
+                    root.edited(index, self.text);
+                }
+                // Also covers switching tabs and closing or leaving the window.
+                changed has-focus => {
+                    if !self.has-focus {
+                        root.edited(index, self.text);
+                    }
+                }
+            }
+
+            Button {
+                width: 32px;
+                text: "\u{d7}";
+                // A break always has a message to show.
+                enabled: root.enabled && root.messages.length > 1;
+                accessible-label: "Remove " + root.break-name + " message " + (index + 1);
+                clicked => {
+                    root.remove(index);
+                }
+            }
+        }
+
+        new-message := LineEdit {
             font-size: Fonts.body;
-            wrap: word-wrap;
             enabled: root.enabled;
-            accessible-label: root.spoken-label;
-            // Also covers switching tabs and closing or leaving the window.
+            placeholder-text: "Add a message";
+            accessible-label: "Add a " + root.break-name + " message";
+            // Keeps the focus, so that several messages can be typed one after the other.
+            accepted => {
+                root.add-new-message();
+            }
             changed has-focus => {
                 if !self.has-focus {
-                    root.committed();
+                    root.add-new-message();
                 }
             }
         }
@@ -340,7 +385,11 @@ export component SettingsView inherits Rectangle {
     callback preview-sound();
     // Shows the break screen for a few seconds.
     callback preview-break();
-    // Puts the default messages back: of the long breaks, or of the short ones.
+    // Changes to the messages, which are saved at once: of the long breaks, or of the short ones.
+    callback edit-message(bool, int, string);
+    callback remove-message(bool, int);
+    callback add-message(bool, string) -> bool;
+    callback undo-messages(bool);
     callback restore-messages(bool);
 
     // The names of the sounds, set from C++.
@@ -349,11 +398,13 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> short-enabled: true;
     in-out property <string> short-interval-minutes: "10";
     in-out property <string> short-duration-seconds: "20";
-    in-out property <string> short-messages;
+    in property <[string]> short-messages;
+    in property <bool> short-messages-can-undo;
     in-out property <bool> long-enabled: true;
     in-out property <string> long-interval-minutes: "60";
     in-out property <string> long-duration-minutes: "5";
-    in-out property <string> long-messages;
+    in property <[string]> long-messages;
+    in property <bool> long-messages-can-undo;
     in-out property <bool> overlay-all-monitors: true;
     // The overlay's opacity in percent.
     in-out property <float> overlay-dimming: 70;
@@ -454,11 +505,21 @@ export component SettingsView inherits Rectangle {
 
                 MessagesRow {
                     enabled: root.short-enabled;
-                    spoken-label: "Short break messages";
-                    value <=> root.short-messages;
+                    break-name: "short break";
+                    messages: root.short-messages;
+                    can-undo: root.short-messages-can-undo;
                     error: root.short-messages-error;
-                    committed => {
-                        root.settings-changed();
+                    edited(index, text) => {
+                        root.edit-message(false, index, text);
+                    }
+                    removed(index) => {
+                        root.remove-message(false, index);
+                    }
+                    added(text) => {
+                        root.add-message(false, text)
+                    }
+                    undo => {
+                        root.undo-messages(false);
                     }
                     restore-defaults => {
                         root.restore-messages(false);
@@ -501,11 +562,21 @@ export component SettingsView inherits Rectangle {
 
                 MessagesRow {
                     enabled: root.long-enabled;
-                    spoken-label: "Long break messages";
-                    value <=> root.long-messages;
+                    break-name: "long break";
+                    messages: root.long-messages;
+                    can-undo: root.long-messages-can-undo;
                     error: root.long-messages-error;
-                    committed => {
-                        root.settings-changed();
+                    edited(index, text) => {
+                        root.edit-message(true, index, text);
+                    }
+                    removed(index) => {
+                        root.remove-message(true, index);
+                    }
+                    added(text) => {
+                        root.add-message(true, text)
+                    }
+                    undo => {
+                        root.undo-messages(true);
                     }
                     restore-defaults => {
                         root.restore-messages(true);

@@ -12,6 +12,8 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <deque>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -23,6 +25,7 @@
 
 #include "core/break_scheduler.hpp"
 #include "core/config_manager.hpp"
+#include "core/message_list.hpp"
 #include "core/saved_state.hpp"
 #include "core/state_machine.hpp"
 #include "core/usage_history.hpp"
@@ -210,8 +213,39 @@ public:
   /// when the settings tab still matches the current config.
   void OnSaveSettings();
 
-  /// @brief Puts the default messages of the long or the short breaks back and saves them.
-  void OnRestoreMessages(bool long_breaks);
+  /// @brief The messages of a break type in the settings tab. Used on the UI thread only.
+  struct MessageEditor
+  {
+    /// The fields of the settings tab, with the text the user is typing.
+    std::shared_ptr<slint::VectorModel<slint::SharedString>> shown =
+        std::make_shared<slint::VectorModel<slint::SharedString>>();
+    std::deque<MessageList> undo;  ///< The lists before each change since the app started.
+  };
+
+  /// @brief Connects the message lists of the settings tab.
+  void WireMessageEditors();
+
+  [[nodiscard]] MessageEditor& EditorOf(BreakType type);
+
+  /// @brief The messages of a break type in the config.
+  [[nodiscard]] MessageList SavedMessages(BreakType type) const;
+
+  /// @brief Saves a change the user made to the messages of a break type, so that it can be taken
+  /// back, or shows why it cannot be made.
+  /// @return False if there was an error.
+  bool ChangeMessages(BreakType type, const std::expected<MessageList, std::string>& changed);
+
+  /// @brief Takes back the last change to the messages of a break type.
+  void UndoMessages(BreakType type);
+
+  /// @brief Writes the messages of a break type to the config. Shows the error if that fails.
+  bool SaveMessages(BreakType type, const MessageList& messages);
+
+  /// @brief Shows the messages of a break type as they are saved.
+  void ShowMessages(BreakType type);
+
+  /// @brief Shows an error below the messages of a break type; an empty text removes it.
+  void ShowMessagesError(BreakType type, const std::string& error);
 
   /// @brief Plays the sound that is chosen in the settings tab.
   void OnPreviewSound();
@@ -470,6 +504,8 @@ private:
   /// What was wrong with the config file at startup, shown in the settings tab until the next
   /// save replaces the file. Used on the UI thread only.
   std::string config_notice_;
+  MessageEditor short_messages_;
+  MessageEditor long_messages_;
   std::filesystem::path config_path_;
 
   std::unique_ptr<slint::ComponentHandle<MainWindow>> main_window_;

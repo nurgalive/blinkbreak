@@ -373,6 +373,12 @@ void TestHarness::SimulateIdle(DurationMs idle_duration)
   Pump();
 }
 
+void TestHarness::SimulateLock(DurationMs locked_duration)
+{
+  idle_detector_->SimulateLock(locked_duration);
+  Pump();
+}
+
 void TestHarness::SimulateActivity()
 {
   idle_detector_->SimulateActivity();

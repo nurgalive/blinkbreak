@@ -409,8 +409,9 @@ private:
   /// @brief Whether the user is idle and the settings pause the timers then.
   [[nodiscard]] bool PausesForIdleNow() const;
 
-  /// @brief Resets the timers once @p idle reaches the reset thresholds, and counts the breaks as
-  /// taken, unless breaks were off anyway. Hold scheduler_mutex_ and mutex_.
+  /// @brief Resets the timers once @p idle reaches the reset thresholds or the PC has been locked
+  /// for as long as the break, and counts the breaks as taken, unless breaks were off anyway. Each
+  /// absence counts once. Hold scheduler_mutex_ and mutex_.
   void ApplyIdleResets(std::chrono::milliseconds idle);
 
   /// @brief Counts a break that ended or was skipped before it started. Hold mutex_.
@@ -553,6 +554,8 @@ private:
   std::string idle_time_;
   bool reset_short_on_idle_triggered_;  ///< Tracks if short reset on idle was triggered.
   bool reset_long_on_idle_triggered_;   ///< Tracks if long reset on idle was triggered.
+  /// How long the PC has been locked, as UpdateUI() last saw it; zero while it is not.
+  std::chrono::milliseconds locked_time_{0};
 
   // Usage history, guarded by mutex_ except for the path, which Initialize() sets.
   UsageHistory usage_history_;

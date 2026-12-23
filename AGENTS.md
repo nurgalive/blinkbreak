@@ -102,7 +102,7 @@ cpack --preset=release                                               # portable 
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 
-The last full run had 742 tests: 740 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 755 tests: the 2 system tests were skipped, and one UI test crashed at exit and passed when it was run again (see [Tests](#tests) for both). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -173,6 +173,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Tray icon:** `TrayIconWin` owns a hidden window for its callbacks. Do not attach it to the Slint main window: Slint can destroy and recreate that HWND (for example with `SLINT_DESTROY_WINDOW_ON_HIDE`), and the tray would lose it. The window must be top-level, not message-only (`HWND_MESSAGE`), because message-only windows miss the `TaskbarCreated` broadcast that Explorer sends after a restart; the tray adds its icon again on that message. It is created on the UI thread, whose Slint event loop dispatches its messages. The context menu is built each time it opens and destroyed when it closes, because `TrackPopupMenu`'s modal loop still runs queued Slint tasks, and one of them can call `SetMenu()`. Set `NIF_SHOWTIP` in every `NIM_ADD` and `NIM_MODIFY`: with `NOTIFYICON_VERSION_4`, Windows hides the tooltip without it. (6, 12)
 - **The steady clock runs on while the PC sleeps**, so the first tick after waking can be hours long. `TimerThreadFunc()` sends a gap of 10 seconds or more to `TickAfterSleep()`; do not feed it to the scheduler or the usage history as normal time. (22)
 - **The idle detector only reports changes.** A pause that starts or ends while the user is already away gets no callback, so check `PausesForIdleNow()` wherever the timers start again. (22)
+- **After a sleep, a UI update can run before the detectors poll again**, and then works with what they knew before it. `IdleDetectorWin::GetLockedTime()` looks at the lock itself when the last poll is old, or a closed lid counts as two breaks. (25)
 - **A virus scanner can hold a file that was just written**, and Windows then denies the rename over it. `WriteFileAtomically()` retries for that reason; use it for every file the app saves. (22)
 
 ### Build System
@@ -202,7 +203,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **Tests that write files use `test::MakeTestDir()`** (`tests/support/temp_dir.hpp`), which gives each test a folder of its own. Three suites had fixed names in `%TEMP%`, and two test processes running at once (`ctest -j`, GoogleTest shards) deleted each other's files. (21)
 - **Find out what a slow start is made of before raising a limit.** The first use of a Windows facility in a process, such as `std::random_device` (3 to 6 ms), can take longer than all of BlinkBreak's own code. (24)
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
-- **A UI test can pass and still fail with `0xc000041d`**, because its process now and then crashes while it exits. This was seen twice, in different tests, and the cause is not known. The log then shows `[  PASSED  ]` before the failure; rerun the test. (13, 21)
+- **A UI test can pass and still fail with `0xc000041d`**, because its process now and then crashes while it exits. This was seen three times, in different tests, and the cause is not known. The log then shows `[  PASSED  ]` before the failure; rerun the test. (13, 21, 25)
 - **Test binaries log to stdout** through spdlog's default logger, and the core logs at info level on every state transition. A benchmark that loops over logging code times the console unless it swaps in a null sink, as `CpuBenchmark` does. (12)
 - **Simulated time is fast.** `TestHarness::AdvanceTime()` covers hours in milliseconds, so anything `AppController` does per stretch of time would run that often in a test. Work with a cost, such as saving the usage history, goes by the real clock (`statistics_save_interval`), and tests that need it shorten the interval. (19)
 - **UI tests** drive generated components without an event loop. Expose state the tests need as `out` properties and actions as callbacks (see [README.md](README.md#ui-test-hook-examples)).

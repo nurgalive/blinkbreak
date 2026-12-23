@@ -440,6 +440,12 @@ bool AppController::Initialize()
         {
           std::lock_guard lock(mutex_);
           CountBreak(info.type, completed);
+          if (completed)
+          {
+            // If the PC is locked, this absence has now counted as this break.
+            reset_short_on_idle_triggered_ = true;
+            reset_long_on_idle_triggered_ |= info.type == BreakType::kLong;
+          }
           was_skip = skip_in_progress_;
           skip_in_progress_ = false;
         }
@@ -1990,12 +1996,20 @@ void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
   // The timers are reset all the same, because the eyes did rest.
   const bool counts =
       current_state_ != State::kIdle && (current_state_ != State::kPaused || is_paused_by_idle_);
+  // Nobody looks at the screen of a locked PC, so a lock as long as the break is one. A break that
+  // is shown or snoozed counts by itself when it ends.
+  const bool break_is_due =
+      current_state_ == State::kBreakActive || current_state_ == State::kSnoozed;
   const auto apply = [&](BreakType type, bool enabled, Duration threshold, bool& triggered)
   {
-    if (!enabled || idle < threshold)
+    const BreakConfig& config =
+        type == BreakType::kShort ? config_.short_break : config_.long_break;
+    const bool rested_locked = config.enabled && !break_is_due && locked_time_ >= config.duration;
+    if (!enabled || (idle < threshold && !rested_locked))
     {
-      // Also after TickAfterSleep(), when the detector may never report the user as idle.
-      triggered = false;
+      // Also after TickAfterSleep(), when the detector may never report the user as idle. While the
+      // PC is locked, the user is still away from what was counted.
+      triggered = triggered && enabled && locked_time_ > 0ms;
       return;
     }
     if (triggered)
@@ -2003,8 +2017,10 @@ void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
       return;
     }
     triggered = true;
-    spdlog::info("{} break reset: idle for {}s, the threshold is {}s", BreakTypeToString(type),
-                 std::chrono::duration_cast<std::chrono::seconds>(idle).count(), threshold.count());
+    spdlog::info("{} break reset: idle for {}s, the threshold is {}s, locked for {}s",
+                 BreakTypeToString(type),
+                 std::chrono::duration_cast<std::chrono::seconds>(idle).count(), threshold.count(),
+                 std::chrono::duration_cast<std::chrono::seconds>(locked_time_).count());
     const bool is_short = type == BreakType::kShort;
     if (is_short)
     {
@@ -2153,7 +2169,13 @@ void AppController::UpdateUI()
     std::chrono::milliseconds curr_idle{0};
     if (idle_detector_ && idle_detector_->IsRunning())
     {
+      // First, because after a sleep it finds out about the lock, which the idle time depends on.
+      locked_time_ = idle_detector_->GetLockedTime();
       curr_idle = idle_detector_->GetIdleTime();
+    }
+    else
+    {
+      locked_time_ = 0ms;
     }
 
     if (config_.idle.show_timer)

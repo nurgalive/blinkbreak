@@ -103,7 +103,10 @@ public:
   /// @brief Reports @p idle_duration of user inactivity through the idle detector.
   void SimulateIdle(DurationMs idle_duration);
 
-  /// @brief Reports user input through the idle detector.
+  /// @brief Reports a PC that has been locked for @p locked_duration through the idle detector.
+  void SimulateLock(DurationMs locked_duration);
+
+  /// @brief Reports user input through the idle detector, which also unlocks the PC.
   void SimulateActivity();
 
   /// @brief Clicks Skip on the break overlay, if it is shown and offers Skip.

@@ -53,6 +53,8 @@ public:
     return simulated_idle_time_;
   }
 
+  [[nodiscard]] std::chrono::milliseconds GetLockedTime() override { return 0ms; }
+
   [[nodiscard]] bool IsIdle() const override { return is_idle_; }
 
   void SetIdleThreshold(std::chrono::seconds threshold) override { threshold_ = threshold; }
@@ -206,7 +208,20 @@ protected:
             return std::nullopt;
           }
           return IdleDetectorWin::InputTicks{.last_input = last_input_, .now = now_};
+        },
+        [this]
+        {
+          ++polls_;
+          return locked_.load();
         });
+  }
+
+  /// Waits until the monitor thread has seen the current state of the fakes.
+  bool WaitForPoll()
+  {
+    // The first of the two can have started before the fakes changed.
+    const int seen = polls_;
+    return WaitFor([&] { return polls_ >= seen + 2; });
   }
 
   /// Waits until the monitor thread, which polls every 500 ms, has done what @p done checks.
@@ -228,6 +243,8 @@ protected:
   std::atomic<std::uint32_t> last_input_{1'000'000};
   std::atomic<std::uint32_t> now_{1'000'000};
   std::atomic<bool> query_fails_{false};
+  std::atomic<bool> locked_{false};
+  std::atomic<int> polls_{0};
   std::unique_ptr<IIdleDetector> detector_;
 };
 
@@ -398,6 +415,93 @@ TEST_F(IdleDetectorWinTest, ReportsWhenTheUserLeavesAndComesBack)
   detector_->Stop();
   EXPECT_EQ(idle_calls, 1);
   EXPECT_EQ(active_calls, 1);
+}
+
+TEST_F(IdleDetectorWinTest, LockingThePcReportsTheUserAsIdleAtOnce)
+{
+  std::atomic<int> idle_calls{0};
+  std::atomic<int> active_calls{0};
+  detector_->SetOnIdle([&idle_calls]() { ++idle_calls; });
+  detector_->SetOnActive([&active_calls]() { ++active_calls; });
+  detector_->Start();
+  ASSERT_TRUE(WaitForPoll());
+  EXPECT_FALSE(detector_->IsIdle());
+
+  locked_ = true;
+  EXPECT_TRUE(WaitFor([&] { return idle_calls > 0; }));
+  EXPECT_TRUE(detector_->IsIdle());
+
+  locked_ = false;
+  EXPECT_TRUE(WaitFor([&] { return active_calls > 0; }));
+  EXPECT_FALSE(detector_->IsIdle());
+  EXPECT_EQ(detector_->GetLockedTime(), 0ms);
+
+  detector_->Stop();
+  EXPECT_EQ(idle_calls, 1);
+  EXPECT_EQ(active_calls, 1);
+}
+
+TEST_F(IdleDetectorWinTest, InputOnTheLockScreenIsNotComingBack)
+{
+  detector_->Start();
+  locked_ = true;
+  ASSERT_TRUE(WaitFor([&] { return detector_->IsIdle(); }));
+
+  now_ += 60'000;
+  last_input_ = now_.load();
+  now_ += 1'000;
+  ASSERT_TRUE(WaitForPoll());
+
+  EXPECT_TRUE(detector_->IsIdle());
+  EXPECT_EQ(detector_->GetLockedTime(), 61s);
+  EXPECT_EQ(detector_->GetIdleTime(), 61s);
+}
+
+/// @test Signing in with a camera needs no input, so the last one can be long ago.
+TEST_F(IdleDetectorWinTest, UnlockingWithoutInputIsComingBack)
+{
+  detector_->SetIdleThreshold(60s);
+  detector_->Start();
+  locked_ = true;
+  ASSERT_TRUE(WaitFor([&] { return detector_->IsIdle(); }));
+  now_ += 3'600'000;
+
+  locked_ = false;
+  ASSERT_TRUE(WaitFor([&] { return !detector_->IsIdle(); }));
+  EXPECT_EQ(detector_->GetIdleTime(), 0ms);
+
+  now_ += 59'000;
+  EXPECT_EQ(detector_->GetIdleTime(), 59s);
+  now_ += 1'000;
+  EXPECT_TRUE(WaitFor([&] { return detector_->IsIdle(); })) << "nobody is there after all";
+}
+
+/// @test Closing the lid locks the PC and puts it to sleep before the next poll.
+TEST_F(IdleDetectorWinTest, LockedTimeCountsTheSleepThatStartedWithTheLock)
+{
+  detector_->Start();
+  ASSERT_TRUE(WaitForPoll());
+
+  locked_ = true;
+  now_ += 600'000;
+  last_input_ = now_.load();  // The key that woke the PC.
+
+  EXPECT_EQ(detector_->GetLockedTime(), 600s) << "without waiting for the next poll";
+  EXPECT_EQ(detector_->GetIdleTime(), 600s);
+  EXPECT_TRUE(WaitFor([&] { return detector_->IsIdle(); }));
+  EXPECT_EQ(detector_->GetLockedTime(), 600s);
+}
+
+TEST_F(IdleDetectorWinTest, AStoppedDetectorKnowsOfNoLock)
+{
+  detector_->Start();
+  locked_ = true;
+  ASSERT_TRUE(WaitFor([&] { return detector_->IsIdle(); }));
+  now_ += 60'000;
+  EXPECT_EQ(detector_->GetLockedTime(), 60s);
+
+  detector_->Stop();
+  EXPECT_EQ(detector_->GetLockedTime(), 0ms);
 }
 
 #endif  // _WIN32

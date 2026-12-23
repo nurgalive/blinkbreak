@@ -175,11 +175,16 @@ public:
   [[nodiscard]] virtual bool IsRunning() const = 0;
 
   /// @brief Gets current idle time in milliseconds.
-  /// @return The duration since last user input.
+  /// @return The duration since last user input, or since the PC was locked if that is longer.
   [[nodiscard]] virtual std::chrono::milliseconds GetIdleTime() const = 0;
 
+  /// @brief Gets how long the PC has been locked.
+  /// @return The duration, or zero while the PC is not locked or monitoring is not active. Right
+  /// after the PC slept, this is already up to date.
+  [[nodiscard]] virtual std::chrono::milliseconds GetLockedTime() = 0;
+
   /// @brief Checks if the user is currently considered idle.
-  /// @return True if idle time exceeds the configured threshold.
+  /// @return True if idle time exceeds the configured threshold or the PC is locked.
   [[nodiscard]] virtual bool IsIdle() const = 0;
 
   /// @brief Sets the idle threshold duration.

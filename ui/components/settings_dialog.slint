@@ -718,7 +718,7 @@ export component SettingsView inherits Rectangle {
                 SwitchRow {
                     first: true;
                     label: "Detect idle time";
-                    hint: "No mouse or keyboard input";
+                    hint: "No mouse or keyboard input, or the PC is locked";
                     checked <=> root.idle-enabled;
                     toggled => {
                         root.settings-changed();
@@ -761,6 +761,7 @@ export component SettingsView inherits Rectangle {
                     level: 1;
                     enabled: root.idle-enabled;
                     label: "Count idle time as a short break";
+                    hint: "Also when the PC is locked for the length of the break";
                     checked <=> root.idle-reset-short-on-idle;
                     toggled => {
                         root.settings-changed();
@@ -783,6 +784,7 @@ export component SettingsView inherits Rectangle {
                     level: 1;
                     enabled: root.idle-enabled;
                     label: "Count idle time as a long break";
+                    hint: "Also when the PC is locked for the length of the break";
                     checked <=> root.idle-reset-long-on-idle;
                     toggled => {
                         root.settings-changed();

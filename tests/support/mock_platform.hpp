@@ -56,7 +56,13 @@ public:
   [[nodiscard]] bool IsIdle() const override
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    return simulated_idle_time_ >= threshold_;
+    return IsAway();
+  }
+
+  [[nodiscard]] std::chrono::milliseconds GetLockedTime() override
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return running_ ? simulated_locked_time_ : std::chrono::milliseconds(0);
   }
 
   void SetIdleThreshold(std::chrono::seconds threshold) override
@@ -88,42 +94,14 @@ public:
   /// @brief Simulates user becoming idle for a duration.
   void SimulateIdle(std::chrono::milliseconds duration)
   {
-    std::function<void()> callback;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      bool was_idle = simulated_idle_time_ >= threshold_;
-      simulated_idle_time_ = duration;
-      bool is_now_idle = simulated_idle_time_ >= threshold_;
-      // Like IdleDetectorWin, a stopped detector reports nothing.
-      if (running_ && !was_idle && is_now_idle && on_idle_)
-      {
-        callback = on_idle_;
-      }
-    }
-    if (callback)
-    {
-      callback();
-    }
+    Simulate(duration, std::chrono::milliseconds(0));
   }
 
-  /// @brief Simulates user activity (ends idle state).
-  void SimulateActivity()
-  {
-    std::function<void()> callback;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      bool was_idle = simulated_idle_time_ >= threshold_;
-      simulated_idle_time_ = std::chrono::milliseconds(0);
-      if (running_ && was_idle && on_active_)
-      {
-        callback = on_active_;
-      }
-    }
-    if (callback)
-    {
-      callback();
-    }
-  }
+  /// @brief Simulates a PC that has been locked for a duration.
+  void SimulateLock(std::chrono::milliseconds duration) { Simulate(duration, duration); }
+
+  /// @brief Simulates user activity (ends idle state and unlocks the PC).
+  void SimulateActivity() { Simulate(std::chrono::milliseconds(0), std::chrono::milliseconds(0)); }
 
   /// @brief Manually triggers the idle callback.
   void TriggerIdleCallback()
@@ -161,6 +139,34 @@ public:
   }
 
 private:
+  /// Whether the user counts as idle. Hold mutex_.
+  [[nodiscard]] bool IsAway() const
+  {
+    return simulated_locked_time_ > std::chrono::milliseconds(0) ||
+           simulated_idle_time_ >= threshold_;
+  }
+
+  void Simulate(std::chrono::milliseconds idle, std::chrono::milliseconds locked)
+  {
+    std::function<void()> callback;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      const bool was_away = IsAway();
+      simulated_idle_time_ = idle;
+      simulated_locked_time_ = locked;
+      // Like IdleDetectorWin, a stopped detector reports nothing.
+      if (running_ && was_away != IsAway())
+      {
+        callback = was_away ? on_active_ : on_idle_;
+      }
+    }
+    if (callback)
+    {
+      callback();
+    }
+  }
+
+  std::chrono::milliseconds simulated_locked_time_{0};
   mutable std::mutex mutex_;
   bool running_ = false;
   std::chrono::milliseconds simulated_idle_time_{0};

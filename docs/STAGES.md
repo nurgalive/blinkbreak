@@ -41,6 +41,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 22: End Sound, Timed Pauses, Messages in Settings](#stage-22-end-sound-timed-pauses-messages-in-settings)
   - [Stage 23: Break Screen Preview, Skip Next Break](#stage-23-break-screen-preview-skip-next-break)
   - [Stage 24: Message List, Startup and Memory Tests](#stage-24-message-list-startup-and-memory-tests)
+  - [Stage 25: Locked PC Counts as Away](#stage-25-locked-pc-counts-as-away)
 
 ## How to Add an Entry
 
@@ -54,23 +55,18 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 24 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 742 tests: 740 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 25 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 755 tests: 752 passed, the 2 opt-in system tests were skipped, and one UI test crashed while its process exited, a known problem, and passed when it was run again. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
 Next features:
 
 - **Hold breaks during calls** (decided on 2026-12-23): a break covers the screen in the middle of a meeting unless Do Not Disturb is on. Find out whether the microphone or the camera is in use. Windows keeps a record for each app under `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore`; whether that is reliable, and whether the break is dropped or comes after the call, is still open.
-- **Treat a locked PC as away**, analyzed on 2026-12-23 but not started:
-  - Today only missing input counts. After locking, the timers and the screen time run on for the idle threshold (3 minutes by default), and with idle detection off for the whole absence. In a log of three weeks with 184 idle periods, 1 of 113 breaks started in that gap, so the gain is mostly in the screen time and the countdown.
-  - Recommended: `IdleDetectorWin` asks `WTSQuerySessionInformationW(WTSSessionInfoEx)` in its existing poll and reports the user as idle at once while the session is locked or disconnected. The pause, the end of a timed pause and the end of a break then work as they are. One query took 0.11 ms. `WM_WTSSESSION_CHANGE` would need a window and a second path into the controller, to win half a second.
-  - While locked, the idle time has to count from the lock, because input on the lock screen might reset it. An unknown state counts as unlocked.
-  - No new setting: it belongs to **Detect idle time** and **Pause the timers while idle**. Open: whether being locked for as long as a break counts as that break, instead of after the 20 minutes for idle time.
-  - To check first with one real lock: the flag while locked, and whether the mouse on the lock screen changes `GetLastInputInfo`.
 
-Left over from Stages 22 and 24:
+Left over from Stages 22, 24 and 25:
 
 - A real sleep and wake-up, and the message list with a screen reader, were not tried.
+- A real lock was not tried either. The log should say "PC locked" within a second, nothing should change when the mouse moves on the lock screen, and the break should be counted once, also after closing the lid.
 
 Before a public release:
 
@@ -387,3 +383,13 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Startup test:** `perf_StartupTest.CoreComponentInitialization` went over its 10 ms in 3 of 60 runs. The time was not the console, but the first `std::random_device` of the process, which took 3 to 6 ms. `MessageProvider` created one for a random order that the app never uses. It now does so only for a shuffle, so the app starts faster too: the core needs 0.15 ms instead of 4 ms. The startup tests also use a null sink, like the CPU tests.
 - **Memory test:** the 50 MB are the target for the app in the tray. A new test runs the real `AppController` over 150 breaks on 4 monitors and checks the working set (34 MB) and the growth. It has no frame buffers, which come on top while a break is shown: 4 bytes for each pixel, 85 MB on the 4 monitors used here. A real break took the Release build from 43 to 128 MB, and back to 43 MB right after it. That probably explains the 57 MB average in the Stage 21 smoke test. The older memory tests measured reserved address space, which hides leaks; they now measure private memory, with a limit of 1 MB instead of 10.
 - **Validation:** `ctest --preset=debug`: 742 tests, 740 passed and the 2 system tests skipped. clang-tidy has 0 findings. The startup test did not fail in 60 runs, with 0.46 ms at most. Off-screen renders of the message list in both themes and at the minimum width. The app itself was not run with the new list, because a copy in daily use was running; that copy stayed at 42.9 MB in the tray for 15 minutes.
+
+## Stage 25: Locked PC Counts as Away
+
+- **Goal:** the timers and the screen time stop when the user locks the PC, not after the idle threshold, and resting with the PC locked counts as a break.
+- **Detection:** `IdleDetectorWin` asks `WTSQuerySessionInformationW(WTSSessionInfoEx)` in its poll, twice a second, and reports the user as idle at once while the session is locked or disconnected. An unknown state counts as unlocked. One query takes 0.11 ms. `WM_WTSSESSION_CHANGE` would need a window and a second path into the controller, to win half a second. The pause, the end of a timed pause and the end of a break work as they do for idle time.
+- **Idle time** counts from the lock, so that the mouse on the lock screen does not end it, and starts again when the PC is unlocked, because a camera can do that without any input.
+- **Breaks:** a lock as long as a break counts as that break. Without a lock, the limits for idle time stay (20 minutes by default), because someone who only reads gives no input either. An absence counts once for each break type: a break that was on the screen, was snoozed or came before a sleep is not counted again.
+- **Sleep:** closing the lid locks the PC and puts it to sleep between two polls. After waking, the first UI update could run before the next poll, see an active user on an unlocked PC, and count the same absence twice. `GetLockedTime()` therefore looks at the lock itself when the last poll is 5 seconds old, and dates the lock to that poll.
+- **No new setting:** it follows **Detect idle time**, **Pause the timers while idle** and the two **Count idle time as a break** switches, whose hints now mention the lock.
+- **Validation:** 13 new tests, in the full run under [Status](#status). clang-tidy has 0 findings in the detector and in `AppController`. The hints were checked in an off-screen render. The Release build ran with the real query and did not take the unlocked PC for a locked one. Nobody locked the PC for the test.

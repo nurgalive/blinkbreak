@@ -4,6 +4,8 @@
 /// @file test_idle_integration.cpp
 /// @brief Integration tests for idle detection functionality.
 
+#include <algorithm>
+
 #include <gtest/gtest.h>
 
 #include "test_harness.hpp"
@@ -265,6 +267,164 @@ TEST_F(IdleIntegrationTest, IdleCallbacksAtCorrectTime)
   // Trigger active
   harness_.SimulateActivity();
   EXPECT_TRUE(active_triggered);
+}
+
+// --- A locked PC ---
+
+/// Short breaks of 5 s every 30 s and long ones of 20 s every 300 s. Idle time counts as a break
+/// after 10 minutes only.
+class LockIntegrationTest : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    AppConfig config = TestHarness::DefaultTestConfig();
+    config.short_break.interval = Duration(30);
+    config.short_break.duration = Duration(5);
+    config.long_break.interval = Duration(300);
+    config.long_break.duration = Duration(20);
+    config.idle.threshold = Duration(300);
+    config.idle.reset_short_threshold = Duration(600);
+    config.idle.reset_long_threshold = Duration(600);
+    config.notification.enabled = false;
+    harness_.Initialize(config);
+  }
+
+  /// Locks the PC, or goes on with the lock, until it has been locked for @p duration.
+  void LockFor(DurationMs duration)
+  {
+    for (; locked_ <= duration; locked_ += 1s)
+    {
+      harness_.SimulateLock(std::max(locked_, DurationMs(1)));
+      harness_.AdvanceTime(1s);
+    }
+  }
+
+  [[nodiscard]] int ShortBreaks() { return harness_.GetController().GetShortBreakCount(); }
+  [[nodiscard]] int LongBreaks() { return harness_.GetController().GetLongBreakCount(); }
+
+  TestHarness harness_;
+  DurationMs locked_{0};
+};
+
+TEST_F(LockIntegrationTest, TheTimersPauseAtOnceAndGoOnAfterwards)
+{
+  harness_.AdvanceTime(10s);
+
+  LockFor(3s);
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(20));
+  EXPECT_EQ(ShortBreaks(), 0) << "shorter than a break";
+}
+
+TEST_F(LockIntegrationTest, ALockAsLongAsABreakCountsAsThatBreakOnce)
+{
+  harness_.AdvanceTime(10s);
+
+  LockFor(6s);
+  EXPECT_EQ(ShortBreaks(), 1);
+  EXPECT_EQ(LongBreaks(), 0);
+
+  LockFor(60s);
+  EXPECT_EQ(ShortBreaks(), 1);
+  EXPECT_EQ(LongBreaks(), 1);
+
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(30)) << "a full interval";
+  harness_.AdvanceTime(10s);
+  locked_ = 0ms;
+  LockFor(6s);
+  EXPECT_EQ(ShortBreaks(), 2) << "another absence";
+}
+
+TEST_F(LockIntegrationTest, ABreakTakenWithThePcLockedCountsOnce)
+{
+  harness_.AdvanceTime(31s);
+  ASSERT_TRUE(harness_.IsBreakActive());
+
+  LockFor(15s);
+
+  EXPECT_FALSE(harness_.IsBreakActive());
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+  EXPECT_EQ(ShortBreaks(), 1);
+  EXPECT_EQ(LongBreaks(), 0);
+}
+
+TEST_F(LockIntegrationTest, ASnoozedBreakIsNotCountedBeforeItComes)
+{
+  AppConfig config = harness_.GetConfig();
+  config.overlay.snooze_duration = Duration(10);
+  harness_.UpdateConfig(config);
+  harness_.AdvanceTime(31s);
+  harness_.SimulateSnooze();
+  ASSERT_EQ(harness_.GetCurrentState(), State::kSnoozed);
+
+  LockFor(8s);
+  EXPECT_EQ(ShortBreaks(), 0);
+
+  LockFor(18s);
+  EXPECT_EQ(ShortBreaks(), 1) << "the snoozed break";
+}
+
+TEST_F(LockIntegrationTest, SleepingWhileLockedIsTheSameAbsence)
+{
+  harness_.AdvanceTime(10s);
+  LockFor(6s);
+  ASSERT_EQ(ShortBreaks(), 1);
+
+  harness_.SimulateSleep(100s);
+  locked_ += 100s;
+  LockFor(110s);
+
+  EXPECT_EQ(ShortBreaks(), 1);
+  EXPECT_EQ(LongBreaks(), 1);
+}
+
+/// Closing the lid locks the PC and puts it to sleep at once. The sleep alone is long enough to
+/// count, and so is the lock.
+TEST_F(LockIntegrationTest, ASleepThatStartsWithTheLockCountsOnce)
+{
+  harness_.AdvanceTime(10s);
+
+  harness_.GetIdleDetector().SimulateLock(1800s);
+  harness_.SimulateSleep(1800s);
+  locked_ = 1800s;
+  LockFor(1810s);
+
+  EXPECT_EQ(ShortBreaks(), 1);
+  EXPECT_EQ(LongBreaks(), 1);
+}
+
+TEST_F(LockIntegrationTest, ALockDoesNotCountWhereIdleTimeDoesNot)
+{
+  AppConfig config = harness_.GetConfig();
+  config.idle.reset_short_on_idle = false;
+  config.long_break.enabled = false;
+  harness_.UpdateConfig(config);
+  harness_.AdvanceTime(10s);
+
+  LockFor(60s);
+
+  EXPECT_EQ(ShortBreaks(), 0) << "turned off";
+  EXPECT_EQ(LongBreaks(), 0) << "there are no long breaks";
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(20));
+}
+
+TEST_F(LockIntegrationTest, ALockIsIgnoredWithoutIdleDetection)
+{
+  AppConfig config = harness_.GetConfig();
+  config.idle.enabled = false;
+  harness_.UpdateConfig(config);
+  harness_.AdvanceTime(10s);
+
+  LockFor(6s);
+
+  EXPECT_FALSE(harness_.IsPaused());
+  EXPECT_EQ(ShortBreaks(), 0);
 }
 
 }  // namespace blinkbreak::testing

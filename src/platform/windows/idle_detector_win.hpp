@@ -26,6 +26,8 @@ namespace blinkbreak::platform
 /// time since last user input. When the idle time exceeds the configured
 /// threshold, the on_idle callback is invoked. When user activity resumes,
 /// the on_active callback is invoked.
+///
+/// A user who locks the PC is idle at once, and active again when it is unlocked.
 class IdleDetectorWin : public IIdleDetector
 {
 public:
@@ -41,9 +43,14 @@ public:
   /// monitoring thread and on every thread that calls GetIdleTime().
   using InputTicksQuery = std::function<std::optional<InputTicks>()>;
 
+  /// @brief Tells whether the PC is locked. Runs on the monitoring thread, and after a sleep on the
+  /// thread that calls GetLockedTime(), while mutex_ is held.
+  using LockedQuery = std::function<bool()>;
+
   /// @brief Constructs the idle detector.
-  /// @param query Replaces the OS query, for tests; empty queries the OS.
-  explicit IdleDetectorWin(InputTicksQuery query = {});
+  /// @param query Replaces the OS query for the last input, for tests; empty queries the OS.
+  /// @param locked_query Replaces the OS query for the lock, for tests; empty queries the OS.
+  explicit IdleDetectorWin(InputTicksQuery query = {}, LockedQuery locked_query = {});
 
   /// @brief Destructor - stops monitoring thread.
   ~IdleDetectorWin() override;
@@ -65,11 +72,16 @@ public:
   [[nodiscard]] bool IsRunning() const override;
 
   /// @brief Gets current idle time in milliseconds.
-  /// @return The duration since last user input.
+  /// @return The duration since last user input, or since the PC was locked if that is longer.
   [[nodiscard]] std::chrono::milliseconds GetIdleTime() const override;
 
+  /// @brief Gets how long the PC has been locked.
+  /// @return The duration, or zero while the PC is not locked or monitoring is not active. Right
+  /// after the PC slept, this is already up to date.
+  [[nodiscard]] std::chrono::milliseconds GetLockedTime() override;
+
   /// @brief Checks if the user is currently considered idle.
-  /// @return True if idle time exceeds the configured threshold.
+  /// @return True if idle time exceeds the configured threshold or the PC is locked.
   [[nodiscard]] bool IsIdle() const override;
 
   /// @brief Sets the idle threshold duration.
@@ -92,7 +104,15 @@ private:
   /// @brief Monitoring thread function.
   void MonitorThreadFunc();
 
+  /// @brief Reads the ticks from the query or from the OS.
+  [[nodiscard]] std::optional<InputTicks> ReadInputTicks() const;
+
+  /// @brief Remembers since when the PC is locked, or when it was unlocked. Hold mutex_.
+  /// @return Whether it is locked.
+  bool TrackLock();
+
   const InputTicksQuery query_;      ///< Replaces the OS query, unless empty.
+  const LockedQuery locked_query_;   ///< Replaces the OS query, unless empty.
   std::thread monitor_thread_;       ///< Background monitoring thread.
   std::atomic<bool> running_;        ///< Whether monitoring is active.
   std::atomic<bool> is_idle_;        ///< Current idle state.
@@ -100,6 +120,11 @@ private:
   std::chrono::seconds threshold_;   ///< Idle threshold duration.
   std::function<void()> on_idle_;    ///< Callback when user becomes idle.
   std::function<void()> on_active_;  ///< Callback when user becomes active.
+
+  // Ticks, guarded by mutex_.
+  std::optional<std::uint32_t> locked_since_;  ///< Set while the PC is locked.
+  std::optional<std::uint32_t> unlocked_at_;   ///< Set from unlocking until the next input.
+  std::optional<std::uint32_t> last_poll_;     ///< When TrackLock() last looked.
 };
 
 }  // namespace blinkbreak::platform

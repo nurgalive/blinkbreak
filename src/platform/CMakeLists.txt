@@ -60,6 +60,7 @@ if(WIN32)
             Shcore
             WinToast::WinToast
             runtimeobject
+            wtsapi32
     )
 endif()
 

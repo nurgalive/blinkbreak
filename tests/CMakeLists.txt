@@ -167,16 +167,8 @@ add_executable(blinkbreak_performance_tests
 
 target_link_libraries(blinkbreak_performance_tests
     PRIVATE
-        blinkbreak_core
-        blinkbreak_platform
-        GTest::gtest
+        blinkbreak_app_test_support
         GTest::gtest_main
-)
-
-target_include_directories(blinkbreak_performance_tests
-    PRIVATE
-        ${PROJECT_SOURCE_DIR}/src
-        ${PROJECT_SOURCE_DIR}/include
 )
 
 # Link Windows-specific libraries for memory profiling

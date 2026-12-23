@@ -73,12 +73,12 @@ Planned in Stage 12 but not done:
 
 - `Doxyfile`, and Doxygen comments on every public class, method and config struct.
 - Release size under 15 MB: `blinkbreak.exe` has 2.1 MB and the ZIP 8.3 MB, but unpacked it is 17.8 MB, 15.4 MB of it `slint_cpp.dll`. Decide which number counts.
-- Memory under 50 MB: 42 MB working set after 23 hours in the tray, but 57 MB on average late in the Stage 21 smoke test, which used the window and the overlays all the time. No test checks it.
 - A clean Dr. Memory run (the remaining findings are inside Slint's `MainWindow::create`, see Stage 12).
 
 Known problems:
 
 - A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
+- Slint keeps about 1.8 KB of every window it has created, also of one that BlinkBreak's code never touched. With 4 monitors and 50 breaks a day that is 0.35 MB a day. Measured with Slint's testing backend; keeping the overlay windows between breaks would avoid it.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
@@ -375,3 +375,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 - **Goal:** break messages that are easier to edit, and the two problems with the performance tests. All five end sounds stay.
 - **Startup test:** `perf_StartupTest.CoreComponentInitialization` went over its 10 ms in 3 of 60 runs. The time was not the console, but the first `std::random_device` of the process, which took 3 to 6 ms. `MessageProvider` created one for a random order that the app never uses. It now does so only for a shuffle, so the app starts faster too: the core needs 0.15 ms instead of 4 ms. The startup tests also use a null sink, like the CPU tests.
+- **Memory test:** the 50 MB are the target for the app in the tray. A new test runs the real `AppController` over 150 breaks on 4 monitors and checks the working set (34 MB) and the growth. It has no frame buffers, which come on top while a break is shown: 4 bytes for each pixel, 85 MB on the 4 monitors used here. A real break took the Release build from 43 to 128 MB, and back to 43 MB right after it. That probably explains the 57 MB average in the Stage 21 smoke test. The older memory tests measured reserved address space, which hides leaks; they now measure private memory, with a limit of 1 MB instead of 10.

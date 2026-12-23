@@ -26,6 +26,7 @@ Unpack the ZIP to a new folder and run that copy, with `APPDATA` pointing at a s
 - [ ] `blinkbreak.exe --version` and the About tab show the new version, and the About tab shows the commit without `-dirty`.
 - [ ] 15-minute smoke test: toasts, short and long breaks on every monitor, Skip, Snooze, pause and resume from the tray, a changed setting, hiding and showing the window.
 - [ ] No toast appears with notifications off. With `respect_dnd` off, breaks still appear while Do Not Disturb is on.
+- [ ] After the smoke test, with only the tray icon left, the working set is below 50 MB: `(Get-Process blinkbreak).WorkingSet64 / 1MB`. While a break is shown, the frame buffers of all monitors come on top.
 - [ ] Quit from the tray ends the process with exit code 0, and the log has no warnings or errors.
 - [ ] With the Visual C++ Redistributable installed, it starts on a computer without Visual Studio.
 

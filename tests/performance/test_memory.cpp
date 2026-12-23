@@ -5,7 +5,8 @@
 /// @brief Memory usage profiling tests for BlinkBreak.
 
 #include <chrono>
-#include <thread>
+#include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -14,12 +15,17 @@
 #include "core/message_provider.hpp"
 #include "core/state_machine.hpp"
 #include "core/timer.hpp"
+#include "test_harness.hpp"
 
-#ifdef _WIN32
-  #define WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
   #define NOMINMAX
-  #include <windows.h>
 #endif
+// psapi.h needs the types of windows.h.
+// clang-format off
+#include <windows.h>
+#include <psapi.h>
+// clang-format on
 
 using namespace blinkbreak;
 using namespace std::chrono_literals;
@@ -27,21 +33,23 @@ using namespace std::chrono_literals;
 namespace
 {
 
-/// @brief Get current process memory usage in bytes using Windows GlobalMemoryStatusEx.
-/// @return Approximate memory usage in bytes, or 0 if unavailable.
-/// @note This returns total process memory commit, not precise working set.
+/// @brief The most a test that repeats something may add to the private memory: room for the heap
+/// to grow in steps, but not for a leak in each round.
+constexpr size_t kMaxGrowth = 1024 * 1024;
+
+PROCESS_MEMORY_COUNTERS_EX GetMemoryCounters()
+{
+  PROCESS_MEMORY_COUNTERS_EX counters{};
+  counters.cb = sizeof(counters);
+  GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                       sizeof(counters));
+  return counters;
+}
+
+/// @brief Gets the private memory of this process in bytes, or 0 if unavailable.
 size_t GetCurrentMemoryUsage()
 {
-#ifdef _WIN32
-  MEMORYSTATUSEX memInfo;
-  memInfo.dwLength = sizeof(MEMORYSTATUSEX);
-  if (GlobalMemoryStatusEx(&memInfo))
-  {
-    // Return used virtual memory as a proxy for process memory
-    return static_cast<size_t>(memInfo.ullTotalVirtual - memInfo.ullAvailVirtual);
-  }
-#endif
-  return 0;
+  return GetMemoryCounters().PrivateUsage;
 }
 
 /// @brief Format bytes as human-readable string.
@@ -105,10 +113,8 @@ TEST_F(MemoryTest, TimerMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    // Timer creation/destruction should not accumulate significant memory
-    // Allow up to 10 MB growth for allocator overhead (GlobalMemoryStatusEx is less precise)
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 10000 timer cycles";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 10000 timer cycles";
   }
 }
 
@@ -133,8 +139,8 @@ TEST_F(MemoryTest, StateMachineMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 10000 state machine cycles";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 10000 state machine cycles";
   }
 }
 
@@ -175,8 +181,8 @@ TEST_F(MemoryTest, BreakSchedulerMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 10000 scheduler updates";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 10000 scheduler updates";
   }
 }
 
@@ -242,8 +248,8 @@ TEST_F(MemoryTest, ConfigParsingMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 1000 config parses";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 1000 config parses";
   }
 }
 
@@ -272,8 +278,8 @@ TEST_F(MemoryTest, ConfigSerializationMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 1000 config serializations";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 1000 config serializations";
   }
 }
 
@@ -309,8 +315,8 @@ TEST_F(MemoryTest, CallbackMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 10000 callback cycles";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 10000 callback cycles";
   }
 }
 
@@ -342,7 +348,58 @@ TEST_F(MemoryTest, MessageProviderMemoryStability)
   if (start_memory > 0 && end_memory > 0)
   {
     size_t growth = (end_memory > start_memory) ? (end_memory - start_memory) : 0;
-    EXPECT_LT(growth, 10 * 1024 * 1024)
-        << "Memory grew by " << FormatBytes(growth) << " after 10000 message provider cycles";
+    EXPECT_LT(growth, kMaxGrowth) << "Memory grew by " << FormatBytes(growth)
+                                  << " after 10000 message provider cycles";
   }
+}
+
+// Test: the whole app over many breaks on 4 monitors
+//
+// Slint's testing backend draws nothing, so this leaves out the frame buffers. The break screen
+// needs 4 bytes for each pixel of every monitor while it is shown, whatever the app does.
+TEST(AppMemoryTest, StaysSmallOverManyBreaks)
+{
+  constexpr size_t kMonitorCount = 4;
+  // The target for the app in the tray.
+  constexpr size_t kMaxWorkingSet = 50 * 1024 * 1024;
+  // Slint 1.19 keeps about 1.8 KB of every window it has created, also of an empty program's.
+  constexpr size_t kMaxGrowthPerWindow = 3 * 1024;
+
+  AppConfig config = blinkbreak::testing::TestHarness::DefaultTestConfig();
+  config.short_break.interval = Duration(60);
+  config.short_break.duration = Duration(10);
+  config.long_break.interval = Duration(300);
+  config.long_break.duration = Duration(20);
+  blinkbreak::testing::TestHarness harness;
+  harness.Initialize(config);
+  std::vector<platform::MonitorInfo> monitors(kMonitorCount);
+  for (size_t i = 0; i < kMonitorCount; ++i)
+  {
+    monitors[i].id = static_cast<int>(i);
+    monitors[i].name = "Monitor " + std::to_string(i);
+    monitors[i].x = static_cast<int>(i) * 1920;
+    monitors[i].width = 1920;
+    monitors[i].height = 1080;
+    monitors[i].is_primary = i == 0;
+  }
+  harness.SimulateMonitorChange(monitors);
+
+  // The first breaks fill caches that stay.
+  harness.AdvanceTime(1h, DurationMs(1000));
+  harness.ResetStats();
+  const size_t before = GetCurrentMemoryUsage();
+  harness.AdvanceTime(3h, DurationMs(1000));
+  const auto after = GetMemoryCounters();
+
+  const auto stats = harness.GetStats();
+  const auto breaks =
+      static_cast<size_t>(stats.short_breaks_triggered + stats.long_breaks_triggered);
+  ASSERT_GT(breaks, 100U);
+  const size_t growth = after.PrivateUsage > before ? after.PrivateUsage - before : 0;
+  RecordProperty("GrowthPerWindowBytes", static_cast<int64_t>(growth / (breaks * kMonitorCount)));
+  RecordProperty("WorkingSetBytes", static_cast<int64_t>(after.WorkingSetSize));
+  EXPECT_LT(growth, breaks * kMonitorCount * kMaxGrowthPerWindow)
+      << "Memory grew by " << FormatBytes(growth) << " over " << breaks << " breaks";
+  EXPECT_LT(after.WorkingSetSize, kMaxWorkingSet)
+      << "The working set is " << FormatBytes(after.WorkingSetSize);
 }

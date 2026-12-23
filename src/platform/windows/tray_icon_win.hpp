@@ -76,6 +76,10 @@ private:
   /// @return True if the shell shows the icon.
   bool AddIcon();
 
+  /// @brief Sends the current tooltip or icon to the shell, if the icon is shown.
+  /// @param changed  NIF_TIP or NIF_ICON.
+  void ModifyIcon(DWORD changed);
+
   /// @brief Shows the context menu at the cursor and runs the chosen item's callback.
   void ShowContextMenu();
 
@@ -92,6 +96,7 @@ private:
   std::function<void()> on_click_;         ///< Left-click callback.
   std::function<void()> on_double_click_;  ///< Double-click callback.
   bool is_visible_;                        ///< Whether the icon should be in the tray.
+  bool modify_failing_ = false;            ///< The shell rejected the last update.
 
   HICON icon_running_;  ///< Cached icon for running state (blue).
   HICON icon_paused_;   ///< Cached icon for paused state (yellow).

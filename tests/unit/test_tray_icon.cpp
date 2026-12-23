@@ -197,6 +197,30 @@ TEST(TrayIconWinTest, TaskbarCreatedModifiesIconTheShellStillHas)
   EXPECT_EQ(shell.Messages(), (std::vector<DWORD>{NIM_ADD, NIM_MODIFY, NIM_SETVERSION}));
 }
 
+// The tray uses NOTIFYICON_VERSION_4, which hides the tooltip unless NIF_SHOWTIP asks for it.
+TEST(TrayIconWinTest, EveryUpdateAsksForTheTooltip)
+{
+  FakeShell shell;
+  TrayIconWin tray(shell.Function());
+  ASSERT_TRUE(tray.Show());
+  tray.SetTooltip("BlinkBreak - Paused");
+  tray.SetIcon(1);
+  tray.SetIcon(0);
+  shell.fail_add = true;
+  SendTaskbarCreated(tray.WindowHandle());
+
+  int updates = 0;
+  for (const auto& call : shell.calls)
+  {
+    if (call.message == NIM_ADD || call.message == NIM_MODIFY)
+    {
+      ++updates;
+      EXPECT_NE(call.flags & NIF_SHOWTIP, 0U) << "message " << call.message;
+    }
+  }
+  EXPECT_EQ(updates, 6) << "add, tooltip, two icons, and the add and update after TaskbarCreated";
+}
+
 // AppController refreshes the tray status every 100 ms, but the text changes at most once a second.
 TEST(TrayIconWinTest, SetTooltipUpdatesTheShellOnlyWhenTheTextChanges)
 {
@@ -211,7 +235,7 @@ TEST(TrayIconWinTest, SetTooltipUpdatesTheShellOnlyWhenTheTextChanges)
   tray.SetTooltip("BlinkBreak - Short break in 19:58");
 
   ASSERT_EQ(shell.Messages(), (std::vector<DWORD>{NIM_MODIFY, NIM_MODIFY}));
-  EXPECT_EQ(shell.calls[0].flags, static_cast<UINT>(NIF_TIP | NIF_GUID));
+  EXPECT_EQ(shell.calls[0].flags, static_cast<UINT>(NIF_TIP | NIF_SHOWTIP | NIF_GUID));
   EXPECT_EQ(shell.calls[0].tip, L"BlinkBreak - Short break in 19:59");
   EXPECT_EQ(shell.calls[1].tip, L"BlinkBreak - Short break in 19:58");
 }

@@ -26,8 +26,8 @@ add_executable(blinkbreak_tests
     unit/test_local_time.cpp
     unit/test_saved_state.cpp
     unit/test_sound_player.cpp
-    # The sounds are resources of the executable that plays them.
-    $<$<BOOL:${WIN32}>:${PROJECT_SOURCE_DIR}/resources/sounds.rc>
+    # The tray icons and the sounds are resources of the executable that uses them.
+    $<$<BOOL:${WIN32}>:${PROJECT_SOURCE_DIR}/resources/blinkbreak.rc>
 )
 
 target_link_libraries(blinkbreak_tests

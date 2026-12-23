@@ -34,7 +34,10 @@ namespace
 constexpr GUID kTrayIconGuid = {
     0x9f6299e7, 0xe91a, 0x4aca, {0x81, 0xc6, 0xb6, 0xb8, 0x4d, 0x1f, 0x44, 0xaa}};
 constexpr const wchar_t* kWindowClassName = L"BlinkBreakTrayWindow";
-constexpr DWORD kAddFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_GUID;
+// With NOTIFYICON_VERSION_4, Windows shows the tooltip only when NIF_SHOWTIP asks for it. It
+// expects the app to draw a popup of its own otherwise.
+constexpr DWORD kModifyFlags = NIF_SHOWTIP | NIF_GUID;
+constexpr DWORD kAddFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | kModifyFlags;
 
 NOTIFYICONDATAW BuildNotifyIconData(const NOTIFYICONDATAW& source, DWORD flags)
 {
@@ -155,6 +158,23 @@ bool TrayIconWin::AddIcon()
   return true;
 }
 
+void TrayIconWin::ModifyIcon(DWORD changed)
+{
+  if (!is_visible_)
+  {
+    return;
+  }
+  auto data = BuildNotifyIconData(nid_, changed | kModifyFlags);
+  const bool failed = shell_notify_(NIM_MODIFY, &data) == FALSE;
+  // Once per run of failures: the tooltip changes every second, and all of them fail while Explorer
+  // restarts.
+  if (failed && !modify_failing_)
+  {
+    spdlog::warn("Windows did not accept an update of the tray icon");
+  }
+  modify_failing_ = failed;
+}
+
 bool TrayIconWin::Show()
 {
   if (is_visible_)
@@ -204,11 +224,7 @@ void TrayIconWin::SetTooltip(const std::string& tooltip)
   }
   wcscpy_s(nid_.szTip, new_tip);
 
-  if (is_visible_)
-  {
-    auto modify_data = BuildNotifyIconData(nid_, NIF_TIP | NIF_GUID);
-    shell_notify_(NIM_MODIFY, &modify_data);
-  }
+  ModifyIcon(NIF_TIP);
 }
 
 void TrayIconWin::SetMenu(const std::vector<MenuItem>& items)
@@ -244,11 +260,7 @@ void TrayIconWin::SetIcon(int icon_id)
   }
 
   nid_.hIcon = selected_icon;
-  if (is_visible_)
-  {
-    auto modify_data = BuildNotifyIconData(nid_, NIF_ICON | NIF_GUID);
-    shell_notify_(NIM_MODIFY, &modify_data);
-  }
+  ModifyIcon(NIF_ICON);
 }
 
 LRESULT CALLBACK TrayIconWin::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)

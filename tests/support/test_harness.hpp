@@ -179,6 +179,9 @@ public:
     return temp_dir_ / "statistics.json";
   }
 
+  /// @brief Gets the file with the state that survives a restart, next to the config file.
+  [[nodiscard]] std::filesystem::path GetSavedStatePath() const { return temp_dir_ / "state.json"; }
+
   // --- Calendar ---
 
   /// @brief The date the controller takes as today. Fixed, so that no test depends on midnight.

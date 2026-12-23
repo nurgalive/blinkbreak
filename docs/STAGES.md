@@ -53,14 +53,13 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 23 are done. The latest full run (`ctest --preset=debug`, Stage 23 on 2026-12-23) had 705 tests: 703 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 23 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 726 tests: 724 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
 Left over from Stage 22:
 
 - Choose which of the five end sounds stay. Nobody has listened to them yet.
-- A timed pause is lost when the app restarts. The usage history file is a possible place to keep its end.
 - See whether the text box for the messages is enough, or whether it needs a list editor.
 - A real sleep and wake-up, and the text box with a screen reader, were not tried.
 
@@ -358,6 +357,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - Saving failed now and then with "Access is denied" when tests ran in parallel, probably because a virus scanner held the new file. `WriteFileAtomically()` now retries the rename for a quarter second: 1 of 1,344 repeated tests failed before, 0 of 2,240 after, and a unit test holds the file open.
 - **Validation:** `ctest --preset=debug`: 675 tests, 673 passed and the 2 system tests skipped. clang-tidy has 0 findings. The Release build ran on 4 monitors with short intervals, driven through the real tray menu: breaks on demand, all states of the menu, a pause until 06:00, a 12-second gap made by suspending the process, statistics off, and a config file with an unknown and an invalid setting. The sound began 50 to 80 ms after the break ended, measured by the log and the output level, not by ear.
 - **Follow-up (2026-12-23):** the unit tests of the idle detector no longer depend on the real idle time, so using the mouse or keyboard cannot make them fail. `IdleDetectorWin` takes a query for the last input, as `DndDetectorWin` does for its state. The tests now also cover the callbacks and the restart of the Windows tick count after 49.7 days. Validation: 60 repeats of the suite, 6 at a time, without a failure.
+- **Follow-up (2026-12-23):** a timed pause survives a restart of the app or the PC. Its end is in `state.json` next to the config, not in `statistics.json`, which is not written while the statistics are off. The file is written when the end changes, so a crash or a power cut keeps it too. A pause without an end is still over after a restart, and without `auto_start` the saved pause is dropped, because its end would start timers that the user has to start. An end more than 25 hours away is ignored: the clock was wrong. The timers start from a full interval after such a pause. Validation: `ctest --preset=debug`: 726 tests, 724 passed and the 2 system tests skipped. clang-tidy has 0 findings. A throwaway program with the real `AppController`, timer thread and clock was killed during a pause; a second one went on with it, and a third ended it on time.
 
 ## Stage 23: Break Screen Preview, Skip Next Break
 

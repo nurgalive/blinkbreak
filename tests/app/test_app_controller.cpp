@@ -18,6 +18,7 @@
 #include "blinkbreak/version.hpp"
 #include "core/build_info.hpp"
 #include "core/config_manager.hpp"
+#include "core/saved_state.hpp"
 #include "core/usage_history.hpp"
 #include "main_window.h"
 #include "overlay.h"
@@ -1700,6 +1701,121 @@ TEST_F(AppControllerTest, TimedPauseNeedsStartedTimersAndNoBreak)
   Controller().OnTimedPause(TimedPause::kOneHour);
   EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
   EXPECT_EQ(Controller().GetPauseEnd(), std::nullopt);
+}
+
+TEST_F(AppControllerTest, TimedPauseSurvivesARestart)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause until tomorrow (06:00)"));
+  harness_.AdvanceTime(1h, 1s);
+
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  EXPECT_FALSE(harness_.IsPausedByIdle());
+  EXPECT_EQ(*Controller().GetPauseEnd() - harness_.GetNow(), 15h);
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 06:00");
+  EXPECT_EQ(harness_.GetTrayIcon().GetTooltip(), "BlinkBreak - Paused until 06:00");
+
+  harness_.AdvanceTime(15h - 1s, 1min);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kPaused);
+  harness_.AdvanceTime(2s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+TEST_F(AppControllerTest, TimedPauseSurvivesSeveralRestartsWithoutStatistics)
+{
+  auto config = QuickConfig();
+  config.statistics.enabled = false;
+  harness_.Initialize(config);
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 1 hour"));
+
+  harness_.Initialize(config);
+  harness_.Initialize(config);
+
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 15:00");
+  EXPECT_FALSE(std::filesystem::exists(harness_.GetStatisticsPath()));
+}
+
+TEST_F(AppControllerTest, TimedPauseThatEndedWhileTheAppWasClosedIsOver)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+  harness_.SetTimeOfDay(14h + 30min);
+
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetPauseEnd(), std::nullopt);
+  EXPECT_EQ(LoadSavedState(harness_.GetSavedStatePath()), SavedState{});
+}
+
+TEST_F(AppControllerTest, TimedPauseThatTheUserEndedDoesNotComeBack)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 1 hour"));
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Start"));
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 1 hour"));
+  Controller().OnReset();
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+/// @test Only a pause with an end goes on. Breaks would otherwise stay away unnoticed.
+TEST_F(AppControllerTest, PauseWithoutAnEndDoesNotSurviveARestart)
+{
+  harness_.Initialize(QuickConfig());
+  Controller().OnPause();
+
+  harness_.Initialize(QuickConfig());
+
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_FALSE(std::filesystem::exists(harness_.GetSavedStatePath()));
+}
+
+/// @test Without auto-start, the timers wait for the user, so the end of a pause must not start
+/// them.
+TEST_F(AppControllerTest, TimedPauseIsDroppedWhenTheTimersDoNotStartWithTheApp)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+
+  auto config = QuickConfig();
+  config.auto_start = false;
+  harness_.Initialize(config);
+  EXPECT_EQ(Controller().GetStatusText(), "Not started");
+  harness_.AdvanceTime(31min, 1s);
+  EXPECT_EQ(harness_.GetCurrentState(), State::kIdle);
+  EXPECT_EQ(LoadSavedState(harness_.GetSavedStatePath()), SavedState{});
+}
+
+TEST_F(AppControllerTest, RestoredPauseThatEndsWhileTheUserIsAwayWaitsForThem)
+{
+  harness_.Initialize(QuickConfig());
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 30 minutes"));
+  harness_.Initialize(QuickConfig());
+  harness_.SimulateIdle(5min + 1s);
+
+  harness_.AdvanceTime(31min, 1s);
+  EXPECT_TRUE(harness_.IsPausedByIdle());
+
+  harness_.SimulateActivity();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+}
+
+TEST_F(AppControllerTest, BrokenSavedStateStartsTheTimers)
+{
+  std::ofstream(harness_.GetSavedStatePath()) << "not json";
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+
+  // The next timed pause replaces the file.
+  ASSERT_TRUE(harness_.GetTrayIcon().ClickMenuItem("Pause for 1 hour"));
+  harness_.Initialize(QuickConfig());
+  EXPECT_EQ(Controller().GetStatusText(), "Paused until 15:00");
 }
 
 TEST_F(AppControllerTest, TrayStartsABreakNow)

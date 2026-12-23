@@ -23,6 +23,7 @@
 
 #include "core/break_scheduler.hpp"
 #include "core/config_manager.hpp"
+#include "core/saved_state.hpp"
 #include "core/state_machine.hpp"
 #include "core/usage_history.hpp"
 #include "core/usage_report.hpp"
@@ -343,6 +344,18 @@ private:
   /// timed pause that is over. UI thread.
   void UpdateUI();
 
+  /// @brief Starts the timers when the app starts, and goes on with a timed pause that was on when
+  /// it was closed. UI thread.
+  void StartWithSavedPause();
+
+  /// @brief Pauses the timers until @p end, or moves the end of a pause that is already on.
+  /// UI thread.
+  void PauseUntil(std::chrono::system_clock::time_point end);
+
+  /// @brief Writes state.json when the end of the timed pause has changed. UI thread. Do not hold
+  /// mutex_.
+  void PersistSavedState();
+
   /// @brief Lets the timers go on when a timed pause is over. If the user is away then, the pause
   /// becomes an idle pause, which ends when they come back. UI thread.
   void EndTimedPauseIfOver();
@@ -495,6 +508,9 @@ private:
   bool is_paused_by_idle_;
   /// The end of a timed pause, by the wall clock, so that sleep counts too.
   std::optional<std::chrono::system_clock::time_point> pause_until_;
+  /// What state.json holds. Used on the UI thread only.
+  SavedState saved_state_;
+  std::filesystem::path saved_state_path_;
   /// When the preview of the break screen closes by itself, while it is shown.
   std::optional<std::chrono::system_clock::time_point> preview_until_;
   bool show_idle_timer_;

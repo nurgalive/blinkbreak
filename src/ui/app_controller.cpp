@@ -253,6 +253,9 @@ bool AppController::Initialize()
   usage_history_ = LoadUsageHistory(statistics_path_);
   usage_saved_at_ = std::chrono::steady_clock::now();
 
+  saved_state_path_ = SavedStatePathFor(config_path_);
+  saved_state_ = LoadSavedState(saved_state_path_);
+
   spdlog::info(
       "Notification config: enabled={}, warning_time={}s, respect_dnd={}, respect_fullscreen={}",
       config_.notification.enabled, config_.notification.warning_time.count(),
@@ -713,7 +716,7 @@ void AppController::Start()
   // Auto-start if configured
   if (config_.auto_start)
   {
-    OnStart();
+    StartWithSavedPause();
   }
 
   spdlog::info("Application running...");
@@ -798,6 +801,19 @@ void AppController::OnStart()
   }
 }
 
+void AppController::StartWithSavedPause()
+{
+  const auto pause_end = PauseToContinue(saved_state_, Now());
+  StartTimers();
+  if (pause_end)
+  {
+    spdlog::info("Going on with the pause from before the restart");
+    PauseUntil(*pause_end);
+    return;
+  }
+  UpdateUI();
+}
+
 bool AppController::StartTimers()
 {
   // Hold scheduler_mutex_ across the transition and the scheduler call, so the timer thread
@@ -873,7 +889,11 @@ void AppController::OnTimedPause(TimedPause length)
           ParseTimeOfDay(GetConfig().pause.tomorrow_starts_at).value_or(std::chrono::hours(6)));
       break;
   }
+  PauseUntil(until);
+}
 
+void AppController::PauseUntil(std::chrono::system_clock::time_point end)
+{
   {
     std::lock_guard scheduler_lock(scheduler_mutex_);
     if (GetCurrentStateSnapshot() != State::kPaused)
@@ -886,11 +906,40 @@ void AppController::OnTimedPause(TimedPause length)
       scheduler_->Pause();
     }
     std::lock_guard lock(mutex_);
-    pause_until_ = until;
+    pause_until_ = end;
     is_paused_by_idle_ = false;
   }
-  spdlog::info("Paused until {}", FormatLocalTime(until));
+  spdlog::info("Paused until {}", FormatLocalTime(end));
   UpdateUI();
+}
+
+void AppController::PersistSavedState()
+{
+  if (!running_.load())
+  {
+    // Before Start(), the saved pause is still waiting for StartWithSavedPause().
+    return;
+  }
+
+  SavedState state;
+  {
+    std::lock_guard lock(mutex_);
+    if (pause_until_)
+    {
+      state.pause_until = std::chrono::floor<std::chrono::seconds>(*pause_until_);
+    }
+  }
+  if (state == saved_state_)
+  {
+    return;
+  }
+
+  // Also when saving fails: UpdateUI() would otherwise try it again ten times a second.
+  saved_state_ = state;
+  if (const auto error = WriteSavedState(saved_state_path_, state))
+  {
+    spdlog::warn("Saved state: cannot save {}: {}", PathToUtf8(saved_state_path_), error.message());
+  }
 }
 
 void AppController::EndTimedPauseIfOver()
@@ -1918,6 +1967,8 @@ void AppController::SetWarningCallback(const NotificationConfig& notification)
 void AppController::UpdateUI()
 {
   EndTimedPauseIfOver();
+  // Here rather than where the pause changes, so that no way to end it can be forgotten.
+  PersistSavedState();
 
   std::string time_until_short;
   std::string time_until_long;

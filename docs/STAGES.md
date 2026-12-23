@@ -60,11 +60,15 @@ Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-
 
 ## Open Work
 
-Left over from Stages 22 and 24 to 26:
+To try later with the everyday copy (Stages 22, 25 and 26). Note roughly when it happened, then check that time in the log, `%APPDATA%\BlinkBreak\logs\blinkbreak.log`:
 
-- A real sleep and wake-up, and the message list with a screen reader, were not tried.
-- Closing the lid was not tried either: the break should be counted once.
-- Calls in a browser were not tried. Firefox can free the microphone while it is muted, and a long mute then looks like the end of the call.
+- **A call in a browser**, also with a long mute. Expected: `Call started` names the browser, and `Call ended` comes only when the call is over. Firefox can free the microphone while it is muted, and a long mute then looks like the end of the call.
+- **Closing the lid** for longer than a short break. Expected: `Short break reset` comes once, and the Statistics tab counts one break, not two.
+- **A real sleep and wake-up.** Expected: `No tick for ...s, so the PC slept`, and the time asleep is not added to the screen time.
+
+Left over from Stage 24:
+
+- The message list was not tried with a screen reader.
 
 Before a public release:
 

@@ -40,6 +40,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 21: Release Tooling](#stage-21-release-tooling)
   - [Stage 22: End Sound, Timed Pauses, Messages in Settings](#stage-22-end-sound-timed-pauses-messages-in-settings)
   - [Stage 23: Break Screen Preview, Skip Next Break](#stage-23-break-screen-preview-skip-next-break)
+  - [Stage 24: Message List, Startup and Memory Tests](#stage-24-message-list-startup-and-memory-tests)
 
 ## How to Add an Entry
 
@@ -78,7 +79,6 @@ Planned in Stage 12 but not done:
 Known problems:
 
 - A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
-- `perf_StartupTest.CoreComponentInitialization` allows 10 ms, but the debug build often needs 5 to 10 ms and went over in 3 of 60 runs in Stage 23.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
@@ -370,3 +370,8 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - With both break types off, the tray tooltip counted down from the largest possible number. It now says "Breaks are off".
 - **Validation:** `ctest --preset=debug`: 707 tests, 705 passed and the 2 system tests skipped (32 new). clang-tidy has 0 findings. A throwaway program ran the real `AppController` on 4 monitors, with the real tray menu but without a taskbar icon, because a copy in daily use was running: the preview and a break covered every monitor, Alt+F4 closed the preview and left the break alone, and a window without the new handler did close. The Release build ran for a short time with a scratch profile: a break covered the 4 monitors, stayed on Alt+F4 and ended by itself.
 - **Follow-up (2026-12-23):** the progress bar is gone again. It was too much on a break screen that is meant to be minimal, and the countdown already gives the time left. `BreakScheduler::GetActiveBreakDuration()`, which only the bar used, went with it. Validation: `ctest --preset=debug`: 705 tests, 703 passed and the 2 system tests skipped, after a rerun of the startup timing test listed under [Open Work](#open-work). clang-tidy has 0 findings. Off-screen renders of a break and a preview, landscape and portrait; the app itself was not run, because a copy in daily use was running.
+
+## Stage 24: Message List, Startup and Memory Tests
+
+- **Goal:** break messages that are easier to edit, and the two problems with the performance tests. All five end sounds stay.
+- **Startup test:** `perf_StartupTest.CoreComponentInitialization` went over its 10 ms in 3 of 60 runs. The time was not the console, but the first `std::random_device` of the process, which took 3 to 6 ms. `MessageProvider` created one for a random order that the app never uses. It now does so only for a shuffle, so the app starts faster too: the core needs 0.15 ms instead of 4 ms. The startup tests also use a null sink, like the CPU tests.

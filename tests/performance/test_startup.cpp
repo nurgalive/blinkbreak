@@ -7,8 +7,12 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <utility>
 
 #include <gtest/gtest.h>
+#include <spdlog/sinks/null_sink.h>
+#include <spdlog/spdlog.h>
 
 #include "core/break_scheduler.hpp"
 #include "core/config_manager.hpp"
@@ -22,11 +26,27 @@ using namespace std::chrono_literals;
 class StartupTest : public ::testing::Test
 {
 protected:
+  /// The first line that reaches the console sets it up, which takes most of the time a test has.
+  /// The app logs to a file instead. A null sink keeps the formatting and leaves the console out.
+  void SetUp() override
+  {
+    previous_logger_ = spdlog::default_logger();
+    auto logger = std::make_shared<spdlog::logger>("startup",
+                                                   std::make_shared<spdlog::sinks::null_sink_mt>());
+    logger->set_level(spdlog::level::info);
+    spdlog::set_default_logger(std::move(logger));
+  }
+
+  void TearDown() override { spdlog::set_default_logger(previous_logger_); }
+
   void RecordTiming(const std::string& name, std::chrono::microseconds duration)
   {
     RecordProperty(name + "_Microseconds", static_cast<int64_t>(duration.count()));
     RecordProperty(name + "_Milliseconds", static_cast<int64_t>(duration.count() / 1000));
   }
+
+private:
+  std::shared_ptr<spdlog::logger> previous_logger_;
 };
 
 // Test: Measure core component initialization time

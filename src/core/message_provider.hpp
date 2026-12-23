@@ -7,6 +7,7 @@
 #ifndef BLINKBREAK_CORE_MESSAGE_PROVIDER_HPP
 #define BLINKBREAK_CORE_MESSAGE_PROVIDER_HPP
 
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -82,7 +83,9 @@ private:
   std::size_t current_index_;          ///< Current position in rotation.
   bool rotate_;                        ///< Whether rotation is enabled.
   bool random_;                        ///< Whether random order is enabled.
-  std::mt19937 rng_;                   ///< Random number generator.
+  /// Created for the first shuffle, because the first std::random_device of a process makes
+  /// Windows load its random number generator, which takes 3 to 5 ms.
+  std::optional<std::mt19937> rng_;
 };
 
 }  // namespace blinkbreak

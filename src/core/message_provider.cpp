@@ -15,11 +15,7 @@ namespace blinkbreak
 {
 
 MessageProvider::MessageProvider(std::vector<std::string> messages, bool rotate, bool random)
-    : messages_(std::move(messages)),
-      current_index_(0),
-      rotate_(rotate),
-      random_(random),
-      rng_(std::random_device{}())
+    : messages_(std::move(messages)), current_index_(0), rotate_(rotate), random_(random)
 {
   if (messages_.empty())
   {
@@ -147,7 +143,11 @@ void MessageProvider::ShuffleIfNeeded()
 {
   if (random_ && indices_.size() > 1)
   {
-    std::shuffle(indices_.begin(), indices_.end(), rng_);
+    if (!rng_)
+    {
+      rng_.emplace(std::random_device{}());
+    }
+    std::shuffle(indices_.begin(), indices_.end(), *rng_);
     spdlog::debug("MessageProvider shuffled indices");
   }
 }

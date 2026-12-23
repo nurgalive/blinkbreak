@@ -199,6 +199,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 ### Tests
 
 - **Tests that write files use `test::MakeTestDir()`** (`tests/support/temp_dir.hpp`), which gives each test a folder of its own. Three suites had fixed names in `%TEMP%`, and two test processes running at once (`ctest -j`, GoogleTest shards) deleted each other's files. (21)
+- **Find out what a slow start is made of before raising a limit.** The first use of a Windows facility in a process, such as `std::random_device` (3 to 6 ms), can take longer than all of BlinkBreak's own code. (24)
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
 - **A UI test can pass and still fail with `0xc000041d`**, because its process now and then crashes while it exits. This was seen twice, in different tests, and the cause is not known. The log then shows `[  PASSED  ]` before the failure; rerun the test. (13, 21)
 - **Test binaries log to stdout** through spdlog's default logger, and the core logs at info level on every state transition. A benchmark that loops over logging code times the console unless it swaps in a null sink, as `CpuBenchmark` does. (12)

@@ -58,9 +58,18 @@ Stages 1 to 24 are done. The latest full run (`ctest --preset=debug` on 2026-12-
 
 ## Open Work
 
-Left over from Stage 22:
+Next features:
 
-- Choose which of the five end sounds stay. Nobody has listened to them yet.
+- **Hold breaks during calls** (decided on 2026-12-23): a break covers the screen in the middle of a meeting unless Do Not Disturb is on. Find out whether the microphone or the camera is in use. Windows keeps a record for each app under `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore`; whether that is reliable, and whether the break is dropped or comes after the call, is still open.
+- **Treat a locked PC as away**, analyzed on 2026-12-23 but not started:
+  - Today only missing input counts. After locking, the timers and the screen time run on for the idle threshold (3 minutes by default), and with idle detection off for the whole absence. In a log of three weeks with 184 idle periods, 1 of 113 breaks started in that gap, so the gain is mostly in the screen time and the countdown.
+  - Recommended: `IdleDetectorWin` asks `WTSQuerySessionInformationW(WTSSessionInfoEx)` in its existing poll and reports the user as idle at once while the session is locked or disconnected. The pause, the end of a timed pause and the end of a break then work as they are. One query took 0.11 ms. `WM_WTSSESSION_CHANGE` would need a window and a second path into the controller, to win half a second.
+  - While locked, the idle time has to count from the lock, because input on the lock screen might reset it. An unknown state counts as unlocked.
+  - No new setting: it belongs to **Detect idle time** and **Pause the timers while idle**. Open: whether being locked for as long as a break counts as that break, instead of after the 20 minutes for idle time.
+  - To check first with one real lock: the flag while locked, and whether the mouse on the lock screen changes `GetLastInputInfo`.
+
+Left over from Stages 22 and 24:
+
 - A real sleep and wake-up, and the message list with a screen reader, were not tried.
 
 Before a public release:

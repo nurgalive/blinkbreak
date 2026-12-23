@@ -102,7 +102,7 @@ cpack --preset=release                                               # portable 
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 
-The last full run had 793 tests: 791 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
+The last full run had 794 tests: 792 passed and the 2 system tests skipped (see [Tests](#tests)). Check formatting with the clang-format command in [README.md](README.md#clang-format).
 
 ## Running the App
 
@@ -163,6 +163,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **`ComboBox` and `RadioGroup` assign their own `current-index`** when the user picks an item. That breaks a binding to it, so a value set later from C++ no longer shows. For a choice that C++ also sets, use a control that only reports the choice, like the settings tab's `SegmentedControl`. (16)
 - **Typing in a field breaks a plain binding to a model row**, so a later change from C++ no longer shows in it. Use `text <=> row` in the `for`, as the message list does; the model then holds the text while it is typed. Change only the rows that differ: `set_vector()` creates every row again and drops the keyboard focus. (24)
 - **Derive the status text, do not store it.** `AppController::StatusTextLocked()` builds it from the state, and `UpdateUI()` shows it in the window and the tray. A stored copy went stale whenever one of the many paths forgot to set it. (22)
+- **`Tick()` does not update the window every time**, because waking the event loop costs far more than the update. It posts `UpdateUI()` when `ShownTimes` changes and at least once a second. Add a new value that counts with the scheduler to `ShownTimes`; a test for something that only depends on the clock has to advance a whole second. (12)
 
 ### Windows Platform Layer
 

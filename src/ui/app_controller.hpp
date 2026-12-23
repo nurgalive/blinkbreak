@@ -563,6 +563,21 @@ private:
   std::optional<platform::NotificationAction> pending_notification_action_;
   int64_t active_toast_id_;
   bool waking_up_ = false;  ///< Set while TickAfterSleep() moves the scheduler on.
+
+  /// What the window, the tray and the break screen show that changes as time passes.
+  struct ShownTimes
+  {
+    Duration short_left{};
+    Duration long_left{};
+    std::optional<Duration> break_left;
+    std::optional<BreakType> held_break;
+    bool in_call = false;
+
+    bool operator==(const ShownTimes&) const = default;
+  };
+  /// As of the last UpdateUI() that Tick() asked for, and the time since then. Used by Tick() only.
+  ShownTimes shown_times_;
+  DurationMs since_ui_update_{0};
   State current_state_;
   bool is_running_;
   bool is_paused_by_idle_;

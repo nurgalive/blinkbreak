@@ -24,6 +24,7 @@
 #include "overlay.h"
 #include "test_harness.hpp"
 #include "ui/overlay_manager.hpp"
+#include "ui/ui_thread.hpp"
 
 namespace blinkbreak::testing
 {
@@ -1099,7 +1100,7 @@ TEST_F(AppControllerTest, TimerTabCardStartsAgainOnANewDay)
   ASSERT_EQ(Window()->get_today_breaks_taken(), 1);
 
   harness_.SetToday(kSecondDay);
-  harness_.AdvanceTime(200ms);
+  harness_.AdvanceTime(1s);
 
   EXPECT_EQ(Window()->get_today_breaks_taken(), 0);
   EXPECT_EQ(Controller().GetUsageHistory().Day(TestHarness::kFirstDay).short_breaks, 1);
@@ -1360,7 +1361,7 @@ TEST_F(AppControllerTest, StatisticsTabMovesOnToANewDay)
   harness_.AdvanceTime(71s);
 
   harness_.SetToday(kSecondDay);
-  harness_.AdvanceTime(200ms);
+  harness_.AdvanceTime(1s);
 
   EXPECT_EQ(Window()->get_statistics_summary().current_column, 2);
   const auto columns = Window()->get_statistics_columns();
@@ -1561,7 +1562,7 @@ TEST_F(AppControllerTest, IdleTimeDuringAManualPauseIsNoBreak)
   Controller().OnPause();
 
   harness_.SimulateIdle(25min);
-  harness_.AdvanceTime(200ms);
+  harness_.AdvanceTime(1s + 200ms);  // The update after the one that resets the timer.
 
   EXPECT_EQ(Controller().GetStatusText(), "Paused");
   EXPECT_EQ(Controller().GetShortIdleSkippedCount(), 0);
@@ -2195,6 +2196,39 @@ TEST_F(AppControllerTest, AnIgnoredAppStaysInTheListWithoutARecord)
   harness_.AdvanceTime(1s);
   EXPECT_THAT(ShownCallApps(Window()), ElementsAre("Recorder.exe"));
   EXPECT_TRUE(harness_.GetConfig().notification.calls_ignored_apps.empty());
+}
+
+// --- Updates of the window and the tray ---
+
+// Each one wakes the event loop, which costs far more than the update itself.
+TEST_F(AppControllerTest, TheWindowIsOnlyUpdatedWhenATimeOnItChanges)
+{
+  auto config = QuickConfig();
+  config.long_break.enabled = false;
+  harness_.Initialize(config);
+  harness_.AdvanceTime(5s);
+  const auto updates_in = [this](std::chrono::seconds duration)
+  {
+    const int before = PendingUiTaskCount();
+    for (int tick = 0; tick < duration / 100ms; ++tick)
+    {
+      Controller().Tick(100ms);
+    }
+    const int updates = PendingUiTaskCount() - before;
+    harness_.Pump();
+    return updates;
+  };
+
+  EXPECT_EQ(updates_in(10s), 10);
+  EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "00:45");
+
+  Window()->invoke_pause_clicked();
+  harness_.Pump();
+  EXPECT_LE(updates_in(10s), 11) << "for what depends on the clock";
+
+  Window()->invoke_preview_break();
+  harness_.Pump();
+  EXPECT_EQ(updates_in(1s), 10) << "a preview counts down by the clock";
 }
 
 // --- Statistics turned off ---

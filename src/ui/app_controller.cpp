@@ -74,6 +74,10 @@ constexpr int kSettingsTab = 2;
 /// How long after a call a break that waited for its end comes. The settings tab names this time.
 constexpr Duration kDelayAfterCall{60};
 
+/// How often the window and the tray are updated while no time on them changes, for what depends on
+/// the clock or on Windows: the idle time, the end of a timed pause, the date.
+constexpr DurationMs kUiUpdateInterval = 1s;
+
 /// The timer thread ticks every 100 ms. A gap this long means that the PC slept in between.
 constexpr DurationMs kSleepGap = 10s;
 
@@ -2018,9 +2022,12 @@ void AppController::TimerThreadFunc()
 void AppController::Tick(DurationMs elapsed)
 {
   bool should_track = false;
+  bool previewing = false;
+  ShownTimes times;
   {
     std::lock_guard scheduler_lock(scheduler_mutex_);
-    if (IsInCall())
+    times.in_call = IsInCall();
+    if (times.in_call)
     {
       scheduler_->HoldBreaks();
     }
@@ -2030,9 +2037,14 @@ void AppController::Tick(DurationMs elapsed)
     }
     scheduler_->Update(elapsed);
     should_track = scheduler_->IsRunning();
+    times.short_left = scheduler_->GetShortIntervalRemaining();
+    times.long_left = scheduler_->GetLongIntervalRemaining();
+    times.break_left = scheduler_->GetTimeUntilBreakEnds();
+    times.held_break = scheduler_->GetHeldBreak();
   }
   {
     std::lock_guard lock(mutex_);
+    previewing = preview_until_.has_value();
     if (should_track)
     {
       tracked_duration_ms_ += elapsed;
@@ -2054,7 +2066,16 @@ void AppController::Tick(DurationMs elapsed)
     }
   }
   PersistUsageHistory(false);
-  PostToUiThread([this]() { UpdateUI(); });
+
+  // Waking the event loop costs Windows far more time than the update itself, so not on every tick.
+  // A preview counts down by the wall clock.
+  since_ui_update_ += elapsed;
+  if (previewing || times != shown_times_ || since_ui_update_ >= kUiUpdateInterval)
+  {
+    shown_times_ = times;
+    since_ui_update_ = DurationMs::zero();
+    PostToUiThread([this]() { UpdateUI(); });
+  }
 }
 
 void AppController::TickAfterSleep(DurationMs away)

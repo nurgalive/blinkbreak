@@ -56,7 +56,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 793 tests: 791 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 794 tests: 792 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -192,6 +192,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - 290 tests.
 - Follow-up (2026-11-30): the retry that assigns the tray host window captured a local `std::function` by reference in its `slint::Timer::single_shot` callback. The function was destroyed before the timer fired, so every retry, the case the code exists for, was undefined behaviour. The retry is now the member `AppController::AssignTrayHostWindow(attempt)`, and its timer captures only `this` and the attempt number; `Run()` blocks in the event loop, so the controller outlives every timer. No test covers it, because no test target links `blinkbreak_ui`. Validation: 320/320 tests; a debug build patched to report no HWND for the first two attempts assigned the host on attempt 3 and showed the tray icon.
 - Follow-up (2026-12-02): `perf_CpuBenchmark.StateMachineSingleTransitionPerformance` failed now and then in full runs. `StateMachine` logs every transition at info level, and the test binaries have spdlog's default stdout logger, so the three state machine benchmarks wrote about 600,000 lines and mostly timed how fast ctest read the pipe. `CpuBenchmark` now installs a null-sink logger at info level for each test and restores the old one afterwards: the messages are still formatted, as in the app, but nothing is written. The limits are unchanged. Validation: the single-transition test went from 0.6–0.75 s to 0.29–0.36 s against its 1 s limit, and the CPU benchmarks print 34 lines; `ctest --preset=debug` 443 tests, 441 passed and the 2 system tests skipped, serially and in three `-j 8` runs.
+- Follow-up (2026-12-23): in the tray, the app used 1 % of a core, most of it in the UI thread. Every tick posted an update, and waking the Windows event loop ten times a second costs far more than the update. `Tick()` now posts one only when a time or a waiting break on the screen has changed, and at least once a second for what depends on the clock. The Release build went from 1 % to between 0.26 and 0.41 % of a core, in three measurements of 30 to 53 seconds.
 
 ## Stage 12B: Slint 1.19 Upgrade and Overlay Crash Fix
 

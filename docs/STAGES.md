@@ -83,7 +83,6 @@ Planned in Stage 12 but not done:
 
 Known problems:
 
-- A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
 - Slint keeps about 1.8 KB of every window it has created, also of one that BlinkBreak's code never touched. With 4 monitors and 50 breaks a day that is 0.35 MB a day. Measured with Slint's testing backend; keeping the overlay windows between breaks would avoid it.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
@@ -265,6 +264,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - `NotificationManagerWin` takes an `IToastBackend` and `DndDetectorWin` a state query; unit tests use fakes, which also let them cover the toast worker thread and the poll thread's state cache and change callback. The real toast and the real DND restart test skip unless `BLINKBREAK_SYSTEM_TESTS` is set, and the toast test redirects `APPDATA` first.
   - WinToast accepts any `BlinkBreak.lnk` with the right AUMI and never checks its target. The toast backend now deletes a shortcut that starts another executable before WinToast initializes, so WinToast writes one for the running app. The stale shortcut in the user's Start Menu was deleted by hand.
 - **Validation:** `ctest --preset=debug`: 443 tests, 441 passed, the 2 system tests skipped; with `BLINKBREAK_SYSTEM_TESTS=1` both pass, and the real Start Menu shortcut kept its timestamp. A parallel run (`-j 8`) failed three `perf_CpuBenchmark` timing tests, which passed in the serial run. The shortcut tests failed 1 run in 12 because a scanner held the new `.lnk` open; with the retry, 15 of 15 runs passed. Debug app with a scratch `APPDATA` holding a `BlinkBreak.lnk` that started the release build: the log shows the shortcut removed and recreated for the debug build, toast warnings, an overlay on all 4 monitors and the break ending on time, with no warnings or errors. The run was ended with `Stop-Process`, not the tray's Quit.
+- **Follow-up (2026-12-23): UI tests on the testing backend.** A UI test process now and then crashed with `0xc000041d` while it exited, after its test had passed: once each in Stages 13, 21 and 25, in different tests. Under a small debugger, 2 of 4,389 runs crashed, both at the same place in Intel's graphics driver (`igxelpgicd64.dll`), while Slint closed a hidden window. The UI tests had no backend set, so Slint took the one of the system, which opens hidden windows and loads the driver. `tests/ui/ui_test_backend.cpp` now installs the testing backend, and the driver is no longer loaded. The app does not load it either, as it draws with the software renderer.
 
 ## Stage 15: Review Fixes
 

@@ -7,6 +7,7 @@ add_executable(blinkbreak_ui_tests
     test_settings_dialog.cpp
     test_timer_display.cpp
     test_overlay.cpp
+    ui_test_backend.cpp
 )
 
 target_link_libraries(blinkbreak_ui_tests

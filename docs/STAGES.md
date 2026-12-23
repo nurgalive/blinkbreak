@@ -61,12 +61,12 @@ Stages 1 to 25 are done. The latest full run (`ctest --preset=debug` on 2026-12-
 
 Next features:
 
-- **Hold breaks during calls** (decided on 2026-12-23): a break covers the screen in the middle of a meeting unless Do Not Disturb is on. Find out whether the microphone or the camera is in use. Windows keeps a record for each app under `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore`; whether that is reliable, and whether the break is dropped or comes after the call, is still open.
+- **Hold breaks during calls** (decided on 2026-12-23): a break covers the screen in the middle of a meeting unless Do Not Disturb is on. Find out whether the microphone or the camera is in use. Windows keeps a record for each app under `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore`; whether that is reliable is still open. A break that is due during a call comes shortly after it, because the user has looked at the screen the whole time.
 
 Left over from Stages 22, 24 and 25:
 
 - A real sleep and wake-up, and the message list with a screen reader, were not tried.
-- A real lock was not tried either. The log should say "PC locked" within a second, nothing should change when the mouse moves on the lock screen, and the break should be counted once, also after closing the lid.
+- Closing the lid was not tried either: the break should be counted once.
 
 Before a public release:
 
@@ -393,4 +393,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Breaks:** a lock as long as a break counts as that break. Without a lock, the limits for idle time stay (20 minutes by default), because someone who only reads gives no input either. An absence counts once for each break type: a break that was on the screen, was snoozed or came before a sleep is not counted again.
 - **Sleep:** closing the lid locks the PC and puts it to sleep between two polls. After waking, the first UI update could run before the next poll, see an active user on an unlocked PC, and count the same absence twice. `GetLockedTime()` therefore looks at the lock itself when the last poll is 5 seconds old, and dates the lock to that poll.
 - **No new setting:** it follows **Detect idle time**, **Pause the timers while idle** and the two **Count idle time as a break** switches, whose hints now mention the lock.
-- **Validation:** 13 new tests, in the full run under [Status](#status). clang-tidy has 0 findings in the detector and in `AppController`. The hints were checked in an off-screen render. The Release build ran with the real query and did not take the unlocked PC for a locked one. Nobody locked the PC for the test.
+- **Validation:** 13 new tests, in the full run under [Status](#status). clang-tidy has 0 findings in the detector and in `AppController`. The hints were checked in an off-screen render. The Release build ran with the real query and did not take the unlocked PC for a locked one. With a real lock of 137 seconds, the timers paused at once, the 30-second short break was counted once after 30 seconds and the 5-minute long break was not, moving the mouse on the lock screen changed nothing, and the timers went on after unlocking.

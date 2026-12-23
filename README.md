@@ -47,7 +47,7 @@ Known limitation: Slint's GPU renderers draw portrait monitors stretched or misr
 
 - CMake 3.31 or later
 - Visual Studio 2022 (MSVC with C++23 support)
-- Rust 19.0 or later (optional, for Slint UI integration)
+- Rust 1.95 or later (builds Slint)
 - Slint 1.19 or later (optional, for UI development)
 - Clang-Format 15 or later (optional, for code formatting)
 - Gtest 1.18 or later (for unit testing)

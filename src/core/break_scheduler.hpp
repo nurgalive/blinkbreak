@@ -120,6 +120,21 @@ public:
   /// @return Whether a break started.
   bool StartBreakNow(BreakType type);
 
+  /// @brief Holds breaks back, for example during a call.
+  /// @details The timers run on, but a break that is due does not start, and no warning is sent.
+  /// StartBreakNow() still starts one. Does nothing if breaks are held back already.
+  void HoldBreaks();
+
+  /// @brief Lets breaks start again after HoldBreaks().
+  /// @details A break that was held back, or that is due sooner than @p delay, comes after
+  /// @p delay, with a warning. Does nothing if breaks are not held back.
+  /// @param delay The least time until the next break.
+  void ReleaseBreaks(Duration delay);
+
+  /// @brief Gets the break that is due but held back.
+  /// @return Its type, the long one if both are due, or nullopt if there is none.
+  [[nodiscard]] std::optional<BreakType> GetHeldBreak() const;
+
   /// @brief Updates the scheduler. Call this periodically.
   /// @param delta_time Time elapsed since last update.
   void Update(DurationMs delta_time);
@@ -198,6 +213,9 @@ private:
   /// @param type The type of break to trigger.
   void TriggerBreak(BreakType type);
 
+  /// @brief Starts a break whose interval is over, unless breaks are off or held back.
+  void OnIntervalOver(BreakType type);
+
   /// @brief Checks and triggers warnings if needed.
   void CheckWarnings();
 
@@ -223,6 +241,7 @@ private:
   bool is_running_;              ///< Whether scheduler is running.
   bool break_active_;            ///< Whether a break is currently active.
   BreakType active_break_type_;  ///< Type of currently active break.
+  bool is_holding_ = false;      ///< Whether breaks are held back.
 
   BreakCallback on_break_start_;  ///< Break start callback.
   BreakCallback on_break_end_;    ///< Break end callback.

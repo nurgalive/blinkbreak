@@ -426,6 +426,7 @@ export component SettingsView inherits Rectangle {
     in-out property <string> notification-warning-seconds: "30";
     in-out property <bool> notification-respect-dnd: true;
     in-out property <bool> notification-respect-fullscreen: false;
+    in-out property <bool> notification-hold-during-calls: true;
 
     in-out property <bool> idle-enabled: true;
     in-out property <string> idle-threshold-minutes: "3";
@@ -821,6 +822,15 @@ export component SettingsView inherits Rectangle {
                     label: "Skip breaks during full-screen apps";
                     hint: "Windows reports some maximized windows as full screen too";
                     checked <=> root.notification-respect-fullscreen;
+                    toggled => {
+                        root.settings-changed();
+                    }
+                }
+
+                SwitchRow {
+                    label: "Hold breaks during calls";
+                    hint: "While an app uses the microphone or camera. The break comes a minute after the call.";
+                    checked <=> root.notification-hold-during-calls;
                     toggled => {
                         root.settings-changed();
                     }

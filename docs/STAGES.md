@@ -42,6 +42,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 23: Break Screen Preview, Skip Next Break](#stage-23-break-screen-preview-skip-next-break)
   - [Stage 24: Message List, Startup and Memory Tests](#stage-24-message-list-startup-and-memory-tests)
   - [Stage 25: Locked PC Counts as Away](#stage-25-locked-pc-counts-as-away)
+  - [Stage 26: Breaks Wait During Calls](#stage-26-breaks-wait-during-calls)
 
 ## How to Add an Entry
 
@@ -55,18 +56,15 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 25 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 755 tests: 752 passed, the 2 opt-in system tests were skipped, and one UI test crashed while its process exited, a known problem, and passed when it was run again. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-23) had 782 tests: 780 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
-Next features:
-
-- **Hold breaks during calls** (decided on 2026-12-23): a break covers the screen in the middle of a meeting unless Do Not Disturb is on. Find out whether the microphone or the camera is in use. Windows keeps a record for each app under `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore`; whether that is reliable is still open. A break that is due during a call comes shortly after it, because the user has looked at the screen the whole time.
-
-Left over from Stages 22, 24 and 25:
+Left over from Stages 22 and 24 to 26:
 
 - A real sleep and wake-up, and the message list with a screen reader, were not tried.
 - Closing the lid was not tried either: the break should be counted once.
+- Calls in a browser were not tried. Firefox can free the microphone while it is muted, and a long mute then looks like the end of the call.
 
 Before a public release:
 
@@ -394,3 +392,14 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Sleep:** closing the lid locks the PC and puts it to sleep between two polls. After waking, the first UI update could run before the next poll, see an active user on an unlocked PC, and count the same absence twice. `GetLockedTime()` therefore looks at the lock itself when the last poll is 5 seconds old, and dates the lock to that poll.
 - **No new setting:** it follows **Detect idle time**, **Pause the timers while idle** and the two **Count idle time as a break** switches, whose hints now mention the lock.
 - **Validation:** 13 new tests, in the full run under [Status](#status). clang-tidy has 0 findings in the detector and in `AppController`. The hints were checked in an off-screen render. The Release build ran with the real query and did not take the unlocked PC for a locked one. With a real lock of 137 seconds, the timers paused at once, the 30-second short break was counted once after 30 seconds and the 5-minute long break was not, moving the mouse on the lock screen changed nothing, and the timers went on after unlocking.
+
+## Stage 26: Breaks Wait During Calls
+
+- **Goal:** no break screen in the middle of a meeting. A break that is due during a call comes a minute after it, because the user has looked at the screen the whole time.
+- **Detection:** a call is any app that uses the microphone or the camera, so a recording counts too. `CallDetectorWin` reads the record that Windows keeps for its privacy settings every 2 seconds, in 1.4 ms. It was compared with the active audio sessions while a stream was opened, closed, and cut off by killing its process: both agreed within a tenth of a second. The audio sessions take 4.4 ms and do not know about the camera.
+- **Holding:** the timers run on during a call, but a break that is due does not start, and there is no warning for it. When the call ends, any break that is due within the next minute is moved to the end of that minute, so the usual warning comes first. The minute also covers a short gap, such as a change of the headset. If a short and a long break are due, only the long one comes. Break now and Skip next break still work, a snoozed break waits too, and Do Not Disturb is checked when the break finally comes.
+- **Not covered:** a break that is already on the screen when a call starts stays there, with Skip and Snooze.
+- **Idle time:** someone who only listens gives no input, and was paused as idle after a few minutes. Later the idle time even counted as the break. During a call the user now counts as present, unless the PC is locked, and the idle time starts when the call ends.
+- **Display:** the Timer tab and the tray say "Short break after the call" while a break waits. The log names the app that uses the microphone or camera, in case one never lets go of it.
+- **Setting:** **Hold breaks during calls** (`notification.hold_during_calls`), on by default.
+- **Validation:** 27 new tests, in the full run under [Status](#status). clang-tidy has 0 findings. In a real Teams call, the Release build with short intervals and a scratch profile held a short and a long break, and the tray menu said so. In everyday use, a Teams call and a later use of the microphone by OBS each ended with a short break waiting: the warning came 50 seconds after the end, the break after 60. The settings row was checked in an off-screen render.

@@ -111,6 +111,7 @@ void TestHarness::PrepareController(const std::function<void()>& before_start)
 
   pending_idle_detector_ = std::make_unique<MockIdleDetector>();
   pending_dnd_detector_ = std::make_unique<MockDndDetector>();
+  pending_call_detector_ = std::make_unique<MockCallDetector>();
   pending_notification_manager_ = std::make_unique<MockNotificationManager>();
   pending_monitor_manager_ = std::make_unique<MockMonitorManager>();
   pending_tray_icon_ = std::make_unique<MockTrayIcon>();
@@ -119,6 +120,7 @@ void TestHarness::PrepareController(const std::function<void()>& before_start)
   pending_sound_player_ = std::make_unique<MockSoundPlayer>();
   idle_detector_ = pending_idle_detector_.get();
   dnd_detector_ = pending_dnd_detector_.get();
+  call_detector_ = pending_call_detector_.get();
   notification_manager_ = pending_notification_manager_.get();
   monitor_manager_ = pending_monitor_manager_.get();
   tray_icon_ = pending_tray_icon_.get();
@@ -171,6 +173,8 @@ bool TestHarness::StartController()
   { return TakeMock<MockIdleDetector, IIdleDetector>(pending_idle_detector_, idle_detector_); };
   options.platform.dnd_detector = [this]
   { return TakeMock<MockDndDetector, IDndDetector>(pending_dnd_detector_, dnd_detector_); };
+  options.platform.call_detector = [this]
+  { return TakeMock<MockCallDetector, ICallDetector>(pending_call_detector_, call_detector_); };
   options.platform.notification_manager = [this]
   {
     return TakeMock<MockNotificationManager, INotificationManager>(pending_notification_manager_,
@@ -428,6 +432,11 @@ void TestHarness::SetDndActive(bool active)
   {
     dnd_detector_->DisableDnd();
   }
+}
+
+void TestHarness::SetInCall(bool in_call)
+{
+  call_detector_->SetInCall(in_call);
 }
 
 void TestHarness::SetDndState(platform::DndState state)

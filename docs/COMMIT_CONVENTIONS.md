@@ -90,6 +90,7 @@ These scopes come from the repository layout and the component boundaries descri
 | `tray`          | `src/platform/windows/tray_icon_win.*`, `src/platform/null_tray_icon.cpp`, `src/ui/tray_manager.*` |
 | `idle`          | `src/platform/windows/idle_detector_win.*` and idle handling in `AppController`                    |
 | `dnd`           | `src/platform/windows/dnd_detector_win.*` and DND/fullscreen suppression in `AppController`        |
+| `calls`         | `src/platform/windows/call_detector_win.*` and holding breaks back in `BreakScheduler`             |
 | `notifications` | `src/platform/windows/notification_win.*`, WinToast integration, pre-break toast flow              |
 | `monitors`      | `src/platform/windows/monitor_manager_win.*`: enumeration, orientation, DPI                        |
 | `autostart`     | `src/platform/windows/launch_at_login_win.*` and the Start with Windows setting                    |

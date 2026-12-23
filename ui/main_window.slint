@@ -193,6 +193,7 @@ export component MainWindow inherits Window {
     in-out property <string> notification-warning-seconds: "30";
     in-out property <bool> notification-respect-dnd: true;
     in-out property <bool> notification-respect-fullscreen: false;
+    in-out property <bool> notification-hold-during-calls: true;
     in-out property <bool> idle-enabled: true;
     in-out property <string> idle-threshold-minutes: "3";
     in-out property <bool> idle-pause-on-idle: true;
@@ -416,6 +417,7 @@ export component MainWindow inherits Window {
                 notification-warning-seconds <=> root.notification-warning-seconds;
                 notification-respect-dnd <=> root.notification-respect-dnd;
                 notification-respect-fullscreen <=> root.notification-respect-fullscreen;
+                notification-hold-during-calls <=> root.notification-hold-during-calls;
                 idle-enabled <=> root.idle-enabled;
                 idle-threshold-minutes <=> root.idle-threshold-minutes;
                 idle-pause-on-idle <=> root.idle-pause-on-idle;

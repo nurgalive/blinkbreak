@@ -900,5 +900,140 @@ TEST_F(BreakSchedulerTest, SkipNextBreakNeedsRunningTimers)
   EXPECT_TRUE(scheduler_->IsBreakActive());
 }
 
+// ============================================================================
+// Holding Breaks Back
+// ============================================================================
+
+/// @test A due break waits, and comes after the delay once breaks are released.
+TEST_F(BreakSchedulerTest, HeldBreakComesAfterTheDelay)
+{
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  scheduler_->Update(9s);
+  EXPECT_FALSE(scheduler_->GetHeldBreak());
+
+  scheduler_->Update(1s);
+  scheduler_->Update(20s);
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+  EXPECT_EQ(scheduler_->GetHeldBreak(), BreakType::kShort);
+
+  scheduler_->ReleaseBreaks(6s);
+  EXPECT_FALSE(scheduler_->GetHeldBreak());
+  EXPECT_EQ(scheduler_->GetTimeUntilNextBreak(), 6s);
+  scheduler_->Update(5s);
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+  scheduler_->Update(1s);
+  EXPECT_TRUE(scheduler_->IsBreakActive());
+
+  scheduler_->Update(2s);
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), 10s) << "a full interval after the break";
+}
+
+/// @test The long timer runs on, so a long call ends with one long break, not with two breaks.
+TEST_F(BreakSchedulerTest, OnlyTheLongBreakComesWhenBothWereHeldBack)
+{
+  std::vector<BreakType> started;
+  scheduler_->SetOnBreakStart([&started](const BreakInfo& info) { started.push_back(info.type); });
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  for (int second = 0; second < 90; ++second)
+  {
+    scheduler_->Update(1s);
+  }
+  EXPECT_EQ(scheduler_->GetHeldBreak(), BreakType::kLong);
+
+  scheduler_->ReleaseBreaks(6s);
+  for (int second = 0; second < 6 + 5 + 9; ++second)
+  {
+    scheduler_->Update(1s);
+  }
+  EXPECT_EQ(started, std::vector<BreakType>{BreakType::kLong});
+}
+
+/// @test A break due right after a call waits for the delay too; a later one keeps its time.
+TEST_F(BreakSchedulerTest, ReleaseOnlyDelaysABreakThatIsDueSooner)
+{
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  scheduler_->Update(8s);
+  scheduler_->ReleaseBreaks(6s);
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), 6s);
+  EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), 52s);
+
+  scheduler_->ReleaseBreaks(30s);
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), 6s) << "nothing was held back";
+}
+
+/// @test No warning for a break that will not come, but one before it does.
+TEST_F(BreakSchedulerTest, WarningComesAfterTheRelease)
+{
+  int warnings = 0;
+  scheduler_->SetOnWarning([&warnings](BreakType, Duration) { ++warnings; }, 3s);
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  for (int second = 0; second < 15; ++second)
+  {
+    scheduler_->Update(1s);
+  }
+  EXPECT_EQ(warnings, 0);
+
+  scheduler_->ReleaseBreaks(6s);
+  scheduler_->Update(2s);
+  EXPECT_EQ(warnings, 0);
+  scheduler_->Update(1s);
+  EXPECT_EQ(warnings, 1);
+}
+
+/// @test Pausing and resuming while a break is held back neither starts nor loses it.
+TEST_F(BreakSchedulerTest, HeldBreakSurvivesAPause)
+{
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  scheduler_->Update(10s);
+
+  scheduler_->Pause();
+  scheduler_->Resume();
+  scheduler_->Update(5s);
+  EXPECT_FALSE(scheduler_->IsBreakActive());
+  EXPECT_EQ(scheduler_->GetHeldBreak(), BreakType::kShort);
+
+  scheduler_->Pause();
+  scheduler_->ReleaseBreaks(6s);
+  scheduler_->Update(20s);
+  EXPECT_FALSE(scheduler_->IsBreakActive()) << "paused";
+  scheduler_->Resume();
+  scheduler_->Update(6s);
+  EXPECT_TRUE(scheduler_->IsBreakActive());
+}
+
+/// @test Skipping the held break starts the next interval.
+TEST_F(BreakSchedulerTest, HeldBreakCanBeSkipped)
+{
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  scheduler_->Update(10s);
+
+  EXPECT_EQ(scheduler_->SkipNextBreak(), BreakType::kShort);
+  EXPECT_FALSE(scheduler_->GetHeldBreak());
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), 10s);
+
+  scheduler_->Update(4s);
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), 6s) << "the timer runs again";
+}
+
+/// @test A break the user asks for starts although breaks are held back.
+TEST_F(BreakSchedulerTest, RequestedBreakIsNotHeldBack)
+{
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  scheduler_->Update(10s);
+
+  EXPECT_TRUE(scheduler_->StartBreakNow(BreakType::kShort));
+  EXPECT_TRUE(scheduler_->IsBreakActive());
+  scheduler_->Update(2s);
+  EXPECT_FALSE(scheduler_->GetHeldBreak()) << "it was that break";
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), 10s);
+}
+
 }  // namespace
 }  // namespace blinkbreak

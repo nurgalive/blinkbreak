@@ -365,6 +365,7 @@ AppConfig ConfigManager::GetDefault()
   config.notification.warning_time = Duration(30);
   config.notification.respect_dnd = true;
   config.notification.respect_fullscreen = false;
+  config.notification.hold_during_calls = true;
 
   config.theme.follow_system = true;
   config.theme.dark_mode = false;

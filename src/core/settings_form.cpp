@@ -179,6 +179,7 @@ SettingsForm MakeSettingsForm(const AppConfig& config)
       .notification_warning_seconds = FormatDuration(config.notification.warning_time, kSecond),
       .notification_respect_dnd = config.notification.respect_dnd,
       .notification_respect_fullscreen = config.notification.respect_fullscreen,
+      .notification_hold_during_calls = config.notification.hold_during_calls,
       .idle_enabled = config.idle.enabled,
       .idle_threshold_minutes = FormatDuration(config.idle.threshold, kMinute),
       .idle_pause_on_idle = config.idle.pause_on_idle,
@@ -266,6 +267,7 @@ std::expected<AppConfig, std::vector<ConfigError>> ApplySettingsForm(const AppCo
   updated.notification.enabled = form.notification_enabled;
   updated.notification.respect_dnd = form.notification_respect_dnd;
   updated.notification.respect_fullscreen = form.notification_respect_fullscreen;
+  updated.notification.hold_during_calls = form.notification_hold_during_calls;
   updated.idle.enabled = form.idle_enabled;
   updated.idle.pause_on_idle = form.idle_pause_on_idle;
   updated.idle.show_timer = form.idle_show_timer;

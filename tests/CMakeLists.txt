@@ -14,6 +14,7 @@ add_executable(blinkbreak_tests
     unit/test_idle_detector.cpp
     unit/test_notification.cpp
     unit/test_dnd_detector.cpp
+    unit/test_call_detector.cpp
     unit/test_tray_icon.cpp
     unit/test_single_instance.cpp
     unit/test_launch_at_login.cpp
@@ -119,6 +120,7 @@ add_executable(blinkbreak_integration_tests
     integration/test_full_workflow.cpp
     integration/test_idle_integration.cpp
     integration/test_dnd_integration.cpp
+    integration/test_call_integration.cpp
     integration/test_config_changes.cpp
     integration/test_extended_simulation.cpp
 )

@@ -80,6 +80,10 @@ public:
   /// after the PC slept, this is already up to date.
   [[nodiscard]] std::chrono::milliseconds GetLockedTime() override;
 
+  /// @brief Tells the detector that the user is there, even without any input, as in a call.
+  /// @param present Whether the user is known to be there.
+  void SetUserPresent(bool present) override;
+
   /// @brief Checks if the user is currently considered idle.
   /// @return True if idle time exceeds the configured threshold or the PC is locked.
   [[nodiscard]] bool IsIdle() const override;
@@ -123,8 +127,10 @@ private:
 
   // Ticks, guarded by mutex_.
   std::optional<std::uint32_t> locked_since_;  ///< Set while the PC is locked.
-  std::optional<std::uint32_t> unlocked_at_;   ///< Set from unlocking until the next input.
-  std::optional<std::uint32_t> last_poll_;     ///< When TrackLock() last looked.
+  /// Set from unlocking, or from the end of SetUserPresent(), until the next input.
+  std::optional<std::uint32_t> back_at_;
+  bool user_present_ = false;               ///< See SetUserPresent().
+  std::optional<std::uint32_t> last_poll_;  ///< When TrackLock() last looked.
 };
 
 }  // namespace blinkbreak::platform

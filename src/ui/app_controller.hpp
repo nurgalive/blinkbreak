@@ -61,6 +61,7 @@ namespace platform
 class IMonitorManager;
 class IIdleDetector;
 class INotificationManager;
+class ICallDetector;
 class IDndDetector;
 class ITrayIcon;
 class ILaunchAtLogin;
@@ -79,6 +80,7 @@ struct PlatformFactories
   std::function<std::unique_ptr<platform::IIdleDetector>()> idle_detector;
   std::function<std::unique_ptr<platform::INotificationManager>()> notification_manager;
   std::function<std::unique_ptr<platform::IDndDetector>()> dnd_detector;
+  std::function<std::unique_ptr<platform::ICallDetector>()> call_detector;
   std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;
   std::function<std::unique_ptr<platform::ILaunchAtLogin>()> launch_at_login;
   std::function<std::unique_ptr<platform::IUrlOpener>()> url_opener;
@@ -461,6 +463,12 @@ private:
   /// @param should_enable Whether DND polling is required.
   void EnsureDndDetectorState(bool should_enable);
 
+  /// @brief Starts or stops looking for calls.
+  void EnsureCallDetectorState(bool should_enable);
+
+  /// @brief Whether the user is in a call that holds breaks back. Any thread.
+  [[nodiscard]] bool IsInCall() const;
+
   /// @brief Applies the configured theme to the main window.
   void ApplyThemeToMainWindow();
 
@@ -498,6 +506,8 @@ private:
   std::unique_ptr<platform::IIdleDetector> idle_detector_;
   std::unique_ptr<platform::INotificationManager> notification_manager_;
   std::unique_ptr<platform::IDndDetector> dnd_detector_;
+  /// Set once in Initialize(), because the timer thread reads it; turning it off only stops it.
+  std::unique_ptr<platform::ICallDetector> call_detector_;
   std::unique_ptr<platform::ILaunchAtLogin> launch_at_login_;
   std::unique_ptr<platform::IUrlOpener> url_opener_;
   std::unique_ptr<platform::ISoundPlayer> sound_player_;
@@ -556,6 +566,8 @@ private:
   bool reset_long_on_idle_triggered_;   ///< Tracks if long reset on idle was triggered.
   /// How long the PC has been locked, as UpdateUI() last saw it; zero while it is not.
   std::chrono::milliseconds locked_time_{0};
+  /// The break that waits for the end of a call, as UpdateUI() last saw it.
+  std::optional<BreakType> held_break_;
 
   // Usage history, guarded by mutex_ except for the path, which Initialize() sets.
   UsageHistory usage_history_;

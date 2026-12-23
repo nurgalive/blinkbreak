@@ -59,6 +59,19 @@ public:
     return IsAway();
   }
 
+  void SetUserPresent(bool present) override
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    user_present_ = present;
+  }
+
+  /// @brief Whether the controller has said that the user is there without any input.
+  [[nodiscard]] bool IsUserPresent() const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return user_present_;
+  }
+
   [[nodiscard]] std::chrono::milliseconds GetLockedTime() override
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -167,6 +180,7 @@ private:
   }
 
   std::chrono::milliseconds simulated_locked_time_{0};
+  bool user_present_ = false;
   mutable std::mutex mutex_;
   bool running_ = false;
   std::chrono::milliseconds simulated_idle_time_{0};
@@ -629,6 +643,24 @@ public:
 
 private:
   std::vector<std::string> played_;
+};
+
+/// @brief Mock call detector for integration testing.
+class MockCallDetector : public ICallDetector
+{
+public:
+  void Start() override { running_ = true; }
+  void Stop() override { running_ = false; }
+  [[nodiscard]] bool IsRunning() const override { return running_; }
+  [[nodiscard]] bool IsInCall() const override { return running_ && in_call_; }
+
+  // --- Test control methods ---
+
+  void SetInCall(bool in_call) { in_call_ = in_call; }
+
+private:
+  bool running_ = false;
+  bool in_call_ = false;
 };
 
 /// @brief Mock tray icon for integration testing.

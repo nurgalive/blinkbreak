@@ -101,7 +101,7 @@ bool FocusDimmingSlider(const slint::ComponentHandle<MainWindow>& window)
   return false;
 }
 
-constexpr size_t kSwitchCount = 18;
+constexpr size_t kSwitchCount = 19;
 using Switches = std::array<bool, kSwitchCount>;
 
 /// Reads every settings switch, in the order of the settings tab.
@@ -121,6 +121,7 @@ Switches ReadSwitches(const slint::ComponentHandle<MainWindow>& window)
           window->get_idle_reset_long_on_idle(),
           window->get_notification_respect_dnd(),
           window->get_notification_respect_fullscreen(),
+          window->get_notification_hold_during_calls(),
           window->get_start_with_windows(),
           window->get_start_minimized(),
           window->get_auto_start(),
@@ -287,16 +288,19 @@ TEST(SettingsViewUiTest, NotificationSettingsRoundTrip)
   EXPECT_EQ(ToStdString(window->get_notification_warning_seconds()), "30");
   EXPECT_TRUE(window->get_notification_respect_dnd());
   EXPECT_FALSE(window->get_notification_respect_fullscreen());
+  EXPECT_TRUE(window->get_notification_hold_during_calls());
 
   window->set_notification_enabled(false);
   window->set_notification_warning_seconds("60");
   window->set_notification_respect_dnd(false);
   window->set_notification_respect_fullscreen(true);
+  window->set_notification_hold_during_calls(false);
 
   EXPECT_FALSE(window->get_notification_enabled());
   EXPECT_EQ(ToStdString(window->get_notification_warning_seconds()), "60");
   EXPECT_FALSE(window->get_notification_respect_dnd());
   EXPECT_TRUE(window->get_notification_respect_fullscreen());
+  EXPECT_FALSE(window->get_notification_hold_during_calls());
 }
 
 TEST(SettingsViewUiTest, SettingsChangedCallbackInvokes)
@@ -341,6 +345,7 @@ TEST(SettingsViewUiTest, SettingPropertiesFromCodeDoesNotInvokeSettingsChanged)
   window->set_notification_warning_seconds("10");
   window->set_notification_respect_dnd(false);
   window->set_notification_respect_fullscreen(true);
+  window->set_notification_hold_during_calls(false);
   window->set_idle_enabled(false);
   window->set_idle_threshold_minutes("1");
   window->set_idle_pause_on_idle(false);
@@ -532,10 +537,11 @@ TEST(SettingsViewUiTest, IdleSwitchesCannotBeToggledWhileIdleDetectionIsOff)
   // The switches after the idle section were reached first and did toggle.
   EXPECT_NE(window->get_notification_respect_dnd(), initial[12]);
   EXPECT_NE(window->get_notification_respect_fullscreen(), initial[13]);
-  EXPECT_NE(window->get_start_with_windows(), initial[14]);
-  EXPECT_NE(window->get_start_minimized(), initial[15]);
-  EXPECT_NE(window->get_auto_start(), initial[16]);
-  EXPECT_NE(window->get_statistics_enabled(), initial[17]);
+  EXPECT_NE(window->get_notification_hold_during_calls(), initial[14]);
+  EXPECT_NE(window->get_start_with_windows(), initial[15]);
+  EXPECT_NE(window->get_start_minimized(), initial[16]);
+  EXPECT_NE(window->get_auto_start(), initial[17]);
+  EXPECT_NE(window->get_statistics_enabled(), initial[18]);
 }
 
 // Windows keeps the Start with Windows setting, so its switch must not save the config.

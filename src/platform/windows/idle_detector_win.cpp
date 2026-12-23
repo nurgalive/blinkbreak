@@ -102,7 +102,7 @@ void IdleDetectorWin::Start()
   {
     std::lock_guard lock(mutex_);
     locked_since_.reset();
-    unlocked_at_.reset();
+    back_at_.reset();
     last_poll_.reset();
   }
   monitor_thread_ = std::thread(&IdleDetectorWin::MonitorThreadFunc, this);
@@ -154,10 +154,14 @@ std::chrono::milliseconds IdleDetectorWin::GetIdleTime() const
     // Moving the mouse on the lock screen is not coming back.
     idle_ticks = std::max(idle_ticks, ticks->now - *locked_since_);
   }
-  else if (unlocked_at_)
+  else if (user_present_)
+  {
+    idle_ticks = 0;
+  }
+  else if (back_at_)
   {
     // Unlocking is coming back, also with a camera, which needs no input.
-    idle_ticks = std::min(idle_ticks, ticks->now - *unlocked_at_);
+    idle_ticks = std::min(idle_ticks, ticks->now - *back_at_);
   }
   return std::chrono::milliseconds(idle_ticks);
 }
@@ -180,6 +184,20 @@ std::chrono::milliseconds IdleDetectorWin::GetLockedTime()
   return std::chrono::milliseconds(locked_since_ ? ticks->now - *locked_since_ : 0);
 }
 
+void IdleDetectorWin::SetUserPresent(bool present)
+{
+  std::lock_guard lock(mutex_);
+  if (user_present_ == present)
+  {
+    return;
+  }
+  user_present_ = present;
+  if (const auto ticks = present ? std::nullopt : ReadInputTicks())
+  {
+    back_at_ = ticks->now;
+  }
+}
+
 bool IdleDetectorWin::TrackLock()
 {
   const bool locked = locked_query_ ? locked_query_() : QuerySessionLocked();
@@ -192,16 +210,16 @@ bool IdleDetectorWin::TrackLock()
   {
     // The PC can have slept since the last poll, and then it was locked before that.
     locked_since_ = last_poll_.value_or(ticks->now);
-    unlocked_at_.reset();
+    back_at_.reset();
   }
   else if (!locked && locked_since_)
   {
     locked_since_.reset();
-    unlocked_at_ = ticks->now;
+    back_at_ = ticks->now;
   }
-  else if (unlocked_at_ && ticks->now - ticks->last_input < ticks->now - *unlocked_at_)
+  else if (back_at_ && ticks->now - ticks->last_input < ticks->now - *back_at_)
   {
-    unlocked_at_.reset();
+    back_at_.reset();
   }
   last_poll_ = ticks->now;
   return locked;

@@ -57,6 +57,7 @@ struct NotificationConfig
   Duration warning_time = Duration(30);  ///< Time before break to show warning.
   bool respect_dnd = true;               ///< Respect Do Not Disturb mode.
   bool respect_fullscreen = false;       ///< Respect full-screen app detection (QUNS_BUSY).
+  bool hold_during_calls = true;         ///< Hold breaks back until a call is over.
 
   bool operator==(const NotificationConfig&) const = default;
 };
@@ -152,9 +153,9 @@ template <>
 struct glz::meta<blinkbreak::NotificationConfig>
 {
   using T = blinkbreak::NotificationConfig;
-  static constexpr auto value =
-      glz::object("enabled", &T::enabled, "warning_seconds", &T::warning_time, "respect_dnd",
-                  &T::respect_dnd, "respect_fullscreen", &T::respect_fullscreen);
+  static constexpr auto value = glz::object(
+      "enabled", &T::enabled, "warning_seconds", &T::warning_time, "respect_dnd", &T::respect_dnd,
+      "respect_fullscreen", &T::respect_fullscreen, "hold_during_calls", &T::hold_during_calls);
 };
 
 template <>

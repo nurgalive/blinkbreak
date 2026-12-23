@@ -45,6 +45,7 @@ struct SettingsForm
   std::string notification_warning_seconds;
   bool notification_respect_dnd = true;
   bool notification_respect_fullscreen = false;
+  bool notification_hold_during_calls = true;
   bool idle_enabled = true;
   std::string idle_threshold_minutes;
   bool idle_pause_on_idle = true;

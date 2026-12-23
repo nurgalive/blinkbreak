@@ -126,6 +126,9 @@ public:
   /// @brief Turns DND (presentation mode) on or off.
   void SetDndActive(bool active);
 
+  /// @brief Starts or ends a call. The controller notices with the next tick.
+  void SetInCall(bool in_call);
+
   /// @brief Sets the DND detector's state.
   void SetDndState(platform::DndState state);
 
@@ -277,6 +280,7 @@ private:
   // Created per Initialize(); owned here until the controller asks for them.
   std::unique_ptr<MockIdleDetector> pending_idle_detector_;
   std::unique_ptr<MockDndDetector> pending_dnd_detector_;
+  std::unique_ptr<MockCallDetector> pending_call_detector_;
   std::unique_ptr<MockNotificationManager> pending_notification_manager_;
   std::unique_ptr<MockMonitorManager> pending_monitor_manager_;
   std::unique_ptr<MockTrayIcon> pending_tray_icon_;
@@ -285,6 +289,7 @@ private:
   std::unique_ptr<MockSoundPlayer> pending_sound_player_;
   MockIdleDetector* idle_detector_ = nullptr;
   MockDndDetector* dnd_detector_ = nullptr;
+  MockCallDetector* call_detector_ = nullptr;
   MockNotificationManager* notification_manager_ = nullptr;
   MockMonitorManager* monitor_manager_ = nullptr;
   MockTrayIcon* tray_icon_ = nullptr;

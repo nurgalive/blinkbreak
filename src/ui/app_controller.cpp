@@ -69,6 +69,9 @@ using blinkbreak_main_window_ui::StatisticsSummary;
 /// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
 constexpr int kSettingsTab = 2;
 
+/// How long after a call a break that waited for its end comes. The settings tab names this time.
+constexpr Duration kDelayAfterCall{60};
+
 /// The timer thread ticks every 100 ms. A gap this long means that the PC slept in between.
 constexpr DurationMs kSleepGap = 10s;
 
@@ -229,6 +232,10 @@ AppController::~AppController()
   {
     dnd_detector_->Stop();
   }
+  if (call_detector_)
+  {
+    call_detector_->Stop();
+  }
 
   if (timer_thread_.joinable())
   {
@@ -316,6 +323,8 @@ bool AppController::Initialize()
 
   EnsureDndDetectorState(config_.notification.respect_dnd ||
                          config_.notification.respect_fullscreen);
+  call_detector_ = CreateWith(options_.platform.call_detector, &platform::CreateCallDetector);
+  EnsureCallDetectorState(config_.notification.hold_during_calls);
 
   scheduler_->SetOnBreakStart(
       [this](const BreakInfo& info)
@@ -1188,6 +1197,7 @@ void AppController::PopulateSettingsTab()
   window->set_notification_warning_seconds(slint::SharedString(form.notification_warning_seconds));
   window->set_notification_respect_dnd(form.notification_respect_dnd);
   window->set_notification_respect_fullscreen(form.notification_respect_fullscreen);
+  window->set_notification_hold_during_calls(form.notification_hold_during_calls);
   window->set_idle_enabled(form.idle_enabled);
   window->set_idle_threshold_minutes(slint::SharedString(form.idle_threshold_minutes));
   window->set_idle_pause_on_idle(form.idle_pause_on_idle);
@@ -1325,6 +1335,7 @@ void AppController::OnSaveSettings()
       .notification_warning_seconds = ToStdString(window->get_notification_warning_seconds()),
       .notification_respect_dnd = window->get_notification_respect_dnd(),
       .notification_respect_fullscreen = window->get_notification_respect_fullscreen(),
+      .notification_hold_during_calls = window->get_notification_hold_during_calls(),
       .idle_enabled = window->get_idle_enabled(),
       .idle_threshold_minutes = ToStdString(window->get_idle_threshold_minutes()),
       .idle_pause_on_idle = window->get_idle_pause_on_idle(),
@@ -1579,6 +1590,7 @@ void AppController::ApplyConfig(const AppConfig& updated)
 
   EnsureDndDetectorState(updated.notification.respect_dnd ||
                          updated.notification.respect_fullscreen);
+  EnsureCallDetectorState(updated.notification.hold_during_calls);
   if (updated.notification.enabled)
   {
     static_cast<void>(EnsureNotificationManagerInitialized());
@@ -1748,6 +1760,10 @@ std::string AppController::GetStatusText() const
 
 std::string AppController::StatusTextLocked() const
 {
+  if (held_break_ && (current_state_ == State::kRunning || current_state_ == State::kSnoozed))
+  {
+    return std::string(BreakTypeToString(*held_break_)) + " break after the call";
+  }
   switch (current_state_)
   {
     case State::kIdle:
@@ -1932,6 +1948,14 @@ void AppController::Tick(DurationMs elapsed)
   bool should_track = false;
   {
     std::lock_guard scheduler_lock(scheduler_mutex_);
+    if (IsInCall())
+    {
+      scheduler_->HoldBreaks();
+    }
+    else
+    {
+      scheduler_->ReleaseBreaks(kDelayAfterCall);
+    }
     scheduler_->Update(elapsed);
     should_track = scheduler_->IsRunning();
   }
@@ -2169,7 +2193,9 @@ void AppController::UpdateUI()
     std::chrono::milliseconds curr_idle{0};
     if (idle_detector_ && idle_detector_->IsRunning())
     {
-      // First, because after a sleep it finds out about the lock, which the idle time depends on.
+      // Someone who only listens gives no input, but looks at the screen all the same.
+      idle_detector_->SetUserPresent(IsInCall());
+      // Before the idle time, which depends on the lock: after a sleep this finds out about it.
       locked_time_ = idle_detector_->GetLockedTime();
       curr_idle = idle_detector_->GetIdleTime();
     }
@@ -2190,6 +2216,7 @@ void AppController::UpdateUI()
     }
 
     ApplyIdleResets(curr_idle);
+    held_break_ = scheduler_->GetHeldBreak();
 
     time_until_short = time_until_short_;
     time_until_long = time_until_long_;
@@ -2204,7 +2231,10 @@ void AppController::UpdateUI()
     can_break_now = current_state_ == State::kRunning || current_state_ == State::kSnoozed;
 
     tray_status.state = current_state_;
-    tray_status.time_until_break = scheduler_->GetTimeUntilNextBreak();
+    if (!held_break_)
+    {
+      tray_status.time_until_break = scheduler_->GetTimeUntilNextBreak();
+    }
     tray_status.next_break = scheduler_->GetNextBreakType();
     const bool all_breaks_off = short_breaks_off && long_breaks_off;
     tray_status.text = can_break_now && all_breaks_off ? "Breaks are off" : status_text;
@@ -2681,6 +2711,28 @@ void AppController::EnsureDndDetectorState(bool should_enable)
     dnd_detector_->Stop();
     spdlog::info("DND detection disabled");
   }
+}
+
+void AppController::EnsureCallDetectorState(bool should_enable)
+{
+  if (!call_detector_ || call_detector_->IsRunning() == should_enable)
+  {
+    return;
+  }
+  if (should_enable)
+  {
+    call_detector_->Start();
+  }
+  else
+  {
+    call_detector_->Stop();
+  }
+  spdlog::info("Call detection {}", should_enable ? "enabled" : "disabled");
+}
+
+bool AppController::IsInCall() const
+{
+  return call_detector_ && call_detector_->IsInCall();
 }
 
 std::pair<platform::DndState, bool> AppController::EvaluateDndSuppression(bool respect_dnd,

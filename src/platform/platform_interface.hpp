@@ -183,6 +183,12 @@ public:
   /// after the PC slept, this is already up to date.
   [[nodiscard]] virtual std::chrono::milliseconds GetLockedTime() = 0;
 
+  /// @brief Tells the detector that the user is there, even without any input, as in a call.
+  /// @details The idle time then stays zero, unless the PC is locked, and counts from the moment
+  /// this ends.
+  /// @param present Whether the user is known to be there.
+  virtual void SetUserPresent(bool present) = 0;
+
   /// @brief Checks if the user is currently considered idle.
   /// @return True if idle time exceeds the configured threshold or the PC is locked.
   [[nodiscard]] virtual bool IsIdle() const = 0;
@@ -371,6 +377,36 @@ public:
 /// @brief Creates platform-specific DND detector implementation.
 /// @return Unique pointer to the DND detector implementation.
 std::unique_ptr<IDndDetector> CreateDndDetector();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Call Detection
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// @brief Finds out whether the user is in a call: whether an app uses the microphone or camera.
+class ICallDetector
+{
+public:
+  virtual ~ICallDetector() = default;
+
+  /// @brief Starts monitoring.
+  virtual void Start() = 0;
+
+  /// @brief Stops monitoring.
+  virtual void Stop() = 0;
+
+  /// @brief Checks if the detector is currently monitoring.
+  [[nodiscard]] virtual bool IsRunning() const = 0;
+
+  /// @brief Gets the result of the latest poll, without querying the OS.
+  ///
+  /// Safe to call from any thread and never blocks.
+  /// @return True during a call, false while the detector is stopped.
+  [[nodiscard]] virtual bool IsInCall() const = 0;
+};
+
+/// @brief Creates platform-specific call detector implementation.
+/// @return Unique pointer to the call detector implementation.
+std::unique_ptr<ICallDetector> CreateCallDetector();
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Launch at Login

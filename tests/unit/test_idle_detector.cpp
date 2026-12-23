@@ -55,6 +55,8 @@ public:
 
   [[nodiscard]] std::chrono::milliseconds GetLockedTime() override { return 0ms; }
 
+  void SetUserPresent(bool /*present*/) override {}
+
   [[nodiscard]] bool IsIdle() const override { return is_idle_; }
 
   void SetIdleThreshold(std::chrono::seconds threshold) override { threshold_ = threshold; }
@@ -502,6 +504,40 @@ TEST_F(IdleDetectorWinTest, AStoppedDetectorKnowsOfNoLock)
 
   detector_->Stop();
   EXPECT_EQ(detector_->GetLockedTime(), 0ms);
+}
+
+/// @test Someone who only listens in a call gives no input for an hour.
+TEST_F(IdleDetectorWinTest, UserWhoIsPresentIsNotIdleWithoutInput)
+{
+  detector_->SetIdleThreshold(60s);
+  detector_->SetUserPresent(true);
+  detector_->Start();
+  now_ += 3'600'000;
+  ASSERT_TRUE(WaitForPoll());
+  EXPECT_FALSE(detector_->IsIdle());
+  EXPECT_EQ(detector_->GetIdleTime(), 0ms);
+
+  detector_->SetUserPresent(false);
+  EXPECT_EQ(detector_->GetIdleTime(), 0ms) << "counts from the end of the call";
+  now_ += 59'000;
+  EXPECT_EQ(detector_->GetIdleTime(), 59s);
+  now_ += 1'000;
+  EXPECT_TRUE(WaitFor([&] { return detector_->IsIdle(); }));
+}
+
+TEST_F(IdleDetectorWinTest, LockingThePcEndsBeingPresent)
+{
+  detector_->SetUserPresent(true);
+  detector_->Start();
+  ASSERT_TRUE(WaitForPoll());
+
+  locked_ = true;
+  EXPECT_TRUE(WaitFor([&] { return detector_->IsIdle(); }));
+  now_ += 60'000;
+  EXPECT_EQ(detector_->GetIdleTime(), 60s);
+
+  locked_ = false;
+  EXPECT_TRUE(WaitFor([&] { return !detector_->IsIdle(); }));
 }
 
 #endif  // _WIN32

@@ -196,6 +196,7 @@ TEST(SettingsFormTest, SubMinuteIntervalDoesNotBlockOtherChanges)
   SettingsForm form = MakeSettingsForm(config);
   ASSERT_EQ(form.short_interval_minutes, "0:08");
   form.notification_respect_dnd = !config.notification.respect_dnd;
+  form.notification_hold_during_calls = !config.notification.hold_during_calls;
 
   const auto applied = ApplySettingsForm(config, form);
 
@@ -203,6 +204,7 @@ TEST(SettingsFormTest, SubMinuteIntervalDoesNotBlockOtherChanges)
   EXPECT_EQ(applied->short_break.interval, 8s);
   EXPECT_EQ(applied->long_break.interval, 30s);
   EXPECT_EQ(applied->notification.respect_dnd, !config.notification.respect_dnd);
+  EXPECT_EQ(applied->notification.hold_during_calls, !config.notification.hold_during_calls);
   EXPECT_TRUE(ConfigManager().Validate(*applied).empty());
 }
 

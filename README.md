@@ -33,7 +33,7 @@ A lightweight, cross-platform eye strain prevention application.
 - Your own break messages, and a preview of the break screen
 - Multi-monitor support
 - Idle detection (auto-pause when away or when the PC is locked)
-- Do Not Disturb awareness
+- Do Not Disturb awareness, and breaks that wait until a call is over
 
 ## Progress
 

@@ -25,6 +25,7 @@ Unpack the ZIP to a new folder and run that copy, with `APPDATA` pointing at a s
 - [ ] The ZIP holds `blinkbreak.exe`, `slint_cpp.dll`, `README.txt`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`, and nothing else. The MSVC runtime DLLs must not be in it: the GPL does not allow shipping them.
 - [ ] `blinkbreak.exe --version` and the About tab show the new version, and the About tab shows the commit without `-dirty`.
 - [ ] 15-minute smoke test: toasts, short and long breaks on every monitor, Skip, Snooze, pause and resume from the tray, a changed setting, hiding and showing the window.
+- [ ] A break that is due during a call waits, and comes a minute after the call.
 - [ ] No toast appears with notifications off. With `respect_dnd` off, breaks still appear while Do Not Disturb is on.
 - [ ] After the smoke test, with only the tray icon left, the working set is below 50 MB: `(Get-Process blinkbreak).WorkingSet64 / 1MB`. While a break is shown, the frame buffers of all monitors come on top.
 - [ ] Quit from the tray ends the process with exit code 0, and the log has no warnings or errors.

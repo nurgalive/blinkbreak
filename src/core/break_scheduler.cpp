@@ -46,23 +46,9 @@ BreakScheduler::BreakScheduler(const BreakConfig& short_break, const BreakConfig
       long_break.interval.count(), long_break.duration.count(), long_break.messages.size(),
       long_break.rotate_messages);
 
-  short_timer_->SetOnExpired(
-      [this]()
-      {
-        if (!break_active_ && short_config_.enabled)
-        {
-          TriggerBreak(BreakType::kShort);
-        }
-      });
+  short_timer_->SetOnExpired([this]() { OnIntervalOver(BreakType::kShort); });
 
-  long_timer_->SetOnExpired(
-      [this]()
-      {
-        if (!break_active_ && long_config_.enabled)
-        {
-          TriggerBreak(BreakType::kLong);
-        }
-      });
+  long_timer_->SetOnExpired([this]() { OnIntervalOver(BreakType::kLong); });
 
   break_timer_->SetOnExpired([this]() { CompleteBreak(); });
 
@@ -195,13 +181,17 @@ std::optional<BreakType> BreakScheduler::SkipNextBreak()
 
   const BreakType type = GetNextBreakType();
   // The interval starts over when the skipped break would have been due.
-  const auto move_past_break = [&time_until](Timer& timer, Duration interval, Duration& total)
+  const auto move_past_break = [this, &time_until](Timer& timer, Duration interval, Duration& total)
   {
     const Duration extension = *time_until + interval - timer.GetRemaining();
     if (extension > Duration::zero())
     {
       timer.Extend(extension);
       total += extension;
+      if (is_running_)
+      {
+        timer.Start();  // It has stopped if the break was held back.
+      }
     }
   };
   if (short_config_.enabled)
@@ -387,6 +377,67 @@ void BreakScheduler::CompleteBreak()
   }
 
   RestartIntervalTimers();
+}
+
+void BreakScheduler::HoldBreaks()
+{
+  if (is_holding_)
+  {
+    return;
+  }
+  is_holding_ = true;
+  spdlog::info("Holding breaks back");
+}
+
+void BreakScheduler::ReleaseBreaks(Duration delay)
+{
+  if (!is_holding_)
+  {
+    return;
+  }
+  is_holding_ = false;
+  warning_sent_ = false;
+
+  const auto delay_break = [this, delay](Timer& timer, Duration& total)
+  {
+    const Duration extension = delay - timer.GetRemaining();
+    if (extension > Duration::zero())
+    {
+      timer.Extend(extension);
+      total += extension;
+      if (is_running_)
+      {
+        timer.Start();
+      }
+    }
+  };
+  if (short_config_.enabled)
+  {
+    delay_break(*short_timer_, short_interval_total_);
+  }
+  if (long_config_.enabled)
+  {
+    delay_break(*long_timer_, long_interval_total_);
+  }
+  spdlog::info("Breaks are no longer held back; the next one comes in {}s at the earliest",
+               delay.count());
+}
+
+std::optional<BreakType> BreakScheduler::GetHeldBreak() const
+{
+  if (!is_holding_ || break_active_)
+  {
+    return std::nullopt;
+  }
+  if (long_config_.enabled && long_timer_->GetRemaining() == Duration::zero())
+  {
+    return BreakType::kLong;
+  }
+  if (short_config_.enabled && short_timer_->GetRemaining() == Duration::zero())
+  {
+    return BreakType::kShort;
+  }
+  return std::nullopt;
 }
 
 void BreakScheduler::Update(DurationMs delta_time)
@@ -582,23 +633,9 @@ void BreakScheduler::UpdateConfig(const BreakConfig& short_break, const BreakCon
       break_timer_->SetOnExpired([this]() { CompleteBreak(); });
     }
 
-    short_timer_->SetOnExpired(
-        [this]()
-        {
-          if (!break_active_ && short_config_.enabled)
-          {
-            TriggerBreak(BreakType::kShort);
-          }
-        });
+    short_timer_->SetOnExpired([this]() { OnIntervalOver(BreakType::kShort); });
 
-    long_timer_->SetOnExpired(
-        [this]()
-        {
-          if (!break_active_ && long_config_.enabled)
-          {
-            TriggerBreak(BreakType::kLong);
-          }
-        });
+    long_timer_->SetOnExpired([this]() { OnIntervalOver(BreakType::kLong); });
 
     snooze_timer_->SetOnExpired([this]() { TriggerBreak(active_break_type_); });
 
@@ -680,6 +717,22 @@ void BreakScheduler::UpdateConfig(const BreakConfig& short_break, const BreakCon
       long_break.rotate_messages);
 }
 
+void BreakScheduler::OnIntervalOver(BreakType type)
+{
+  const BreakConfig& config = type == BreakType::kShort ? short_config_ : long_config_;
+  if (break_active_ || !config.enabled)
+  {
+    return;
+  }
+  if (is_holding_)
+  {
+    // Its timer stays at zero, which is how GetHeldBreak() knows.
+    spdlog::info("{} break held back", BreakTypeToString(type));
+    return;
+  }
+  TriggerBreak(type);
+}
+
 void BreakScheduler::TriggerBreak(BreakType type)
 {
   break_active_ = true;
@@ -715,7 +768,7 @@ void BreakScheduler::TriggerBreak(BreakType type)
 
 void BreakScheduler::CheckWarnings()
 {
-  if (!on_warning_ || warning_sent_ || warning_time_ == Duration::zero())
+  if (!on_warning_ || is_holding_ || warning_sent_ || warning_time_ == Duration::zero())
   {
     return;
   }

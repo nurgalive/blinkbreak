@@ -143,23 +143,6 @@ TEST_F(AppControllerTest, BreakCoversEveryMonitorAndEndsOnItsOwn)
   EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
 }
 
-TEST_F(AppControllerTest, ProgressBarFillsOncePerSecond)
-{
-  harness_.Initialize(QuickConfig());
-  Controller().OnBreakNow();
-  harness_.AdvanceTime(100ms);
-  ASSERT_FALSE(Overlays().empty());
-  const auto window = Overlays()[0];
-  EXPECT_FLOAT_EQ(window->get_progress(), 0.0f);
-
-  harness_.AdvanceTime(900ms);
-  EXPECT_FLOAT_EQ(window->get_progress(), 0.1f);
-  harness_.AdvanceTime(900ms);
-  EXPECT_FLOAT_EQ(window->get_progress(), 0.1f) << "it moves with the countdown, not in between";
-  harness_.AdvanceTime(3s + 100ms);
-  EXPECT_FLOAT_EQ(window->get_progress(), 0.5f);
-}
-
 TEST_F(AppControllerTest, ClosingTheBreakScreenDoesNotEndTheBreak)
 {
   auto config = QuickConfig();
@@ -854,7 +837,6 @@ TEST_F(AppControllerTest, PreviewShowsTheBreakScreenAndClosesByItself)
 
   harness_.AdvanceTime(5s + 100ms);
   EXPECT_EQ(ToStdString(window->get_time_remaining()), "00:05");
-  EXPECT_FLOAT_EQ(window->get_progress(), 0.5f);
 
   harness_.AdvanceTime(5s);
   EXPECT_FALSE(Controller().IsPreviewingBreak());

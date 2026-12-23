@@ -92,7 +92,6 @@ void OverlayManager::ShowOverlays(const BreakInfo& info, bool preview)
     pending_message_ = info.message;
     pending_break_type_ = std::string(BreakTypeToString(info.type));
     pending_time_remaining_ = FormatDuration(info.duration);
-    pending_progress_ = 0.0f;
     pending_can_skip_ = info.can_skip;
     pending_can_snooze_ = info.can_snooze;
     if (info.can_snooze && info.snooze_duration > Duration::zero())
@@ -145,12 +144,11 @@ void OverlayManager::Hide()
       });
 }
 
-void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining, float progress)
+void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining)
 {
   {
     std::lock_guard lock(overlay_mutex_);
     pending_time_remaining_ = time_remaining;
-    pending_progress_ = progress;
     if (overlays_.empty())
     {
       return;
@@ -165,7 +163,6 @@ void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining, floa
         {
           auto handle = *instance.handle;
           handle->set_time_remaining(ToSharedString(pending_time_remaining_));
-          handle->set_progress(pending_progress_);
         }
       });
 }
@@ -371,7 +368,6 @@ void OverlayManager::ApplyProperties(OverlayInstance& instance)
   handle->set_message(ToSharedString(pending_message_));
   handle->set_break_type(ToSharedString(pending_break_type_));
   handle->set_time_remaining(ToSharedString(pending_time_remaining_));
-  handle->set_progress(pending_progress_);
   handle->set_preview(pending_preview_);
   handle->set_can_skip(pending_can_skip_);
   handle->set_can_snooze(pending_can_snooze_);

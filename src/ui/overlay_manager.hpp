@@ -76,11 +76,9 @@ public:
   /// @brief Hides all overlay windows.
   void Hide();
 
-  /// @brief Updates the countdown on all visible overlays.
+  /// @brief Updates the countdown text on all visible overlays.
   /// @param time_remaining Formatted time string.
-  /// @param progress How much of the break has passed (0.0 - 1.0). It should change no more often
-  ///        than the text, because every change redraws a part of each overlay.
-  void UpdateTimeRemaining(const std::string& time_remaining, float progress);
+  void UpdateTimeRemaining(const std::string& time_remaining);
 
   /// @brief Updates the break message text on all visible overlays.
   /// @param message Message to display.
@@ -159,7 +157,6 @@ private:
   std::string pending_message_;
   std::string pending_break_type_;
   std::string pending_time_remaining_;
-  float pending_progress_ = 0.0f;
   bool pending_can_skip_ = false;
   bool pending_can_snooze_ = false;
   std::string pending_snooze_label_;

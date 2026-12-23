@@ -150,7 +150,7 @@ TEST_F(OverlayManagerTest, UpdatesReachTheShownWindows)
   overlay_->Show(MakeBreak());
   PumpSlintEvents();
 
-  overlay_->UpdateTimeRemaining("04:59", 0.25f);
+  overlay_->UpdateTimeRemaining("04:59");
   overlay_->UpdateMessage("Stretch");
   overlay_->UpdateActions(false, false);
   overlay_->UpdateOpacity(1.5f);
@@ -159,7 +159,6 @@ TEST_F(OverlayManagerTest, UpdatesReachTheShownWindows)
   for (const auto& window : overlay_->GetWindows())
   {
     EXPECT_EQ(ToStdString(window->get_time_remaining()), "04:59");
-    EXPECT_FLOAT_EQ(window->get_progress(), 0.25f);
     EXPECT_EQ(ToStdString(window->get_message()), "Stretch");
     EXPECT_FALSE(window->get_can_skip());
     EXPECT_FALSE(window->get_can_snooze());
@@ -247,7 +246,7 @@ TEST_F(OverlayManagerTest, BreakThatReplacesAPreviewIsNoPreviewAndKeepsTheOpacit
   overlay_->UpdateOpacity(0.4f);
   overlay_->ShowPreview(MakeBreak());
   PumpSlintEvents();
-  overlay_->UpdateTimeRemaining("00:05", 0.5f);
+  overlay_->UpdateTimeRemaining("00:05");
 
   overlay_->UpdateOpacity(0.4f);
   overlay_->Show(MakeBreak());
@@ -257,7 +256,7 @@ TEST_F(OverlayManagerTest, BreakThatReplacesAPreviewIsNoPreviewAndKeepsTheOpacit
   ASSERT_EQ(windows.size(), 1u);
   EXPECT_FALSE(windows[0]->get_preview());
   EXPECT_FLOAT_EQ(windows[0]->get_overlay_opacity(), 0.4f);
-  EXPECT_FLOAT_EQ(windows[0]->get_progress(), 0.0f);
+  EXPECT_NE(ToStdString(windows[0]->get_time_remaining()), "00:05");
 }
 
 TEST_F(OverlayManagerTest, DestroyingAShownOverlayPostsNothing)

@@ -53,7 +53,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 23 are done. The latest full run (`ctest --preset=debug`, Stage 23 on 2026-12-22) had 707 tests: 705 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 23 are done. The latest full run (`ctest --preset=debug`, Stage 23 on 2026-12-23) had 705 tests: 703 passed and the 2 opt-in system tests skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -80,6 +80,7 @@ Known problems:
 
 - A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
 - `IdleDetectorWinTest.GetIdleTimeIncreases` reads the real idle time and fails when someone uses the mouse or keyboard in the 50 ms it waits. Seen once in Stage 22.
+- `perf_StartupTest.CoreComponentInitialization` allows 10 ms, but the debug build often needs 5 to 10 ms and went over in 3 of 60 runs in Stage 23.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
@@ -367,3 +368,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Tray menu:** a greyed-out line gives the time until the next break in whole minutes, or says why there is none. **Skip next break** is hidden when the settings do not allow skipping. It leaves the timers as if the break had been skipped the moment it was due, so a short break due right after a skipped long one does not come in its place. It counts as skipped, removes the toast for that break and ends a snooze, for which the state machine now accepts `SkipEvent` while snoozed.
 - With both break types off, the tray tooltip counted down from the largest possible number. It now says "Breaks are off".
 - **Validation:** `ctest --preset=debug`: 707 tests, 705 passed and the 2 system tests skipped (32 new). clang-tidy has 0 findings. A throwaway program ran the real `AppController` on 4 monitors, with the real tray menu but without a taskbar icon, because a copy in daily use was running: the preview and a break covered every monitor, Alt+F4 closed the preview and left the break alone, and a window without the new handler did close. The Release build ran for a short time with a scratch profile: a break covered the 4 monitors, stayed on Alt+F4 and ended by itself.
+- **Follow-up (2026-12-23):** the progress bar is gone again. It was too much on a break screen that is meant to be minimal, and the countdown already gives the time left. `BreakScheduler::GetActiveBreakDuration()`, which only the bar used, went with it. Validation: `ctest --preset=debug`: 705 tests, 703 passed and the 2 system tests skipped, after a rerun of the startup timing test listed under [Open Work](#open-work). clang-tidy has 0 findings. Off-screen renders of a break and a preview, landscape and portrait; the app itself was not run, because a copy in daily use was running.

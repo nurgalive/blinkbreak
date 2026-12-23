@@ -793,18 +793,18 @@ TEST_F(BreakSchedulerTest, NoNextBreakWhileBothBreakTypesAreOff)
   EXPECT_FALSE(scheduler_->SkipNextBreak().has_value());
 }
 
-/// @test The length of the active break is the one it started with.
+/// @test A changed break length applies to the next break, not to the active one.
 TEST_F(BreakSchedulerTest, ActiveBreakKeepsItsLengthWhenTheConfigChanges)
 {
   scheduler_->Start();
-  EXPECT_FALSE(scheduler_->GetActiveBreakDuration().has_value());
   scheduler_->Update(10s);
+  ASSERT_EQ(scheduler_->GetTimeUntilBreakEnds(), std::optional<Duration>(2s));
 
   short_config_.duration = 9s;
   scheduler_->UpdateConfig(short_config_, long_config_, overlay_config_);
   scheduler_->Update(1s);
 
-  EXPECT_EQ(scheduler_->GetActiveBreakDuration(), std::optional<Duration>(2s));
+  EXPECT_EQ(scheduler_->GetTimeUntilBreakEnds(), std::optional<Duration>(1s));
 }
 
 // ============================================================================

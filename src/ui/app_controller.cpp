@@ -1934,7 +1934,6 @@ void AppController::UpdateUI()
   std::string idle_time = "00:00";
   bool overlay_active = false;
   std::string overlay_time_remaining;
-  float overlay_progress = 0.0f;
   TrayStatus tray_status;
 
   {
@@ -1960,8 +1959,6 @@ void AppController::UpdateUI()
       if (break_remaining)
       {
         overlay_time_remaining = FormatDuration(*break_remaining);
-        overlay_progress =
-            Progress(*break_remaining, scheduler_->GetActiveBreakDuration().value_or(Duration(0)));
         overlay_active = true;
       }
     }
@@ -1972,7 +1969,6 @@ void AppController::UpdateUI()
       if (left > Duration::zero())
       {
         overlay_time_remaining = FormatDuration(left);
-        overlay_progress = Progress(left, kPreviewLength);
         overlay_active = true;
       }
       else
@@ -2040,7 +2036,7 @@ void AppController::UpdateUI()
 
   if (overlay_manager_ && overlay_active)
   {
-    overlay_manager_->UpdateTimeRemaining(overlay_time_remaining, overlay_progress);
+    overlay_manager_->UpdateTimeRemaining(overlay_time_remaining);
   }
 
   if (!main_window_)

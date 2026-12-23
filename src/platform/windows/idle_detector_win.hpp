@@ -9,8 +9,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "platform/platform_interface.hpp"
@@ -27,8 +29,21 @@ namespace blinkbreak::platform
 class IdleDetectorWin : public IIdleDetector
 {
 public:
+  /// @brief Two readings of the Windows tick count: milliseconds since the system started, which
+  /// begin again at zero after 49.7 days.
+  struct InputTicks
+  {
+    std::uint32_t last_input = 0;  ///< When the user last pressed a key or used the mouse.
+    std::uint32_t now = 0;
+  };
+
+  /// @brief Reads the ticks, or returns std::nullopt if Windows does not give them. Runs on the
+  /// monitoring thread and on every thread that calls GetIdleTime().
+  using InputTicksQuery = std::function<std::optional<InputTicks>()>;
+
   /// @brief Constructs the idle detector.
-  IdleDetectorWin();
+  /// @param query Replaces the OS query, for tests; empty queries the OS.
+  explicit IdleDetectorWin(InputTicksQuery query = {});
 
   /// @brief Destructor - stops monitoring thread.
   ~IdleDetectorWin() override;
@@ -77,6 +92,7 @@ private:
   /// @brief Monitoring thread function.
   void MonitorThreadFunc();
 
+  const InputTicksQuery query_;      ///< Replaces the OS query, unless empty.
   std::thread monitor_thread_;       ///< Background monitoring thread.
   std::atomic<bool> running_;        ///< Whether monitoring is active.
   std::atomic<bool> is_idle_;        ///< Current idle state.

@@ -6,6 +6,8 @@
 
 #include "idle_detector_win.hpp"
 
+#include <utility>
+
 #include <spdlog/spdlog.h>
 
 // Windows headers
@@ -19,7 +21,26 @@ namespace blinkbreak::platform
 
 using namespace std::chrono_literals;
 
-IdleDetectorWin::IdleDetectorWin() : running_(false), is_idle_(false), threshold_(300s)
+namespace
+{
+
+std::optional<IdleDetectorWin::InputTicks> QueryInputTicks()
+{
+  LASTINPUTINFO info{};
+  info.cbSize = sizeof(LASTINPUTINFO);
+  if (!GetLastInputInfo(&info))
+  {
+    spdlog::warn("GetLastInputInfo failed, error={}", GetLastError());
+    return std::nullopt;
+  }
+  // Read after the last input, so it is never the earlier of the two.
+  return IdleDetectorWin::InputTicks{.last_input = info.dwTime, .now = GetTickCount()};
+}
+
+}  // namespace
+
+IdleDetectorWin::IdleDetectorWin(InputTicksQuery query)
+    : query_(std::move(query)), running_(false), is_idle_(false), threshold_(300s)
 {  // Default 5 minutes
   spdlog::debug("IdleDetectorWin created with threshold={}s", threshold_.count());
 }
@@ -67,21 +88,15 @@ bool IdleDetectorWin::IsRunning() const
 
 std::chrono::milliseconds IdleDetectorWin::GetIdleTime() const
 {
-  LASTINPUTINFO lii{};
-  lii.cbSize = sizeof(LASTINPUTINFO);
-
-  if (!GetLastInputInfo(&lii))
+  const auto ticks = query_ ? query_() : QueryInputTicks();
+  if (!ticks)
   {
-    spdlog::warn("GetLastInputInfo failed, error={}", GetLastError());
     return std::chrono::milliseconds(0);
   }
 
-  // GetTickCount returns milliseconds since system start
-  // LASTINPUTINFO.dwTime is the tick count at last input
-  DWORD current_tick = GetTickCount();
-  DWORD idle_tick = current_tick - lii.dwTime;
-
-  return std::chrono::milliseconds(idle_tick);
+  // Unsigned, so the difference is right even when the tick count started again in between.
+  const std::uint32_t idle_ticks = ticks->now - ticks->last_input;
+  return std::chrono::milliseconds(idle_ticks);
 }
 
 bool IdleDetectorWin::IsIdle() const

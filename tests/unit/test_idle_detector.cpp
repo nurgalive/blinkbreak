@@ -6,12 +6,20 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
 #include <thread>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "platform/platform_interface.hpp"
+
+#ifdef _WIN32
+  #include "platform/windows/idle_detector_win.hpp"
+#endif
 
 namespace blinkbreak
 {
@@ -180,7 +188,7 @@ TEST_F(MockIdleDetectorTest, NullCallbacksAreHandled)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Windows Idle Detector Tests (Live tests using actual Win32 API)
+// Windows Idle Detector Tests (with a fake for the last input, unless a test says otherwise)
 // ─────────────────────────────────────────────────────────────────────────────
 
 #ifdef _WIN32
@@ -190,18 +198,36 @@ class IdleDetectorWinTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    detector_ = CreateIdleDetector();
-    ASSERT_NE(detector_, nullptr);
+    detector_ = std::make_unique<IdleDetectorWin>(
+        [this]() -> std::optional<IdleDetectorWin::InputTicks>
+        {
+          if (query_fails_)
+          {
+            return std::nullopt;
+          }
+          return IdleDetectorWin::InputTicks{.last_input = last_input_, .now = now_};
+        });
   }
 
-  void TearDown() override
+  /// Waits until the monitor thread, which polls every 500 ms, has done what @p done checks.
+  static bool WaitFor(const std::function<bool()>& done)
   {
-    if (detector_ && detector_->IsRunning())
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    while (!done())
     {
-      detector_->Stop();
+      if (std::chrono::steady_clock::now() > deadline)
+      {
+        return false;
+      }
+      std::this_thread::sleep_for(5ms);
     }
+    return true;
   }
 
+  // The Windows tick count, in milliseconds. Declared first: the detector's thread reads them.
+  std::atomic<std::uint32_t> last_input_{1'000'000};
+  std::atomic<std::uint32_t> now_{1'000'000};
+  std::atomic<bool> query_fails_{false};
   std::unique_ptr<IIdleDetector> detector_;
 };
 
@@ -266,29 +292,44 @@ TEST_F(IdleDetectorWinTest, SetAndGetThreshold)
   EXPECT_EQ(detector_->GetIdleThreshold(), 0s);
 }
 
-TEST_F(IdleDetectorWinTest, GetIdleTimeReturnsNonNegative)
+/// @test The real query, which gives any idle time: someone may be using the computer.
+TEST_F(IdleDetectorWinTest, RealIdleTimeIsNotNegative)
 {
-  auto idle_time = detector_->GetIdleTime();
-  EXPECT_GE(idle_time.count(), 0);
+  EXPECT_GE(CreateIdleDetector()->GetIdleTime(), 0ms);
 }
 
-TEST_F(IdleDetectorWinTest, GetIdleTimeIncreases)
+TEST_F(IdleDetectorWinTest, IdleTimeGrowsUntilTheNextInput)
 {
-  // This test checks that idle time is actually measured
-  // We can't guarantee exact timing, but it should increase over a delay
-  auto idle_time1 = detector_->GetIdleTime();
-  std::this_thread::sleep_for(50ms);
-  auto idle_time2 = detector_->GetIdleTime();
+  EXPECT_EQ(detector_->GetIdleTime(), 0ms);
+  now_ += 50;
+  EXPECT_EQ(detector_->GetIdleTime(), 50ms);
+  now_ += 300'000;
+  EXPECT_EQ(detector_->GetIdleTime(), 300'050ms);
 
-  // Allow some tolerance for timing variations
-  // The second reading should be >= first (or close to it if user interacts)
-  EXPECT_GE(idle_time2.count(), idle_time1.count() - 100);
+  last_input_ = now_.load();
+  EXPECT_EQ(detector_->GetIdleTime(), 0ms);
+}
+
+/// @test The Windows tick count begins again at zero after 49.7 days.
+TEST_F(IdleDetectorWinTest, IdleTimeIsRightWhenTheTickCountStartsAgain)
+{
+  last_input_ = 0xFFFF'FF00;
+  now_ = 0x0000'0100;
+  EXPECT_EQ(detector_->GetIdleTime(), 512ms);
+}
+
+TEST_F(IdleDetectorWinTest, UserCountsAsActiveWhenTheQueryFails)
+{
+  now_ += 300'000;
+  query_fails_ = true;
+  EXPECT_EQ(detector_->GetIdleTime(), 0ms);
 }
 
 TEST_F(IdleDetectorWinTest, IsIdleWithHighThreshold)
 {
-  // With a very high threshold, should not be idle
+  // Just below the threshold
   detector_->SetIdleThreshold(3600s);  // 1 hour
+  now_ += 3'599'999;
   detector_->Start();
 
   // Give the monitor thread a chance to start
@@ -337,24 +378,26 @@ TEST_F(IdleDetectorWinTest, MonitorThreadStopsCleanly)
   detector_->Stop();
 }
 
-TEST_F(IdleDetectorWinTest, VeryShortThresholdTriggersIdle)
+TEST_F(IdleDetectorWinTest, ReportsWhenTheUserLeavesAndComesBack)
 {
-  // Set a very short threshold to test idle detection
-  detector_->SetIdleThreshold(0s);  // Immediately idle if no recent input
-
-  std::atomic<bool> idle_called{false};
-  detector_->SetOnIdle([&idle_called]() { idle_called.store(true); });
+  std::atomic<int> idle_calls{0};
+  std::atomic<int> active_calls{0};
+  detector_->SetOnIdle([&idle_calls]() { ++idle_calls; });
+  detector_->SetOnActive([&active_calls]() { ++active_calls; });
+  detector_->SetIdleThreshold(60s);
+  now_ += 60'000;
 
   detector_->Start();
+  EXPECT_TRUE(WaitFor([&] { return idle_calls > 0; }));
+  EXPECT_TRUE(detector_->IsIdle());
 
-  // Wait for the monitor to poll
-  std::this_thread::sleep_for(700ms);
-
-  // With 0s threshold, we should be idle unless the user is actively using the system
-  // This test may be flaky in CI environments with simulated inputs
-  // But in a typical interactive session, it should pass
+  last_input_ = now_.load();
+  EXPECT_TRUE(WaitFor([&] { return active_calls > 0; }));
+  EXPECT_FALSE(detector_->IsIdle());
 
   detector_->Stop();
+  EXPECT_EQ(idle_calls, 1);
+  EXPECT_EQ(active_calls, 1);
 }
 
 #endif  // _WIN32

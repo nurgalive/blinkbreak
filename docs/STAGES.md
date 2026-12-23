@@ -79,7 +79,6 @@ Planned in Stage 12 but not done:
 Known problems:
 
 - A UI test process sometimes crashes with `0xc000041d` while it exits, after its test has passed: once in Stage 13 and once in Stage 21, in different tests. 318 repeats in Stage 21 did not show it again.
-- `IdleDetectorWinTest.GetIdleTimeIncreases` reads the real idle time and fails when someone uses the mouse or keyboard in the 50 ms it waits. Seen once in Stage 22.
 - `perf_StartupTest.CoreComponentInitialization` allows 10 ms, but the debug build often needs 5 to 10 ms and went over in 3 of 60 runs in Stage 23.
 - clang-tidy covers `src/` and `include/`, not the tests.
 
@@ -358,6 +357,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Long messages** wrap on the break screen.
 - Saving failed now and then with "Access is denied" when tests ran in parallel, probably because a virus scanner held the new file. `WriteFileAtomically()` now retries the rename for a quarter second: 1 of 1,344 repeated tests failed before, 0 of 2,240 after, and a unit test holds the file open.
 - **Validation:** `ctest --preset=debug`: 675 tests, 673 passed and the 2 system tests skipped. clang-tidy has 0 findings. The Release build ran on 4 monitors with short intervals, driven through the real tray menu: breaks on demand, all states of the menu, a pause until 06:00, a 12-second gap made by suspending the process, statistics off, and a config file with an unknown and an invalid setting. The sound began 50 to 80 ms after the break ended, measured by the log and the output level, not by ear.
+- **Follow-up (2026-12-23):** the unit tests of the idle detector no longer depend on the real idle time, so using the mouse or keyboard cannot make them fail. `IdleDetectorWin` takes a query for the last input, as `DndDetectorWin` does for its state. The tests now also cover the callbacks and the restart of the Windows tick count after 49.7 days. Validation: 60 repeats of the suite, 6 at a time, without a failure.
 
 ## Stage 23: Break Screen Preview, Skip Next Break
 

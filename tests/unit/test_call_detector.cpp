@@ -141,23 +141,105 @@ TEST_F(ReadDeviceAppsTest, AnAppThatNeverUsedADeviceIsLeftOut)
   EXPECT_THAT(Read(), IsEmpty());
 }
 
-class CallDetectorWinTest : public ::testing::Test
+bool WaitFor(const std::function<bool()>& done)
+{
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (!done())
+  {
+    if (std::chrono::steady_clock::now() > deadline)
+    {
+      return false;
+    }
+    std::this_thread::sleep_for(1ms);
+  }
+  return true;
+}
+
+/// Uses the same keys as the tests for reading the record.
+class RegistryWatcherTest : public ReadDeviceAppsTest
 {
 protected:
-  static bool WaitFor(const std::function<bool()>& done)
+  static bool IsSet(const platform::RegistryWatcher& watcher, DWORD wait_ms)
   {
-    const auto deadline = std::chrono::steady_clock::now() + 10s;
-    while (!done())
+    return WaitForSingleObject(watcher.Event(), wait_ms) == WAIT_OBJECT_0;
+  }
+
+  /// Windows remembers a change that comes before the next Arm(), and reports it then.
+  static bool ArmUntilQuiet(platform::RegistryWatcher& watcher)
+  {
+    for (int i = 0; i < 10; ++i)
     {
-      if (std::chrono::steady_clock::now() > deadline)
+      if (!watcher.Arm())
       {
         return false;
       }
-      std::this_thread::sleep_for(1ms);
+      if (!IsSet(watcher, 50))
+      {
+        return true;
+      }
     }
-    return true;
+    return false;
   }
+};
 
+TEST_F(RegistryWatcherTest, ReportsAChange)
+{
+  WriteUse(L"NonPackaged\\C:#zoom.exe", 1, 2);
+  platform::RegistryWatcher watcher(root_);
+  ASSERT_TRUE(watcher.Arm());
+  EXPECT_FALSE(IsSet(watcher, 50));
+
+  WriteUse(L"NonPackaged\\C:#zoom.exe", 3, 0);
+  EXPECT_TRUE(IsSet(watcher, 5000)) << "a value two keys further down";
+
+  EXPECT_TRUE(ArmUntilQuiet(watcher)) << "nothing has changed since";
+  ASSERT_TRUE(watcher.Arm()) << "still waiting for a change";
+  WriteUse(L"NewApp", 4, 0);
+  EXPECT_TRUE(IsSet(watcher, 5000));
+}
+
+TEST_F(RegistryWatcherTest, WaitsForAKeyThatIsNotThere)
+{
+  platform::RegistryWatcher watcher(root_);
+  EXPECT_FALSE(watcher.Arm());
+
+  WriteUse(L"zoom", 1, 2);
+  EXPECT_TRUE(watcher.Arm());
+
+  ASSERT_EQ(RegDeleteTreeW(HKEY_CURRENT_USER, root_.c_str()), ERROR_SUCCESS);
+  EXPECT_TRUE(IsSet(watcher, 5000));
+  EXPECT_FALSE(watcher.Arm());
+
+  WriteUse(L"zoom", 1, 2);
+  EXPECT_TRUE(watcher.Arm()) << "a new key with the same name";
+}
+
+/// @test Reading the record costs time, so the detector must not do it while nothing changes.
+TEST_F(RegistryWatcherTest, TheDetectorReadsTheRecordOnlyWhenItChanges)
+{
+  WriteUse(L"zoom", 1, 2);
+  std::atomic<int> polls{0};
+  CallDetectorWin detector(
+      [&]
+      {
+        ++polls;
+        return Read();
+      },
+      5ms, root_);
+  detector.Start();
+  ASSERT_TRUE(WaitFor([&] { return polls == 1; }));
+  std::this_thread::sleep_for(100ms);
+  EXPECT_EQ(polls, 1);
+
+  WriteUse(L"zoom", kBootTime, 0);
+  EXPECT_TRUE(WaitFor([&] { return detector.IsInCall(); }));
+  WriteUse(L"zoom", kBootTime, kBootTime + 1);
+  EXPECT_TRUE(WaitFor([&] { return !detector.IsInCall(); }));
+}
+
+class CallDetectorWinTest : public ::testing::Test
+{
+protected:
   // Declared first: the detector's thread reads them.
   std::atomic<bool> in_use_{false};  ///< Whether zoom.exe is in use; obs64.exe always is.
   std::atomic<int> polls_{0};

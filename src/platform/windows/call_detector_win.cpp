@@ -35,7 +35,7 @@ namespace
 {
 
 constexpr const wchar_t* kStore =
-    L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\";
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore";
 
 /// Desktop apps are one level further down than apps from the Store.
 constexpr const wchar_t* kDesktopApps = L"\\NonPackaged";
@@ -43,11 +43,19 @@ constexpr const wchar_t* kDesktopApps = L"\\NonPackaged";
 /// How long an app stays in the list that the user can choose from.
 constexpr std::chrono::days kAppListAge{30};
 
+/// The longest time without a poll, in case Windows ever fails to report a change.
+constexpr std::chrono::seconds kLongestWait{30};
+
 struct KeyCloser
 {
   void operator()(HKEY key) const { RegCloseKey(key); }
 };
 using UniqueKey = std::unique_ptr<std::remove_pointer_t<HKEY>, KeyCloser>;
+
+void CloseEvent(void* event)
+{
+  CloseHandle(event);
+}
 
 std::optional<std::uint64_t> ReadTime(HKEY key, const wchar_t* app, const wchar_t* value)
 {
@@ -125,8 +133,8 @@ DeviceUseTimes UseTimes()
 
 std::vector<DeviceApp> QueryDeviceApps()
 {
-  return ReadDeviceApps({std::wstring(kStore) + L"microphone", std::wstring(kStore) + L"webcam"},
-                        UseTimes());
+  return ReadDeviceApps(
+      {std::wstring(kStore) + L"\\microphone", std::wstring(kStore) + L"\\webcam"}, UseTimes());
 }
 
 }  // namespace
@@ -143,8 +151,68 @@ std::vector<DeviceApp> ReadDeviceApps(const std::vector<std::wstring>& stores,
   return apps;
 }
 
-CallDetectorWin::CallDetectorWin(DeviceAppsQuery query, std::chrono::milliseconds interval)
-    : query_(std::move(query)), interval_(interval)
+struct RegistryWatcher::Impl
+{
+  std::wstring path;
+  std::unique_ptr<void, void (*)(void*)> event{CreateEventW(nullptr, TRUE, FALSE, nullptr),
+                                               &CloseEvent};
+  UniqueKey key;  ///< Declared after the event, because closing the key sets it.
+  bool armed = false;
+};
+
+RegistryWatcher::RegistryWatcher(std::wstring key) : impl_(std::make_unique<Impl>())
+{
+  impl_->path = std::move(key);
+}
+
+RegistryWatcher::~RegistryWatcher() = default;
+
+bool RegistryWatcher::Arm()
+{
+  if (!impl_->event)
+  {
+    return false;
+  }
+  // Windows takes each request in addition to the ones before it, so ask only once for each change.
+  if (impl_->armed && WaitForSingleObject(impl_->event.get(), 0) == WAIT_TIMEOUT)
+  {
+    return true;
+  }
+  impl_->armed = false;
+  if (!impl_->key)
+  {
+    HKEY opened = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, impl_->path.c_str(), 0, KEY_NOTIFY, &opened) !=
+        ERROR_SUCCESS)
+    {
+      return false;
+    }
+    impl_->key.reset(opened);
+  }
+  ResetEvent(impl_->event.get());
+  constexpr DWORD kChanges =
+      REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC;
+  if (RegNotifyChangeKeyValue(impl_->key.get(), TRUE, kChanges, impl_->event.get(), TRUE) !=
+      ERROR_SUCCESS)
+  {
+    impl_->key.reset();  // The key was deleted. Another one can take its place.
+    return false;
+  }
+  impl_->armed = true;
+  return true;
+}
+
+void* RegistryWatcher::Event() const
+{
+  return impl_->event.get();
+}
+
+CallDetectorWin::CallDetectorWin(DeviceAppsQuery query, std::chrono::milliseconds interval,
+                                 std::wstring record)
+    : query_(std::move(query)),
+      interval_(interval),
+      record_(query_ ? std::move(record) : std::wstring(kStore)),
+      stop_event_(CreateEventW(nullptr, TRUE, FALSE, nullptr), &CloseEvent)
 {
 }
 
@@ -155,10 +223,16 @@ CallDetectorWin::~CallDetectorWin()
 
 void CallDetectorWin::Start()
 {
+  if (!stop_event_)
+  {
+    spdlog::error("CallDetectorWin: cannot start without a stop event");
+    return;
+  }
   if (running_.exchange(true))
   {
     return;
   }
+  ResetEvent(stop_event_.get());
   poll_thread_ = std::thread(&CallDetectorWin::PollThread, this);
 }
 
@@ -170,10 +244,14 @@ void CallDetectorWin::Stop()
 void CallDetectorWin::StopThread()
 {
   {
+    // So that SetIgnoredApps() cannot start a call after this.
     std::lock_guard lock(mutex_);
     running_.store(false);
   }
-  stopped_.notify_all();
+  if (stop_event_)
+  {
+    SetEvent(stop_event_.get());
+  }
   if (poll_thread_.joinable())
   {
     poll_thread_.join();
@@ -239,16 +317,39 @@ void CallDetectorWin::UpdateCallLocked()
 
 void CallDetectorWin::PollThread()
 {
-  std::unique_lock lock(mutex_);
-  while (running_.load())
+  std::optional<RegistryWatcher> watcher;
+  if (!record_.empty())
   {
-    lock.unlock();
-    auto apps = query_ ? query_() : QueryDeviceApps();
-    lock.lock();
-    apps_ = std::move(apps);
-    UpdateCallLocked();
-    stopped_.wait_for(lock, interval_, [this] { return !running_.load(); });
+    watcher.emplace(record_);
   }
+
+  bool stopped = false;
+  while (!stopped)
+  {
+    const bool watched = watcher && watcher->Arm();
+    auto apps = query_ ? query_() : QueryDeviceApps();
+    {
+      std::lock_guard lock(mutex_);
+      apps_ = std::move(apps);
+      UpdateCallLocked();
+    }
+    stopped = watched && WaitForStop(kLongestWait, watcher->Event());
+    // Also after a change: an app that only tries the microphone for a moment is no call.
+    stopped = stopped || WaitForStop(interval_);
+  }
+}
+
+bool CallDetectorWin::WaitForStop(std::chrono::milliseconds timeout, void* changed) const
+{
+  const std::array<HANDLE, 2> events = {stop_event_.get(), changed};
+  const DWORD count = changed != nullptr ? 2 : 1;
+  const DWORD result =
+      WaitForMultipleObjects(count, events.data(), FALSE, static_cast<DWORD>(timeout.count()));
+  if (result == WAIT_FAILED)
+  {
+    spdlog::error("CallDetectorWin: waiting for the next poll failed: {}", GetLastError());
+  }
+  return result == WAIT_OBJECT_0 || result == WAIT_FAILED;
 }
 
 std::unique_ptr<ICallDetector> CreateCallDetector()

@@ -152,7 +152,8 @@ private:
   std::atomic<bool> running_{false};
   std::atomic<DndState> current_state_{DndState::AcceptsNotifications};
   std::atomic<bool> last_dnd_active_{false};
-  std::atomic<std::chrono::milliseconds> polling_interval_{std::chrono::milliseconds{1000}};
+  /// Asking for Focus takes 3 ms, most of it in another process, so no more often than needed.
+  std::atomic<std::chrono::milliseconds> polling_interval_{std::chrono::milliseconds{2000}};
   std::function<void(bool)> on_dnd_change_;
   StateQuery state_query_;  ///< Empty: QueryState(). Read only by the poll thread.
   std::thread poll_thread_;

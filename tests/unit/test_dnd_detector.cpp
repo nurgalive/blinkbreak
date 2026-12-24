@@ -492,8 +492,8 @@ TEST_F(DndDetectorWinTest, DefaultPollingInterval)
 {
   ASSERT_NE(detector_, nullptr);
 
-  // Default polling interval should be 1 second
-  EXPECT_EQ(detector_->GetPollingInterval(), 1000ms);
+  // Default polling interval should be 2 seconds
+  EXPECT_EQ(detector_->GetPollingInterval(), 2000ms);
 }
 
 TEST_F(DndDetectorWinTest, StopWakesThePollThreadInsteadOfWaitingOutTheInterval)

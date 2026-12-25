@@ -831,7 +831,8 @@ std::shared_ptr<slint::VectorModel<CallApp>> MakeCallApps(const std::vector<std:
   return apps;
 }
 
-/// Presses Space in one field after the other until a switch in the list of apps was changed.
+/// Presses Space in one field after the other until a switch in the list of apps was changed, or
+/// until the walk comes around to the first switch, Short breaks, again.
 /// @return The rows that were reported.
 std::shared_ptr<std::vector<int>> WalkToTheCallApps(
     const slint::ComponentHandle<MainWindow>& window)
@@ -839,7 +840,10 @@ std::shared_ptr<std::vector<int>> WalkToTheCallApps(
   auto toggled = std::make_shared<std::vector<int>>();
   window->on_call_app_toggled([toggled](int row) { toggled->push_back(row); });
   EXPECT_TRUE(FocusFirstSwitch(window));
-  for (int step = 0; step < kFieldCount && toggled->empty(); ++step)
+  const bool short_enabled = window->get_short_enabled();
+  for (int step = 0;
+       step < kFieldCount && toggled->empty() && window->get_short_enabled() == short_enabled;
+       ++step)
   {
     PressKey(window, kTabKey);
     PressKey(window, kSpaceKey);

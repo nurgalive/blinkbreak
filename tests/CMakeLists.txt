@@ -10,6 +10,7 @@ add_executable(blinkbreak_tests
     unit/test_message_list.cpp
     unit/test_message_provider.cpp
     unit/test_break_scheduler.cpp
+    unit/test_break_timeline.cpp
     unit/test_monitor_manager.cpp
     unit/test_idle_detector.cpp
     unit/test_notification.cpp

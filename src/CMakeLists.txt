@@ -4,7 +4,7 @@
 # Platform library
 add_subdirectory(platform)
 
-# Build date and commit for the About tab. The script runs on every build and rewrites the header
+# Build date and commit for the About section. The script runs on every build and rewrites the header
 # only when its text changes (see cmake/BlinkBreakBuildInfo.cmake).
 set(BLINKBREAK_BUILD_INFO_DIR "${CMAKE_BINARY_DIR}/generated")
 if(NOT TARGET blinkbreak_build_info)
@@ -42,6 +42,8 @@ if(NOT TARGET blinkbreak_core)
             core/message_provider.hpp
             core/break_scheduler.cpp
             core/break_scheduler.hpp
+            core/break_timeline.cpp
+            core/break_timeline.hpp
             core/saved_state.cpp
             core/saved_state.hpp
             core/message_list.cpp

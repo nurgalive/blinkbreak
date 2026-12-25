@@ -44,7 +44,7 @@ component ErrorNote inherits Rectangle {
 }
 
 // A titled group of rows.
-component SettingsSection inherits VerticalLayout {
+export component SettingsSection inherits VerticalLayout {
     in property <string> title;
 
     spacing: 6px;
@@ -634,7 +634,7 @@ export component SettingsView inherits Rectangle {
 
                 SwitchRow {
                     label: "Allow snoozing";
-                    hint: "A Snooze button that puts the break off";
+                    hint: "On the break screen, in the notification and on the Timer tab";
                     checked <=> root.overlay-allow-snooze;
                     toggled => {
                         root.settings-changed();
@@ -940,6 +940,9 @@ export component SettingsView inherits Rectangle {
                     }
                 }
             }
+
+            // The About section, which belongs to the main window.
+            @children
         }
     }
 }

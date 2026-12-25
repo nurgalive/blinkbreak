@@ -452,7 +452,8 @@ std::unique_ptr<ILaunchAtLogin> CreateLaunchAtLogin();
 // URL Opener
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// @brief Opens a link, such as the About tab's source code link, with the user's default program.
+/// @brief Opens a link, such as the About section's source code link, with the user's default
+/// program.
 class IUrlOpener
 {
 public:

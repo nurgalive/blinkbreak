@@ -5,14 +5,25 @@
 // Import with: import { Fonts } from "components/typography.slint";
 
 export global Fonts {
-    // The countdown in the Timer tab's ring
-    in-out property <length> hero: 44px;
+    // The countdown on the Timer tab, and what it shrinks to for an hour or a day and more
+    in-out property <length> hero: 104px;
+    in-out property <length> hero-hours: 68px;
+    in-out property <length> hero-days: 48px;
 
     // Section headers (Breaks, Skipped, Idle Skipped, Settings sections)
     in-out property <length> header: 14px;
     in-out property <int> header-weight: 600;
 
-    // Body / default text (labels, descriptions, About tab body)
+    // The title of the Timer tab's card
+    in-out property <length> subtitle: 16px;
+
+    // The Timer tab's button to press
+    in-out property <length> button: 15px;
+
+    // Tabs, and what stands out on the Timer tab: clock times and today's totals
+    in-out property <length> emphasis: 14px;
+
+    // Body / default text (labels, descriptions)
     in-out property <length> body: 12px;
     in-out property <int> body-weight: 400;
 
@@ -23,7 +34,7 @@ export global Fonts {
     // Secondary text under a setting, and settings error messages
     in-out property <length> hint: 11px;
 
-    // Large titles (About app name)
+    // Large titles (the totals of the Statistics tab, the line over the countdown)
     in-out property <length> title: 18px;
     in-out property <int> title-weight: 700;
 

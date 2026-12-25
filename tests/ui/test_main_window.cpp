@@ -67,7 +67,7 @@ TEST(MainWindowUiTest, PauseClickedInvokesCallback)
 }
 
 /// @test Verifies property round-trips for main window state.
-/// @details Sets multiple properties (time strings, status, progress, counts,
+/// @details Sets multiple properties (time strings, status, counts,
 /// tracked time, and skipped counts) and verifies getters return identical values.
 TEST(MainWindowUiTest, PropertiesRoundTrip)
 {
@@ -76,86 +76,61 @@ TEST(MainWindowUiTest, PropertiesRoundTrip)
   window->set_time_until_short("05:00");
   window->set_time_until_long("25:00");
   window->set_status_text("Running");
-  window->set_short_progress(0.25f);
-  window->set_long_progress(0.5f);
   window->set_today_breaks_taken(5);
   window->set_today_breaks_skipped(2);
-  window->set_today_tracked_time("01:02:03");
+  window->set_today_tracked_time("1 h 2 min");
 
   EXPECT_EQ(ToStdString(window->get_time_until_short()), "05:00");
   EXPECT_EQ(ToStdString(window->get_time_until_long()), "25:00");
   EXPECT_EQ(ToStdString(window->get_status_text()), "Running");
-  EXPECT_FLOAT_EQ(window->get_short_progress(), 0.25f);
-  EXPECT_FLOAT_EQ(window->get_long_progress(), 0.5f);
   EXPECT_EQ(window->get_today_breaks_taken(), 5);
   EXPECT_EQ(window->get_today_breaks_skipped(), 2);
-  EXPECT_EQ(ToStdString(window->get_today_tracked_time()), "01:02:03");
+  EXPECT_EQ(ToStdString(window->get_today_tracked_time()), "1 h 2 min");
 }
 
-/// @test A break type that is off shows that instead of a countdown.
-TEST(MainWindowUiTest, CountdownTextSaysWhenABreakTypeIsOff)
+/// @test The countdown leads to the next break, and shows what is left of a break during one.
+TEST(MainWindowUiTest, CountdownLeadsToTheNextBreak)
 {
   auto window = MainWindow::create();
   window->set_time_until_short("05:00");
   window->set_time_until_long("25:00");
+  window->set_long_break_wait("25 min");
 
-  EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short break in 05:00");
-  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in 25:00");
+  EXPECT_EQ(ToStdString(window->get_countdown()), "05:00");
+  EXPECT_EQ(ToStdString(window->get_cycle_title()), "This cycle");
+  EXPECT_EQ(ToStdString(window->get_cycle_note()), "Long break in 25 min");
+
+  window->set_next_break_long(true);
+  EXPECT_EQ(ToStdString(window->get_countdown()), "25:00");
+
+  window->set_break_time_left("00:12");
+  EXPECT_EQ(ToStdString(window->get_countdown()), "00:12");
+}
+
+/// @test The card says which break type is off. Without long breaks there is no cycle.
+TEST(MainWindowUiTest, CardSaysWhenABreakTypeIsOff)
+{
+  auto window = MainWindow::create();
 
   window->set_short_breaks_off(true);
-  EXPECT_EQ(ToStdString(window->get_short_countdown_text()), "Short breaks are off");
-  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long break in 25:00");
+  EXPECT_EQ(ToStdString(window->get_cycle_title()), "This cycle");
+  EXPECT_EQ(ToStdString(window->get_cycle_note()), "Short breaks are off");
 
+  window->set_short_breaks_off(false);
   window->set_long_breaks_off(true);
-  EXPECT_EQ(ToStdString(window->get_long_countdown_text()), "Long breaks are off");
-}
-
-/// @test The ring counts down to the next break, and the line under it names the other one.
-TEST(MainWindowUiTest, RingCountsDownToTheNextBreak)
-{
-  auto window = MainWindow::create();
-  window->set_time_until_short("05:00");
-  window->set_time_until_long("25:00");
-  window->set_short_progress(0.5f);
-  window->set_long_progress(0.1f);
-
-  EXPECT_EQ(ToStdString(window->get_ring_time()), "05:00");
-  EXPECT_EQ(ToStdString(window->get_ring_caption()), "until the short break");
-  EXPECT_FLOAT_EQ(window->get_ring_progress(), 0.5f);
-  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "Long break in 25:00");
-
-  window->set_next_break_long(true);
-  EXPECT_EQ(ToStdString(window->get_ring_time()), "25:00");
-  EXPECT_EQ(ToStdString(window->get_ring_caption()), "until the long break");
-  EXPECT_FLOAT_EQ(window->get_ring_progress(), 0.1f);
-  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "Short break in 05:00");
-}
-
-/// @test With short breaks off the ring shows the long break, and the line says short ones are off.
-TEST(MainWindowUiTest, RingShowsTheLongBreakWhenShortBreaksAreOff)
-{
-  auto window = MainWindow::create();
-  window->set_time_until_long("25:00");
-  window->set_short_breaks_off(true);
-  window->set_next_break_long(true);
-
-  EXPECT_EQ(ToStdString(window->get_ring_time()), "25:00");
-  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "Short breaks are off");
+  EXPECT_EQ(ToStdString(window->get_cycle_title()), "Next breaks");
+  EXPECT_EQ(ToStdString(window->get_cycle_note()), "Long breaks are off");
 }
 
 /// @test With both break types off there is nothing to count down to, and no break to start.
-TEST(MainWindowUiTest, RingSaysWhenAllBreaksAreOff)
+TEST(MainWindowUiTest, NoCountdownWhenAllBreaksAreOff)
 {
   auto window = MainWindow::create();
-  window->set_short_progress(0.5f);
   window->set_can_break_now(true);
   window->set_short_breaks_off(true);
   window->set_long_breaks_off(true);
 
-  EXPECT_EQ(ToStdString(window->get_ring_time()), "--:--");
-  EXPECT_EQ(ToStdString(window->get_ring_caption()), "Breaks are off");
-  EXPECT_FLOAT_EQ(window->get_ring_progress(), 0.0f);
-  EXPECT_EQ(ToStdString(window->get_other_countdown_text()), "");
+  EXPECT_EQ(ToStdString(window->get_countdown()), "--:--");
   EXPECT_FALSE(window->get_break_now_enabled());
 }
 
@@ -472,7 +447,7 @@ TEST(MainWindowUiTest, VersionTextHasTheVersionCommitAndBuildDate)
   EXPECT_EQ(ToStdString(window->get_version_text()), "Version 0.1.0 (586b3db, built 2026-12-15)");
 }
 
-/// @test The About tab's links are a web page and a mail address.
+/// @test The About section's links are a web page and a mail address.
 TEST(MainWindowUiTest, AboutLinksPointAtTheProjectAndTheMailAddress)
 {
   auto window = MainWindow::create();
@@ -481,8 +456,9 @@ TEST(MainWindowUiTest, AboutLinksPointAtTheProjectAndTheMailAddress)
   EXPECT_EQ(ToStdString(window->get_contact_url()), "mailto:blinkbreak@nurgalive.com");
 }
 
-/// @test The About tab shows the notices the GPL asks for: copyright, no warranty and the license.
-TEST(MainWindowUiTest, AboutTabHasTheLegalNotices)
+/// @test The About section shows the notices the GPL asks for: copyright, no warranty and the
+/// license.
+TEST(MainWindowUiTest, AboutSectionHasTheLegalNotices)
 {
   auto window = MainWindow::create();
 
@@ -493,7 +469,7 @@ TEST(MainWindowUiTest, AboutTabHasTheLegalNotices)
   EXPECT_EQ(ToStdString(window->get_slint_url()), "https://slint.dev");
 }
 
-/// @test Verifies the About tab logo image is loaded.
+/// @test Verifies the About section's logo image is loaded.
 /// @details Confirms `about-logo` resolves to a non-empty image so the SVG
 /// resource is embedded and decodable.
 TEST(MainWindowUiTest, AboutLogoImageIsLoaded)
@@ -530,6 +506,99 @@ TEST(MainWindowUiTest, StatisticsThatAreOffHaveNoCharts)
   window->set_statistics_off(true);
   click_down_the_window();
   EXPECT_EQ(opened, 0);
+}
+
+constexpr float kSmallestWidth = 640;
+constexpr float kSmallestHeight = 520;
+
+/// @test The buttons fit into the smallest window: a click finds each one, down to its last row.
+TEST(MainWindowUiTest, TimerButtonsFitIntoTheSmallestWindow)
+{
+  auto window = MainWindow::create();
+  window->window().set_size(slint::LogicalSize({kSmallestWidth, kSmallestHeight}));
+  window->set_is_running(true);
+  window->set_can_break_now(true);
+  int breaks = 0;
+  int postponed = 0;
+  int pauses = 0;
+  window->on_break_now_clicked([&breaks]() { ++breaks; });
+  window->on_postpone_clicked([&postponed]() { ++postponed; });
+  window->on_pause_clicked([&pauses]() { ++pauses; });
+
+  // Down the middle of the two smaller buttons; Break now is above both.
+  for (const float x : {kSmallestWidth - 32 - 176, kSmallestWidth - 32 - 56})
+  {
+    for (float y = kBelowTheTabs; y < kSmallestHeight; y += 2)
+    {
+      Click(window, x, y);
+    }
+  }
+
+  EXPECT_EQ(breaks, 2 * 48 / 2);
+  EXPECT_EQ(postponed, 44 / 2);
+  EXPECT_EQ(pauses, 44 / 2);
+}
+
+/// @test Without snoozing, the button that postpones the break is gone and Pause takes its place.
+TEST(MainWindowUiTest, PostponeButtonIsGoneWhenItIsNotAllowed)
+{
+  auto window = MainWindow::create();
+  window->window().set_size(slint::LogicalSize({kSmallestWidth, kSmallestHeight}));
+  window->set_is_running(true);
+  window->set_can_break_now(true);
+  window->set_postpone_allowed(false);
+  int postponed = 0;
+  int pauses = 0;
+  window->on_postpone_clicked([&postponed]() { ++postponed; });
+  window->on_pause_clicked([&pauses]() { ++pauses; });
+
+  ScanDown(kBelowTheTabs,
+           [&](float y)
+           {
+             Click(window, kSmallestWidth - 32 - 176, y);
+             return pauses > 0;
+           });
+
+  EXPECT_EQ(postponed, 0);
+  EXPECT_EQ(pauses, 1);
+}
+
+/// @test The header opens the page that is clicked: two tabs on the left, the settings on the
+/// right.
+TEST(MainWindowUiTest, HeaderOpensThePages)
+{
+  constexpr float kHeaderY = 24;
+  auto window = MainWindow::create();
+  window->window().set_size(slint::LogicalSize({kSmallestWidth, kSmallestHeight}));
+
+  Click(window, kSmallestWidth - 42, kHeaderY);
+  EXPECT_EQ(window->get_current_tab(), 2);
+  Click(window, 125, kHeaderY);
+  EXPECT_EQ(window->get_current_tab(), 1);
+  Click(window, 50, kHeaderY);
+  EXPECT_EQ(window->get_current_tab(), 0);
+}
+
+/// @test The header is reached with Tab, and the arrow keys then open the page next to this one.
+TEST(MainWindowUiTest, ArrowKeysMoveThroughThePages)
+{
+  auto window = MainWindow::create();
+  const auto press = [&window](const char* key)
+  {
+    window->window().dispatch_key_press_event(key);
+    window->window().dispatch_key_release_event(key);
+  };
+  const char* const left = "\xEF\x9C\x82";   // U+F702, Slint's Key.LeftArrow
+  const char* const right = "\xEF\x9C\x83";  // U+F703, Slint's Key.RightArrow
+
+  press("\t");
+  press(right);
+  EXPECT_EQ(window->get_current_tab(), 1);
+  press(right);
+  press(right);
+  EXPECT_EQ(window->get_current_tab(), 2);
+  press(left);
+  EXPECT_EQ(window->get_current_tab(), 1);
 }
 
 }  // namespace

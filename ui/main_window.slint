@@ -3,65 +3,36 @@
 
 // Main window for BlinkBreak application
 
-import {
-    VerticalBox,
-    Button,
-    Palette,
-    TabWidget,
-} from "std-widgets.slint";
+import { Palette } from "std-widgets.slint";
 
+import { AboutSection } from "components/about_section.slint";
+import { ActionButton } from "components/action_button.slint";
 import { AppColors } from "components/colors.slint";
+import { HeaderBar } from "components/header_bar.slint";
 import { CallApp, SettingsView } from "components/settings_dialog.slint";
-import { StatCard, StatTile } from "components/stat_tile.slint";
+import { StatCard } from "components/stat_tile.slint";
 import { StatisticsCalendarDay, StatisticsCalendarMonth, StatisticsColumn, StatisticsSummary, StatisticsView } from "components/statistics_view.slint";
-import { TimerRing } from "components/timer_display.slint";
+import { CycleStep, CycleTimeline } from "components/timer_display.slint";
 import { Fonts } from "components/typography.slint";
 
-// A link in the About tab. Opens with a click, with Enter or Space when it has the focus, or from a
-// screen reader.
-component Link inherits Rectangle {
-    in property <string> text;
-    callback clicked();
+// One of today's totals: the number stands out from what it counts.
+component TodayFigure inherits HorizontalLayout {
+    in property <string> value;
+    in property <string> label;
 
-    accessible-role: button;
-    accessible-label: root.text;
-    accessible-action-default => {
-        root.clicked();
+    spacing: 4px;
+
+    Text {
+        text: root.value;
+        font-size: Fonts.emphasis;
+        font-weight: Fonts.header-weight;
+        color: Palette.foreground;
     }
 
-    focus-scope := FocusScope {
-        key-pressed(event) => {
-            if event.text == Key.Return || event.text == " " {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
-
-        HorizontalLayout {
-            Text {
-                text: root.text;
-                font-size: Fonts.body;
-                color: touch-area.has-hover ? Palette.accent-background.darker(0.2) : Palette.accent-background;
-            }
-        }
-
-        touch-area := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.clicked();
-            }
-        }
-    }
-
-    if focus-scope.has-focus: Rectangle {
-        x: -3px;
-        y: -2px;
-        width: parent.width + 6px;
-        height: parent.height + 4px;
-        border-radius: 3px;
-        border-width: 2px;
-        border-color: Palette.foreground;
+    Text {
+        text: root.label;
+        font-size: Fonts.emphasis;
+        color: AppColors.secondary-text;
     }
 }
 
@@ -69,15 +40,16 @@ export component MainWindow inherits Window {
     title: "BlinkBreak";
     icon: @image-url("../resources/bb_logo_blue.ico");
     out property <image> about-logo: @image-url("../resources/bb_logo_notext.svg");
-    min-width: 520px;
+    min-width: 640px;
     min-height: 520px;
-    preferred-width: 560px;
-    preferred-height: 560px;
+    preferred-width: 780px;
+    preferred-height: 580px;
     background: Palette.background;
 
     callback start-clicked();
     callback pause-clicked();
     callback break-now-clicked();
+    callback postpone-clicked();
     callback settings-changed();
     callback start-with-windows-changed();
     // Plays the sound chosen in the settings tab.
@@ -93,7 +65,7 @@ export component MainWindow inherits Window {
     callback restore-messages(bool);
     // The switch of an app in call-apps was changed.
     callback call-app-toggled(int);
-    // Opens a link from the About tab.
+    // Opens a link from the About section of the settings.
     callback open-url(string);
     // The Statistics tab: 0 for a week, 1 for a month, 2 for a year.
     callback statistics-period-selected(int);
@@ -120,26 +92,34 @@ export component MainWindow inherits Window {
 
     in property <string> time-until-short: "10:00";
     in property <string> time-until-long: "30:00";
+    // What the tray says about the timers, such as "Running" or "Paused until 14:30".
     in property <string> status-text: "Ready";
-    in property <float> short-progress: 0.0;
-    in property <float> long-progress: 0.0;
+    // The line over the countdown: the break it leads to, or why there is none.
+    in property <string> countdown-caption: "";
+    // What is left of the break while there is one; empty otherwise.
+    in property <string> break-time-left: "";
     // Set from the saved config. A break type that is off has no countdown.
     in property <bool> short-breaks-off: false;
     in property <bool> long-breaks-off: false;
-    out property <string> short-countdown-text: root.short-breaks-off ? "Short breaks are off" : "Short break in " + root.time-until-short;
-    out property <string> long-countdown-text: root.long-breaks-off ? "Long breaks are off" : "Long break in " + root.time-until-long;
-    // The break the ring counts down to, from the scheduler.
-    in property <bool> next-break-long: false;
     out property <bool> all-breaks-off: root.short-breaks-off && root.long-breaks-off;
-    out property <string> ring-time: root.all-breaks-off ? "--:--" : root.next-break-long ? root.time-until-long : root.time-until-short;
-    out property <string> ring-caption: root.all-breaks-off ? "Breaks are off" : root.next-break-long ? "until the long break" : "until the short break";
-    out property <float> ring-progress: root.all-breaks-off ? 0 : root.next-break-long ? root.long-progress : root.short-progress;
-    // The other break type, on one line under the ring.
-    out property <string> other-countdown-text: root.all-breaks-off ? "" : root.next-break-long ? root.short-countdown-text : root.long-countdown-text;
-    // Today's totals from the usage history, for the Timer tab's card.
+    // The break the countdown leads to, from the scheduler.
+    in property <bool> next-break-long: false;
+    out property <string> countdown: root.break-time-left != "" ? root.break-time-left : root.all-breaks-off ? "--:--" : root.next-break-long ? root.time-until-long : root.time-until-short;
+    // The breaks from the last long one to the next, and the time now.
+    in property <[CycleStep]> cycle-steps;
+    in property <int> cycle-hidden-breaks: 0;
+    in property <string> clock: "00:00";
+    // Until the long break, in words such as "1 h 55 min".
+    in property <string> long-break-wait: "";
+    out property <string> cycle-title: root.long-breaks-off ? "Next breaks" : "This cycle";
+    out property <string> cycle-note: root.long-breaks-off ? "Long breaks are off" : root.short-breaks-off ? "Short breaks are off" : "Long break in " + root.long-break-wait;
+    // How far one press puts the next break off, and whether the settings allow that.
+    in property <string> postpone-label: "+5 min";
+    in property <bool> postpone-allowed: true;
+    // Today's totals from the usage history, for the Timer tab.
     in property <int> today-breaks-taken: 0;
     in property <int> today-breaks-skipped: 0;
-    in property <string> today-tracked-time: "00:00";
+    in property <string> today-tracked-time: "0 min";
     // The Statistics tab, set from C++: the columns of the shown week, month or year, its
     // summary, the calendar of a year, and one line about the whole history.
     in property <[StatisticsColumn]> statistics-columns;
@@ -243,119 +223,172 @@ export component MainWindow inherits Window {
         root.palette-color-scheme = root.active-color-scheme;
     }
 
-    TabWidget {
-        current-index <=> root.current-tab;
+    VerticalLayout {
+        HeaderBar {
+            current-tab: root.current-tab;
+            activated(index) => {
+                root.current-tab = index;
+            }
+        }
 
-        Tab {
-            title: "Timer";
+        // The pages, one over the other.
+        Rectangle {
+            vertical-stretch: 1;
 
-            VerticalLayout {
-                alignment: center;
-                padding: 24px;
-                spacing: 14px;
-
-                Text {
-                    text: root.status-text;
-                    font-size: Fonts.header;
-                    font-weight: Fonts.header-weight;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                }
-
-                HorizontalLayout {
-                    alignment: center;
-
-                    TimerRing {
-                        time: root.ring-time;
-                        caption: root.ring-caption;
-                        progress: root.ring-progress;
-                        running: root.is-running;
-                    }
-                }
+            // The Timer tab.
+            Rectangle {
+                visible: root.current-tab == 0;
 
                 VerticalLayout {
-                    spacing: 4px;
+                    alignment: space-between;
+                    padding: 32px;
+                    padding-top: 36px;
 
-                    Text {
-                        text: root.other-countdown-text;
-                        font-size: Fonts.body;
-                        horizontal-alignment: center;
-                        color: AppColors.secondary-text;
-                    }
+                    HorizontalLayout {
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 5px;
 
-                    if (root.show-idle-timer): Text {
-                        text: "Idle time: " + root.idle-time;
-                        font-size: Fonts.body;
-                        horizontal-alignment: center;
-                        color: AppColors.secondary-text;
-                    }
-                }
+                            Text {
+                                height: 25px;
+                                text: root.countdown-caption;
+                                font-size: Fonts.title;
+                                overflow: elide;
+                                color: AppColors.secondary-text;
+                            }
 
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 12px;
+                            Text {
+                                height: 100px;
+                                text: root.countdown;
+                                font-size: self.text.character-count <= 5 ? Fonts.hero : self.text.character-count <= 8 ? Fonts.hero-hours : Fonts.hero-days;
+                                font-weight: Fonts.header-weight;
+                                letter-spacing: -0.03 * self.font-size;
+                                vertical-alignment: center;
+                                color: root.is-running || root.break-time-left != "" ? Palette.foreground : AppColors.secondary-text;
+                            }
+                        }
 
-                    Button {
-                        text: root.start-button-label;
-                        primary: true;
-                        min-width: 110px;
-                        clicked => {
-                            if (root.is-running) {
-                                root.pause-clicked();
-                            } else {
-                                root.start-clicked();
+                        VerticalLayout {
+                            alignment: end;
+                            spacing: 8px;
+
+                            ActionButton {
+                                width: 232px;
+                                height: 48px;
+                                text: "Break now";
+                                // While the timers stand still, Start is the button to press.
+                                primary: root.is-running;
+                                enabled: root.break-now-enabled;
+                                clicked => {
+                                    root.break-now-clicked();
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                if root.postpone-allowed: ActionButton {
+                                    width: 112px;
+                                    text: root.postpone-label;
+                                    spoken-label: "Postpone the next break: " + root.postpone-label;
+                                    enabled: root.break-now-enabled;
+                                    clicked => {
+                                        root.postpone-clicked();
+                                    }
+                                }
+
+                                ActionButton {
+                                    horizontal-stretch: 1;
+                                    text: root.start-button-label;
+                                    primary: !root.is-running;
+                                    clicked => {
+                                        if (root.is-running) {
+                                            root.pause-clicked();
+                                        } else {
+                                            root.start-clicked();
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    Button {
-                        text: "Break now";
-                        min-width: 110px;
-                        enabled: root.break-now-enabled;
-                        clicked => {
-                            root.break-now-clicked();
+                    if !root.all-breaks-off: StatCard {
+                        VerticalLayout {
+                            padding: 24px;
+                            padding-top: 21px;
+                            padding-bottom: 23px;
+                            spacing: 19px;
+
+                            HorizontalLayout {
+                                Text {
+                                    text: root.cycle-title;
+                                    font-size: Fonts.subtitle;
+                                    font-weight: Fonts.header-weight;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    color: Palette.foreground;
+                                }
+
+                                Text {
+                                    text: root.cycle-note;
+                                    font-size: Fonts.emphasis;
+                                    vertical-alignment: center;
+                                    color: AppColors.secondary-text;
+                                }
+                            }
+
+                            CycleTimeline {
+                                steps: root.cycle-steps;
+                                hidden-breaks: root.cycle-hidden-breaks;
+                                clock: root.clock;
+                                running: root.is-running;
+                            }
                         }
                     }
-                }
 
-                // Today's totals, kept across restarts in statistics.json.
-                if !root.statistics-off: StatCard {
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
+                    // Today's totals, kept across restarts in statistics.json. The row keeps its
+                    // place when the statistics are off.
+                    HorizontalLayout {
+                        height: 20px;
+                        spacing: 32px;
 
-                        HorizontalLayout {
-                            StatTile {
-                                value: root.today-breaks-taken;
-                                label: "Breaks taken";
-                            }
-
-                            StatTile {
-                                value: root.today-breaks-skipped;
-                                label: "Skipped";
-                            }
-
-                            StatTile {
-                                value: root.today-tracked-time;
-                                label: "Time tracked";
-                            }
-                        }
-
-                        Text {
+                        if !root.statistics-off: Text {
                             text: "Today";
-                            font-size: Fonts.hint;
-                            horizontal-alignment: center;
-                            color: AppColors.secondary-text;
+                            font-size: Fonts.emphasis;
+                            font-weight: Fonts.header-weight;
+                            color: Palette.foreground;
+                        }
+
+                        if !root.statistics-off: TodayFigure {
+                            value: root.today-breaks-taken;
+                            label: root.today-breaks-taken == 1 ? "break taken" : "breaks taken";
+                        }
+
+                        if !root.statistics-off: TodayFigure {
+                            value: root.today-breaks-skipped;
+                            label: "skipped";
+                        }
+
+                        if !root.statistics-off: TodayFigure {
+                            value: root.today-tracked-time;
+                            label: "tracked";
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+
+                        if root.show-idle-timer: TodayFigure {
+                            value: root.idle-time;
+                            label: "idle";
                         }
                     }
                 }
             }
-        }
-
-        Tab {
-            title: "Statistics";
 
             statistics_view := StatisticsView {
+                visible: root.current-tab == 1;
                 columns: root.statistics-columns;
                 summary: root.statistics-summary;
                 calendar-days: root.statistics-calendar-days;
@@ -384,12 +417,9 @@ export component MainWindow inherits Window {
                     root.statistics-clear-history();
                 }
             }
-        }
-
-        Tab {
-            title: "Settings";
 
             settings_view := SettingsView {
+                visible: root.current-tab == 2;
                 short-enabled <=> root.short-enabled;
                 short-interval-minutes <=> root.short-interval-minutes;
                 short-duration-seconds <=> root.short-duration-seconds;
@@ -474,130 +504,22 @@ export component MainWindow inherits Window {
                 call-app-toggled(index) => {
                     root.call-app-toggled(index);
                 }
-            }
-        }
 
-        Tab {
-            title: "About";
-
-            VerticalBox {
-                alignment: center;
-                padding: 24px;
-                spacing: 10px;
-
-                HorizontalLayout {
-                    alignment: center;
-
-                    Image {
-                        source: root.about-logo;
-                        width: 120px;
-                        image-fit: contain;
+                AboutSection {
+                    logo: root.about-logo;
+                    version-text: root.version-text;
+                    legal-text: root.legal-text;
+                    source-clicked => {
+                        root.open-url(root.source-url);
                     }
-                }
-
-                Text {
-                    text: "BlinkBreak for Windows";
-                    font-size: Fonts.title;
-                    font-weight: Fonts.title-weight;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                }
-
-                Text {
-                    text: "A desktop break companion for healthier screen habits.";
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: AppColors.secondary-text;
-                }
-
-                Text {
-                    text: "Made with ❤️ by nurgalive";
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: Palette.foreground;
-                }
-
-                // Selectable, so it can be copied into a bug report.
-                TextInput {
-                    text: root.version-text;
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    color: AppColors.secondary-text;
-                    read-only: true;
-                }
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-
-                    Text {
-                        text: "Source code:";
-                        font-size: Fonts.body;
-                        color: Palette.foreground;
+                    contact-clicked => {
+                        root.open-url(root.contact-url);
                     }
-
-                    Link {
-                        text: "github.com/nurgalive/blinkbreak";
-                        clicked => {
-                            root.open-url(root.source-url);
-                        }
+                    license-clicked => {
+                        root.open-url(root.license-url);
                     }
-                }
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-
-                    Text {
-                        text: "Questions and issues:";
-                        font-size: Fonts.body;
-                        color: Palette.foreground;
-                    }
-
-                    Link {
-                        text: "blinkbreak@nurgalive.com";
-                        clicked => {
-                            root.open-url(root.contact-url);
-                        }
-                    }
-                }
-
-                Text {
-                    text: root.legal-text;
-                    font-size: Fonts.body;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                    color: AppColors.secondary-text;
-                }
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-
-                    Text {
-                        text: "License:";
-                        font-size: Fonts.body;
-                        color: Palette.foreground;
-                    }
-
-                    Link {
-                        text: "GNU GPL version 3";
-                        clicked => {
-                            root.open-url(root.license-url);
-                        }
-                    }
-
-                    Text {
-                        text: " Built with:";
-                        font-size: Fonts.body;
-                        color: Palette.foreground;
-                    }
-
-                    Link {
-                        text: "Slint";
-                        clicked => {
-                            root.open-url(root.slint-url);
-                        }
+                    slint-clicked => {
+                        root.open-url(root.slint-url);
                     }
                 }
             }

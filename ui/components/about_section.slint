@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The last section of the settings: the version, links and the license.
+
+import { Palette } from "std-widgets.slint";
+
+import { AppColors } from "colors.slint";
+import { SettingsSection } from "settings_dialog.slint";
+import { Fonts } from "typography.slint";
+
+// A link. Opens with a click, with Enter or Space when it has the focus, or from a
+// screen reader.
+component Link inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    focus-scope := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            Text {
+                text: root.text;
+                font-size: Fonts.body;
+                color: touch-area.has-hover ? Palette.accent-background.darker(0.2) : Palette.accent-background;
+            }
+        }
+
+        touch-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+
+    if focus-scope.has-focus: Rectangle {
+        x: -3px;
+        y: -2px;
+        width: parent.width + 6px;
+        height: parent.height + 4px;
+        border-radius: 3px;
+        border-width: 2px;
+        border-color: Palette.foreground;
+    }
+}
+
+component AboutText inherits Text {
+    font-size: Fonts.body;
+    color: AppColors.secondary-text;
+}
+
+export component AboutSection inherits SettingsSection {
+    in property <image> logo;
+    in property <string> version-text;
+    // The GPL asks for a copyright, a no-warranty and a license notice in the user interface.
+    in property <string> legal-text;
+    callback source-clicked();
+    callback contact-clicked();
+    callback license-clicked();
+    callback slint-clicked();
+
+    title: "About";
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 16px;
+
+        VerticalLayout {
+            alignment: start;
+
+            Image {
+                source: root.logo;
+                width: 56px;
+                image-fit: contain;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+            horizontal-stretch: 1;
+
+            Text {
+                text: "BlinkBreak for Windows";
+                font-size: Fonts.header;
+                font-weight: Fonts.header-weight;
+                color: Palette.foreground;
+            }
+
+            AboutText {
+                text: "Made with ❤️ by nurgalive";
+            }
+
+            // Selectable, so it can be copied into a bug report.
+            TextInput {
+                text: root.version-text;
+                font-size: Fonts.body;
+                color: AppColors.secondary-text;
+                read-only: true;
+            }
+
+            AboutText {
+                text: root.legal-text;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+
+                Link {
+                    text: "Source code";
+                    clicked => {
+                        root.source-clicked();
+                    }
+                }
+
+                Link {
+                    text: "Questions and issues";
+                    clicked => {
+                        root.contact-clicked();
+                    }
+                }
+
+                Link {
+                    text: "License: GNU GPL version 3";
+                    clicked => {
+                        root.license-clicked();
+                    }
+                }
+
+                Link {
+                    text: "Built with Slint";
+                    clicked => {
+                        root.slint-clicked();
+                    }
+                }
+            }
+        }
+    }
+}

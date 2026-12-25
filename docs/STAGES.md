@@ -43,6 +43,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 24: Message List, Startup and Memory Tests](#stage-24-message-list-startup-and-memory-tests)
   - [Stage 25: Locked PC Counts as Away](#stage-25-locked-pc-counts-as-away)
   - [Stage 26: Breaks Wait During Calls](#stage-26-breaks-wait-during-calls)
+  - [Stage 27: Cycle Timeline](#stage-27-cycle-timeline)
 
 ## How to Add an Entry
 
@@ -56,7 +57,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 26 are done. The latest full run (`ctest --preset=debug` on 2026-12-24) had 797 tests: 795 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 27 are done. The latest full run (`ctest --preset=debug` on 2026-12-25) had 819 tests: 817 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -411,3 +412,12 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Validation:** 27 new tests, in the full run under [Status](#status). clang-tidy has 0 findings. In a real Teams call, the Release build with short intervals and a scratch profile held a short and a long break, and the tray menu said so. In everyday use, a Teams call and a later use of the microphone by OBS each ended with a short break waiting: the warning came 50 seconds after the end, the break after 60. The settings row was checked in an off-screen render.
 - **Follow-up (2026-12-23): apps to ignore.** An app that keeps the microphone open, such as a recorder that is always running, held every break back for as long as it ran, without a word. The settings tab now lists the apps that used the microphone or camera in the last 30 days, from the same record, with a switch each and a note at the one that uses them now. An ignored app is no call (`notification.calls_ignored_apps`, by file name or package name). The detector's poll reads all of the record for that, which it already did whenever there was no call. The rows are sorted by name and never leave the list while the app runs, so that no switch moves or goes away under the mouse. 11 new tests; clang-tidy has 0 findings. In the Release build with a scratch profile, switching on the app that held the microphone ended the call at once, and with it ignored from the start two breaks came on time on all 4 monitors.
 - **Follow-up (2026-12-24): the record is read when it changes.** Reading it every 2 seconds took about a quarter of the processor time of the app in the tray. The detector now lets Windows report a change of the key (`RegistryWatcher`) and reads the record 2 seconds after one, so that a short try of the microphone still is no call. It also reads every 30 seconds, in case a report is ever missed. In the Release build, the start and the end of a use were seen after 2 seconds each, also when the program crashed. With the longer interval from Stage 11, the app used 0.20 % of a core over 9 hours, mostly with the PC locked.
+
+## Stage 27: Cycle Timeline
+
+- **Goal:** a new main window, after a mockup: a large countdown, and a timeline of the breaks up to the next long one. It replaces the ring from Stage 18 and the card of today's totals, which is now one line at the bottom.
+- **Timeline:** `core/break_timeline.*` builds the steps, and `CycleTimeline` in `timer_display.slint` draws them. Breaks that are over stay on it as taken or skipped until the long break; the controller remembers them, also those that idle time stood in for and those that Do Not Disturb held back. The clock times count the breaks in between, because the timers stand still during a break. During a pause or while a break waits for a call there are none, because nobody knows when the timers go on. Each stretch has room for its time; of more than 12 breaks, some are only counted ("+27 short").
+- **+5 min** puts the next break off by the snooze length, and everything after it, so a postponed short break does not end up behind the long one. It follows **Allow snoozing** and is not there without it. A toast for the break goes away and comes again before the new time.
+- **Header:** two tabs and an icon for the settings instead of Slint's `TabWidget`. About is now the last section of the settings. A click on the header takes the focus from a settings field, which saves it.
+- **During a break** the window counts down to the end of the break instead of showing 00:00.
+- **Validation:** `ctest --preset=debug`: 819 tests, 817 passed and the 2 system tests skipped. clang-tidy has 0 findings in the changed files. Off-screen renders of 12 states in both themes and in the smallest window: a full cycle, past breaks, a pause, one break type off, 12 and 36 breaks. The Release build ran with a scratch profile: +5 min moved every time on the timeline, and pause, start and the three pages worked by mouse. A break was not run in the real app, only in the tests.

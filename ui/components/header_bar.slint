@@ -1,0 +1,201 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The bar at the top of the main window: a tab for the timer and the statistics, and an icon for
+// the settings on the right.
+
+import { Palette } from "std-widgets.slint";
+
+import { AppColors } from "colors.slint";
+import { Fonts } from "typography.slint";
+
+// What the tabs and the settings icon have in common: a click target with a line under it while
+// its page is open.
+component HeaderItem inherits Rectangle {
+    in property <string> label;
+    in property <int> index;
+    in property <bool> current;
+    // The keyboard focus is here.
+    in property <bool> focused;
+    out property <bool> hovered: touch-area.has-hover;
+    callback clicked();
+
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-index: root.index;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    @children
+
+    if root.current: Rectangle {
+        y: parent.height - self.height;
+        height: 3px;
+        background: Palette.accent-background;
+    }
+
+    if root.focused: Rectangle {
+        x: 2px;
+        y: 6px;
+        width: parent.width - 4px;
+        height: parent.height - 14px;
+        border-radius: 4px;
+        border-width: 2px;
+        border-color: Palette.foreground;
+    }
+
+    touch-area := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component HeaderTab inherits HeaderItem {
+    width: bold-label.preferred-width + 24px;
+
+    // The width of the bold text also while it is not bold, so that the tabs do not move.
+    bold-label := Text {
+        visible: false;
+        text: root.label;
+        font-size: Fonts.emphasis;
+        font-weight: Fonts.header-weight;
+        accessible-role: none;
+    }
+
+    Text {
+        text: root.label;
+        font-size: Fonts.emphasis;
+        font-weight: root.current ? Fonts.header-weight : Fonts.body-weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.current || root.hovered ? Palette.foreground : AppColors.secondary-text;
+        accessible-role: none;
+    }
+}
+
+// Two sliders, one above the other. Made of rectangles, because the software renderer does not
+// draw a Path.
+component SettingsIcon inherits Rectangle {
+    in property <brush> icon-color;
+
+    width: 16px;
+    height: 14px;
+
+    for knob-x[row] in [8.5px, 2.5px]: Rectangle {
+        y: row * 8px;
+        height: 6px;
+
+        Rectangle {
+            x: 0;
+            width: knob-x;
+            height: 1.5px;
+            background: root.icon-color;
+        }
+
+        Rectangle {
+            x: knob-x;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            border-width: 1.5px;
+            border-color: root.icon-color;
+        }
+
+        Rectangle {
+            x: knob-x + 6px;
+            width: parent.width - self.x;
+            height: 1.5px;
+            background: root.icon-color;
+        }
+    }
+}
+
+// Reached with Tab; the arrow keys open the neighboring page.
+export component HeaderBar inherits Rectangle {
+    in property <int> current-tab;
+    callback activated(int);
+
+    // Only for people who use the keyboard: a click also moves the focus here.
+    private property <bool> show-focus: false;
+
+    function open(index: int) {
+        // Takes the focus from a field of the settings, which is saved when it loses it.
+        focus-scope.focus();
+        root.activated(index);
+    }
+
+    height: 49px;
+    accessible-role: tab-list;
+    accessible-item-count: 3;
+    accessible-delegate-focus: root.current-tab;
+
+    focus-scope := FocusScope {
+        focus-on-click: false;
+        focus-gained(reason) => {
+            if reason == FocusReason.tab-navigation {
+                root.show-focus = true;
+            } else if reason == FocusReason.programmatic {
+                root.show-focus = false;
+            }
+        }
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow && root.current-tab > 0 {
+                root.show-focus = true;
+                root.activated(root.current-tab - 1);
+                return accept;
+            }
+            if event.text == Key.RightArrow && root.current-tab < 2 {
+                root.show-focus = true;
+                root.activated(root.current-tab + 1);
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-bottom: 1px;
+            spacing: 4px;
+
+            for label[index] in ["Timer", "Statistics"]: HeaderTab {
+                label: label;
+                index: index;
+                current: root.current-tab == index;
+                focused: self.current && root.show-focus && focus-scope.has-focus;
+                clicked => {
+                    root.open(index);
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            HeaderItem {
+                width: 44px;
+                label: "Settings";
+                index: 2;
+                current: root.current-tab == 2;
+                focused: self.current && root.show-focus && focus-scope.has-focus;
+                clicked => {
+                    root.open(2);
+                }
+
+                SettingsIcon {
+                    icon-color: parent.current || parent.hovered ? Palette.foreground : AppColors.secondary-text;
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 1px;
+        background: AppColors.card-border;
+    }
+}

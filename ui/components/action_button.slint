@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The buttons of the Timer tab. They are larger than the buttons of the standard widgets, with
+// larger text to go with that.
+
+import { Palette } from "std-widgets.slint";
+
+import { AppColors } from "colors.slint";
+import { Fonts } from "typography.slint";
+
+export component ActionButton inherits Rectangle {
+    in property <string> text;
+    // What a screen reader says, if the text is too short to be understood alone.
+    in property <string> spoken-label: root.text;
+    // The button to press: in the accent color, with bold text.
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 6px;
+    border-width: root.primary && root.enabled ? 0px : 1px;
+    border-color: root.enabled ? AppColors.button-border : AppColors.card-border;
+    background: !root.enabled ? transparent : root.primary ? Palette.accent-background : Palette.control-background;
+
+    accessible-role: button;
+    accessible-label: root.spoken-label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    // Darker in the light theme and lighter in the dark one, and more so while it is pressed.
+    if root.enabled && touch-area.has-hover: Rectangle {
+        border-radius: root.border-radius;
+        background: (root.primary ? Palette.accent-foreground : Palette.foreground).with-alpha(touch-area.pressed ? 0.16 : root.primary ? 0.1 : 0.05);
+    }
+
+    Text {
+        text: root.text;
+        font-size: root.primary ? Fonts.button : Fonts.emphasis;
+        font-weight: root.primary ? Fonts.header-weight : Fonts.body-weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: !root.enabled ? AppColors.disabled-text : root.primary ? Palette.accent-foreground : Palette.foreground;
+        accessible-role: none;
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+
+        touch-area := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+
+    if focus-scope.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 9px;
+        border-width: 2px;
+        border-color: Palette.foreground;
+    }
+}

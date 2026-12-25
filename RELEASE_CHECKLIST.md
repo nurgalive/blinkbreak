@@ -14,7 +14,7 @@ Work through this list for every release, in order. A release is a git tag `vX.Y
 ## Version and Package
 
 - [ ] `.\scripts\bump_version.ps1 X.Y.Z` (or `-Part major`, `minor` or `patch`).
-- [ ] Commit both files as `release: bump version to X.Y.Z`. Commit before building: the About tab shows the commit, with `-dirty` when tracked files have changes.
+- [ ] Commit both files as `release: bump version to X.Y.Z`. Commit before building: the About section of the settings shows the commit, with `-dirty` when tracked files have changes.
 - [ ] Quit a BlinkBreak that runs from `build/release`; it keeps the linker from writing `blinkbreak.exe`.
 - [ ] `cmake --preset=release`, `cmake --build --preset=release` and `cpack --preset=release`. The ZIP and its SHA-256 file land in `build/release/package`.
 
@@ -23,7 +23,7 @@ Work through this list for every release, in order. A release is a git tag `vX.Y
 Unpack the ZIP to a new folder and run that copy, with `APPDATA` pointing at a scratch folder and a short-interval config (see [Running the App](AGENTS.md#running-the-app)).
 
 - [ ] The ZIP holds `blinkbreak.exe`, `slint_cpp.dll`, `README.txt`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`, and nothing else. The MSVC runtime DLLs must not be in it: the GPL does not allow shipping them.
-- [ ] `blinkbreak.exe --version` and the About tab show the new version, and the About tab shows the commit without `-dirty`.
+- [ ] `blinkbreak.exe --version` and the About section of the settings show the new version, and the About section shows the commit without `-dirty`.
 - [ ] 15-minute smoke test: toasts, short and long breaks on every monitor, Skip, Snooze, pause and resume from the tray, a changed setting, hiding and showing the window.
 - [ ] A break that is due during a call waits, and comes a minute after the call.
 - [ ] No toast appears with notifications off. With `respect_dnd` off, breaks still appear while Do Not Disturb is on.

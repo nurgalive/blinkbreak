@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 nurgalive
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Writes the header with the build date and the commit that the About tab shows.
+# Writes the header with the build date and the commit that the About section shows.
 #
 # Run in script mode by the blinkbreak_build_info target on every build:
 #   cmake -DSOURCE_DIR=<repository> -DOUTPUT=<header> -P BlinkBreakBuildInfo.cmake

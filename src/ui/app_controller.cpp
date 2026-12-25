@@ -63,12 +63,13 @@ std::unique_ptr<T> CreateWith(const std::function<std::unique_ptr<T>()>& factory
 }
 
 using blinkbreak_main_window_ui::CallApp;
+using blinkbreak_main_window_ui::CycleStep;
 using blinkbreak_main_window_ui::StatisticsCalendarDay;
 using blinkbreak_main_window_ui::StatisticsCalendarMonth;
 using blinkbreak_main_window_ui::StatisticsColumn;
 using blinkbreak_main_window_ui::StatisticsSummary;
 
-/// The tab TrayManager's Settings item opens: Timer, Statistics, Settings, About.
+/// The page TrayManager's Settings item opens: Timer, Statistics, Settings.
 constexpr int kSettingsTab = 2;
 
 /// How long after a call a break that waited for its end comes. The settings tab names this time.
@@ -96,6 +97,39 @@ int WholeMinutes(std::int64_t seconds)
 {
   return static_cast<int>(
       std::clamp<std::int64_t>(seconds / 60, 0, std::numeric_limits<int>::max()));
+}
+
+/// @param show_time Whether the time of a break that is still to come is known.
+CycleStep ToCycleStep(const TimelineStep& step, bool show_time)
+{
+  CycleStep row{};
+  row.is_long = step.type == BreakType::kLong;
+  row.next = step.state == TimelineStepState::kNext;
+  row.taken = step.state == TimelineStepState::kTaken;
+  row.past = row.taken || step.state == TimelineStepState::kSkipped;
+  if (show_time || row.past)
+  {
+    row.time = slint::SharedString(FormatLocalTime(step.at));
+  }
+  row.start = static_cast<float>(step.start);
+  row.end = static_cast<float>(step.end);
+  row.fill = static_cast<float>(step.fill);
+  return row;
+}
+
+/// The time until a break in words, for "Long break in ...".
+std::string WaitText(Duration wait)
+{
+  return wait < Duration(60) ? "less than a minute" : FormatTrackedTime(wait.count());
+}
+
+/// "+5 min", or "+1:30 min" for a time that is not whole minutes.
+std::string PostponeLabel(Duration duration)
+{
+  const auto minutes = duration.count() / 60;
+  const auto seconds = duration.count() % 60;
+  return seconds == 0 ? std::format("+{} min", minutes)
+                      : std::format("+{}:{:02} min", minutes, seconds);
 }
 
 StatisticsColumn ToStatisticsColumn(const ChartColumn& column)
@@ -369,11 +403,15 @@ bool AppController::Initialize()
           // Posted because this callback runs inside BreakScheduler::Update() on the timer
           // thread, which holds scheduler_mutex_ until Update() returns.
           PostToUiThread(
-              [this]()
+              [this, type = info.type]()
               {
                 std::lock_guard scheduler_lock(scheduler_mutex_);
-                if (scheduler_)
+                if (scheduler_ && scheduler_->IsBreakActive())
                 {
+                  {
+                    std::lock_guard lock(mutex_);
+                    RecordPastBreakLocked(type, Now(), false);
+                  }
                   // Restarts the timers like a skip, without the OnBreakEnd callback.
                   scheduler_->SuppressBreak();
                 }
@@ -412,6 +450,7 @@ bool AppController::Initialize()
           std::lock_guard lock(mutex_);
           // The break takes the place of a preview.
           preview_until_.reset();
+          break_started_at_ = Now();
           if (requested)
           {
             // Break now comes after any toast button the user pressed for this break.
@@ -459,6 +498,7 @@ bool AppController::Initialize()
         {
           std::lock_guard lock(mutex_);
           CountBreak(info.type, completed);
+          RecordPastBreakLocked(info.type, break_started_at_, completed);
           if (completed)
           {
             // If the PC is locked, this absence has now counted as this break.
@@ -518,6 +558,9 @@ bool AppController::Initialize()
   ui->on_start_clicked([this] { OnStart(); });
   ui->on_pause_clicked([this] { OnPause(); });
   ui->on_break_now_clicked([this] { OnBreakNow(); });
+  ui->on_postpone_clicked([this] { OnPostponeNextBreak(); });
+  cycle_steps_model_ = std::make_shared<slint::VectorModel<CycleStep>>();
+  ui->set_cycle_steps(cycle_steps_model_);
   ui->on_settings_changed([this] { OnSaveSettings(); });
   ui->on_preview_sound([this] { OnPreviewSound(); });
   ui->on_preview_break([this] { OnPreviewBreak(); });
@@ -1102,16 +1145,44 @@ void AppController::OnSkipNextBreak()
 
     std::lock_guard lock(mutex_);
     CountBreak(*skipped, false);
-    // A toast for this break is out of date, and so is a button pressed on it.
-    pending_notification_action_.reset();
-    pending_notification_break_.reset();
-    toast_id = std::exchange(active_toast_id_, -1);
+    toast_id = TakeToastLocked();
   }
   if (toast_id >= 0 && notification_manager_)
   {
     notification_manager_->Hide(toast_id);
   }
   UpdateUI();
+}
+
+void AppController::OnPostponeNextBreak()
+{
+  spdlog::debug("OnPostponeNextBreak called");
+
+  int64_t toast_id = -1;
+  {
+    std::lock_guard scheduler_lock(scheduler_mutex_);
+    const auto state = GetCurrentStateSnapshot();
+    const OverlayConfig overlay = GetConfig().overlay;
+    if ((state != State::kRunning && state != State::kSnoozed) || !overlay.allow_snooze ||
+        !scheduler_->PostponeNextBreak(overlay.snooze_duration))
+    {
+      return;
+    }
+    std::lock_guard lock(mutex_);
+    toast_id = TakeToastLocked();
+  }
+  if (toast_id >= 0 && notification_manager_)
+  {
+    notification_manager_->Hide(toast_id);
+  }
+  UpdateUI();
+}
+
+int64_t AppController::TakeToastLocked()
+{
+  pending_notification_action_.reset();
+  pending_notification_break_.reset();
+  return std::exchange(active_toast_id_, -1);
 }
 
 void AppController::OnPreviewBreak()
@@ -1877,6 +1948,65 @@ std::string AppController::StatusTextLocked() const
   return current_state_ == State::kPaused ? "Idle - Paused" : "Running";
 }
 
+std::string AppController::CountdownCaptionLocked() const
+{
+  if (current_state_ == State::kBreakActive)
+  {
+    return "Break ends in";
+  }
+  if (held_break_ || (current_state_ != State::kRunning && current_state_ != State::kSnoozed))
+  {
+    return StatusTextLocked();
+  }
+  if (!config_.short_break.enabled && !config_.long_break.enabled)
+  {
+    return "Breaks are off";
+  }
+  return std::string(BreakTypeToString(scheduler_->GetNextBreakType())) + " break in";
+}
+
+void AppController::RecordPastBreakLocked(BreakType type, std::chrono::system_clock::time_point at,
+                                          bool taken)
+{
+  if (type == BreakType::kLong)
+  {
+    cycle_breaks_.clear();
+  }
+  else if (config_.long_break.enabled)
+  {
+    cycle_breaks_.push_back(
+        {.at = at,
+         .elapsed = scheduler_->GetLongIntervalTotal() - scheduler_->GetLongIntervalRemaining(),
+         .taken = taken});
+  }
+}
+
+void AppController::UpdateTimelineLocked()
+{
+  const bool short_on = config_.short_break.enabled;
+  const bool long_on = config_.long_break.enabled;
+  const Duration short_left = scheduler_->GetShortIntervalRemaining();
+  const Duration long_left = scheduler_->GetLongIntervalRemaining();
+  const Duration elapsed = long_on ? scheduler_->GetLongIntervalTotal() - long_left
+                                   : scheduler_->GetShortIntervalTotal() - short_left;
+  // The long interval started over without a long break, for example after a new interval.
+  if (!cycle_breaks_.empty() && cycle_breaks_.back().elapsed > elapsed)
+  {
+    cycle_breaks_.clear();
+  }
+
+  BreakTimeline timeline =
+      BuildBreakTimeline({.now = Now(),
+                          .short_left = short_on ? std::optional(short_left) : std::nullopt,
+                          .long_left = long_on ? std::optional(long_left) : std::nullopt,
+                          .short_interval = config_.short_break.interval,
+                          .short_duration = config_.short_break.duration,
+                          .elapsed = elapsed,
+                          .past = cycle_breaks_});
+  KeepSteadyTimes(timeline_, timeline);
+  timeline_ = std::move(timeline);
+}
+
 State AppController::GetCurrentStateSnapshot() const
 {
   std::lock_guard lock(mutex_);
@@ -2139,6 +2269,10 @@ void AppController::ApplyIdleResets(std::chrono::milliseconds idle)
                  std::chrono::duration_cast<std::chrono::seconds>(idle).count(), threshold.count(),
                  std::chrono::duration_cast<std::chrono::seconds>(locked_time_).count());
     const bool is_short = type == BreakType::kShort;
+    if (counts)
+    {
+      RecordPastBreakLocked(type, Now() - idle, true);
+    }
     if (is_short)
     {
       scheduler_->ResetShortTimer();
@@ -2221,8 +2355,11 @@ void AppController::UpdateUI()
   std::string time_until_short;
   std::string time_until_long;
   std::string status_text;
-  float short_progress = 0.0f;
-  float long_progress = 0.0f;
+  std::string caption;
+  BreakTimeline timeline;
+  bool show_break_times = false;
+  Duration postpone_by{};
+  bool postpone_allowed = false;
   bool short_breaks_off = false;
   bool long_breaks_off = false;
   bool statistics_off = false;
@@ -2233,6 +2370,7 @@ void AppController::UpdateUI()
   std::string idle_time = "00:00";
   bool overlay_active = false;
   std::string overlay_time_remaining;
+  std::string break_time_left;
   TrayStatus tray_status;
 
   {
@@ -2258,6 +2396,7 @@ void AppController::UpdateUI()
       if (break_remaining)
       {
         overlay_time_remaining = FormatDuration(*break_remaining);
+        break_time_left = overlay_time_remaining;
         overlay_active = true;
       }
     }
@@ -2310,12 +2449,21 @@ void AppController::UpdateUI()
 
     ApplyIdleResets(curr_idle);
     held_break_ = scheduler_->GetHeldBreak();
+    if (!break_active)
+    {
+      UpdateTimelineLocked();
+    }
+    timeline = timeline_;
+    // Nobody knows when a pause or a call ends, so the breaks after it have no time.
+    show_break_times = !held_break_ && (current_state_ == State::kRunning ||
+                                        current_state_ == State::kSnoozed || break_active);
+    caption = CountdownCaptionLocked();
+    postpone_by = config_.overlay.snooze_duration;
+    postpone_allowed = config_.overlay.allow_snooze;
 
     time_until_short = time_until_short_;
     time_until_long = time_until_long_;
     status_text = StatusTextLocked();
-    short_progress = short_progress_;
-    long_progress = long_progress_;
     short_breaks_off = !config_.short_break.enabled;
     long_breaks_off = !config_.long_break.enabled;
     statistics_off = !config_.statistics.enabled;
@@ -2359,15 +2507,26 @@ void AppController::UpdateUI()
   ui->set_time_until_short(slint::SharedString(time_until_short));
   ui->set_time_until_long(slint::SharedString(time_until_long));
   ui->set_status_text(slint::SharedString(status_text));
-  ui->set_short_progress(short_progress);
-  ui->set_long_progress(long_progress);
+  ui->set_countdown_caption(slint::SharedString(caption));
+  ui->set_break_time_left(slint::SharedString(break_time_left));
+  const auto now = Now();
+  ui->set_clock(slint::SharedString(FormatLocalTime(now)));
+  ShowRows(*cycle_steps_model_, timeline.steps, [show_break_times](const TimelineStep& step)
+           { return ToCycleStep(step, show_break_times); });
+  ui->set_cycle_hidden_breaks(timeline.hidden_breaks);
+  if (!timeline.steps.empty())
+  {
+    ui->set_long_break_wait(slint::SharedString(
+        WaitText(std::chrono::duration_cast<Duration>(timeline.steps.back().at - now))));
+  }
+  ui->set_postpone_label(slint::SharedString(PostponeLabel(postpone_by)));
+  ui->set_postpone_allowed(postpone_allowed);
   ui->set_short_breaks_off(short_breaks_off);
   ui->set_long_breaks_off(long_breaks_off);
   ui->set_statistics_off(statistics_off);
   ui->set_today_breaks_taken(today_usage.BreaksTaken());
   ui->set_today_breaks_skipped(today_usage.BreaksSkipped());
-  ui->set_today_tracked_time(
-      slint::SharedString(FormatDuration(Duration(today_usage.tracked_seconds))));
+  ui->set_today_tracked_time(slint::SharedString(FormatTrackedTime(today_usage.tracked_seconds)));
   ui->set_is_running(is_running);
   ui->set_can_break_now(can_break_now);
   ui->set_next_break_long(tray_status.next_break == BreakType::kLong);

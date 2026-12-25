@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "core/break_scheduler.hpp"
+#include "core/break_timeline.hpp"
 #include "core/config_manager.hpp"
 #include "core/message_list.hpp"
 #include "core/saved_state.hpp"
@@ -50,6 +51,7 @@ struct StatisticsCalendarDay;
 struct StatisticsCalendarMonth;
 struct StatisticsColumn;
 struct CallApp;
+struct CycleStep;
 }  // namespace blinkbreak_main_window_ui
 
 namespace blinkbreak
@@ -199,6 +201,11 @@ public:
   /// @details Counts as a skipped break, and ends a snooze. Does nothing if the settings do not
   /// allow skipping, and unless the timers run or a break is snoozed.
   void OnSkipNextBreak();
+
+  /// @brief Puts the next break off by the snooze time, from the Timer tab.
+  /// @details The breaks after it move too. Does nothing if the settings do not allow snoozing,
+  /// and unless the timers run or a break is snoozed.
+  void OnPostponeNextBreak();
 
   /// @brief Shows the break screen for a few seconds, with the settings that are saved.
   /// @details Not a break: the timers run on and nothing is counted. A break that is due during
@@ -433,6 +440,20 @@ private:
   /// @brief What the Timer tab and the tray say about the timers. Hold mutex_.
   [[nodiscard]] std::string StatusTextLocked() const;
 
+  /// @brief The line over the countdown on the Timer tab. Hold mutex_.
+  [[nodiscard]] std::string CountdownCaptionLocked() const;
+
+  /// @brief Puts a break that is over on the timeline; after a long one, that starts over. Hold
+  /// both mutexes, and call it before the timers start again.
+  void RecordPastBreakLocked(BreakType type, std::chrono::system_clock::time_point at, bool taken);
+
+  /// @brief Builds the timeline of the Timer tab again. Hold both mutexes, and not during a break.
+  void UpdateTimelineLocked();
+
+  /// @brief Forgets the toast for the next break and a button pressed on it. Hold mutex_.
+  /// @return The toast, which the caller hides without the locks, or -1.
+  [[nodiscard]] int64_t TakeToastLocked();
+
   /// @brief Shows the usage history in the Statistics tab when it, the day or the shown period
   /// changed since it was last shown. Call it on the UI thread without holding mutex_.
   void UpdateStatisticsView();
@@ -557,6 +578,9 @@ private:
   int short_idle_skipped_count_;
   int long_idle_skipped_count_;
   int suppressed_break_count_;
+  std::vector<PastBreak> cycle_breaks_;  ///< The short breaks since the last long one.
+  std::chrono::system_clock::time_point break_started_at_;
+  BreakTimeline timeline_;  ///< As the Timer tab shows it. It stays the same during a break.
   bool skip_in_progress_;
   bool break_requested_ = false;  ///< Set while OnBreakNow() starts a break.
   std::optional<BreakType> pending_notification_break_;
@@ -616,6 +640,7 @@ private:
   /// The first day of the shown period, or nullopt for the current one.
   std::optional<std::chrono::year_month_day> statistics_date_;
   bool statistics_can_go_back_ = false;  ///< The history has days before the shown period.
+  std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::CycleStep>> cycle_steps_model_;
   std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsColumn>>
       statistics_columns_model_;
   std::shared_ptr<slint::VectorModel<blinkbreak_main_window_ui::StatisticsCalendarDay>>

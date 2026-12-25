@@ -947,7 +947,7 @@ TEST_F(AppControllerTest, NoPreviewDuringABreak)
   EXPECT_FALSE(Overlays()[0]->get_preview());
 }
 
-TEST_F(AppControllerTest, TimerTabRingCountsDownToTheLongBreakWhenShortBreaksAreOff)
+TEST_F(AppControllerTest, TimerTabCountsDownToTheLongBreakWhenShortBreaksAreOff)
 {
   auto config = TestHarness::DefaultTestConfig();
   config.short_break.enabled = false;
@@ -956,7 +956,8 @@ TEST_F(AppControllerTest, TimerTabRingCountsDownToTheLongBreakWhenShortBreaksAre
 
   harness_.AdvanceTime(1s);
   EXPECT_TRUE(Window()->get_next_break_long());
-  EXPECT_EQ(ToStdString(Window()->get_other_countdown_text()), "Short breaks are off");
+  EXPECT_EQ(ToStdString(Window()->get_countdown_caption()), "Long break in");
+  EXPECT_EQ(ToStdString(Window()->get_cycle_note()), "Short breaks are off");
 }
 
 TEST_F(AppControllerTest, TimerTabSaysWhichBreakTypesAreOff)
@@ -974,7 +975,162 @@ TEST_F(AppControllerTest, TimerTabSaysWhichBreakTypesAreOff)
 
   EXPECT_TRUE(Window()->get_short_breaks_off());
   EXPECT_FALSE(Window()->get_long_breaks_off());
-  EXPECT_EQ(ToStdString(Window()->get_short_countdown_text()), "Short breaks are off");
+  EXPECT_EQ(ToStdString(Window()->get_cycle_note()), "Short breaks are off");
+}
+
+// --- Timeline of the Timer tab ---
+
+/// Without the pauses and resets of someone who is away.
+AppConfig CycleConfig()
+{
+  AppConfig config = TestHarness::DefaultTestConfig();
+  config.idle.enabled = false;
+  return config;
+}
+
+TEST_F(AppControllerTest, TimelineShowsTheBreaksUntilTheLongOne)
+{
+  harness_.Initialize(CycleConfig());
+  harness_.AdvanceTime(5min + 1s, 1s);
+
+  EXPECT_EQ(ToStdString(Window()->get_countdown_caption()), "Short break in");
+  EXPECT_EQ(ToStdString(Window()->get_countdown()), "14:59");
+  EXPECT_EQ(ToStdString(Window()->get_clock()), "14:05");
+  EXPECT_EQ(ToStdString(Window()->get_cycle_note()), "Long break in 55 min");
+  const auto steps = Window()->get_cycle_steps();
+  ASSERT_EQ(steps->row_count(), 3U);
+  const auto next = *steps->row_data(0);
+  EXPECT_EQ(ToStdString(next.time), "14:20");
+  EXPECT_TRUE(next.next);
+  EXPECT_FALSE(next.is_long);
+  EXPECT_NEAR(next.fill, 0.25F, 0.01F);
+  EXPECT_EQ(ToStdString(steps->row_data(1)->time), "14:40");
+  EXPECT_EQ(ToStdString(steps->row_data(2)->time), "15:00");
+  EXPECT_TRUE(steps->row_data(2)->is_long);
+}
+
+TEST_F(AppControllerTest, TimelineKeepsTheBreaksOfThisCycle)
+{
+  harness_.Initialize(CycleConfig());
+  harness_.AdvanceTime(20min + 200ms, 100ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  EXPECT_EQ(ToStdString(Window()->get_countdown_caption()), "Break ends in");
+  harness_.AdvanceTime(21s);
+  harness_.AdvanceTime(20min + 200ms, 100ms);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  harness_.SimulateSkip();
+  harness_.AdvanceTime(1s);
+
+  auto steps = Window()->get_cycle_steps();
+  ASSERT_EQ(steps->row_count(), 3U);
+  EXPECT_TRUE(steps->row_data(0)->past);
+  EXPECT_TRUE(steps->row_data(0)->taken);
+  EXPECT_EQ(ToStdString(steps->row_data(0)->time), "14:20");
+  EXPECT_TRUE(steps->row_data(1)->past);
+  EXPECT_FALSE(steps->row_data(1)->taken) << "it was skipped";
+  EXPECT_TRUE(steps->row_data(2)->next);
+  EXPECT_TRUE(steps->row_data(2)->is_long);
+
+  // After the long break, a new cycle starts.
+  harness_.AdvanceTime(20min, 1s);
+  ASSERT_EQ(harness_.GetCurrentState(), State::kBreakActive);
+  harness_.AdvanceTime(5min + 2s, 1s);
+  steps = Window()->get_cycle_steps();
+  ASSERT_EQ(steps->row_count(), 3U);
+  EXPECT_TRUE(steps->row_data(0)->next);
+}
+
+TEST_F(AppControllerTest, TimelineCountsTimeAwayAsABreak)
+{
+  auto config = TestHarness::DefaultTestConfig();
+  config.idle.reset_short_threshold = Duration(6 * 60);
+  harness_.Initialize(config);
+  harness_.AdvanceTime(10min, 1s);
+
+  harness_.SimulateIdle(6min + 1s);
+  harness_.AdvanceTime(1s);
+
+  const auto steps = Window()->get_cycle_steps();
+  ASSERT_GT(steps->row_count(), 1U);
+  EXPECT_TRUE(steps->row_data(0)->taken);
+  EXPECT_TRUE(steps->row_data(1)->next);
+}
+
+TEST_F(AppControllerTest, TimelineHasNoTimesWhilePaused)
+{
+  harness_.Initialize(CycleConfig());
+  harness_.AdvanceTime(1s);
+  Controller().OnPause();
+  harness_.AdvanceTime(1s);
+
+  EXPECT_EQ(ToStdString(Window()->get_countdown_caption()), "Paused");
+  const auto steps = Window()->get_cycle_steps();
+  ASSERT_EQ(steps->row_count(), 3U);
+  EXPECT_EQ(ToStdString(steps->row_data(0)->time), "");
+}
+
+TEST_F(AppControllerTest, TimerTabSaysThatABreakWaitsForTheEndOfTheCall)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.SetInCall(true);
+  harness_.AdvanceTime(61s);
+
+  EXPECT_EQ(ToStdString(Window()->get_countdown_caption()), "Short break after the call");
+  EXPECT_EQ(ToStdString(Window()->get_cycle_steps()->row_data(0)->time), "");
+}
+
+// --- Postponing the next break ---
+
+TEST_F(AppControllerTest, PostponingMovesTheNextBreakByTheSnoozeTime)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(20s);
+  EXPECT_TRUE(Window()->get_postpone_allowed());
+  EXPECT_EQ(ToStdString(Window()->get_postpone_label()), "+0:30 min");
+
+  Window()->invoke_postpone_clicked();
+  harness_.Pump();
+
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(70));
+  EXPECT_EQ(ToStdString(Window()->get_countdown()), "01:10");
+  EXPECT_EQ(harness_.GetCurrentState(), State::kRunning);
+  EXPECT_EQ(Controller().GetShortSkippedCount(), 0);
+}
+
+TEST_F(AppControllerTest, PostponingRemovesTheToastAndAnnouncesTheBreakAgain)
+{
+  harness_.Initialize(QuickConfig());
+  harness_.AdvanceTime(50s + 200ms);
+  ASSERT_TRUE(harness_.GetNotificationManager().IsVisible(1));
+
+  Controller().OnPostponeNextBreak();
+  EXPECT_FALSE(harness_.GetNotificationManager().IsVisible(1));
+  EXPECT_EQ(harness_.GetNotificationManager().GetShowCount(), 1);
+
+  harness_.AdvanceTime(30s);
+  EXPECT_EQ(harness_.GetNotificationManager().GetShowCount(), 2);
+}
+
+TEST_F(AppControllerTest, PostponingNeedsTheSettingAndRunningTimers)
+{
+  auto config = QuickConfig();
+  config.overlay.allow_snooze = false;
+  harness_.Initialize(config);
+  EXPECT_FALSE(Window()->get_postpone_allowed());
+  Controller().OnPostponeNextBreak();
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60));
+
+  config.overlay.allow_snooze = true;
+  harness_.UpdateConfig(config);
+  Controller().OnPause();
+  Controller().OnPostponeNextBreak();
+  Controller().OnStart();
+  EXPECT_EQ(harness_.GetTimeUntilBreak(), Duration(60));
+
+  Controller().OnBreakNow();
+  harness_.AdvanceTime(1s);
+  Controller().OnPostponeNextBreak();
+  EXPECT_EQ(harness_.GetCurrentState(), State::kBreakActive);
 }
 
 TEST_F(AppControllerTest, TraySettingsOpensTheSettingsTab)
@@ -1090,7 +1246,7 @@ TEST_F(AppControllerTest, TimerTabCardShowsTodayFromTheSavedHistory)
 
   EXPECT_EQ(Window()->get_today_breaks_taken(), 2);
   EXPECT_EQ(Window()->get_today_breaks_skipped(), 1);
-  EXPECT_EQ(ToStdString(Window()->get_today_tracked_time()), "02:00:00");
+  EXPECT_EQ(ToStdString(Window()->get_today_tracked_time()), "2 h");
 }
 
 TEST_F(AppControllerTest, TimerTabCardStartsAgainOnANewDay)
@@ -1510,7 +1666,7 @@ TEST_F(AppControllerTest, ChangingASettingWhilePausedKeepsTheStatusAndTheCountdo
 
   EXPECT_EQ(ToStdString(Window()->get_status_text()), "Paused");
   EXPECT_EQ(ToStdString(Window()->get_time_until_short()), "00:40");
-  EXPECT_NEAR(Window()->get_short_progress(), 1.0F / 3.0F, 0.01F);
+  EXPECT_NEAR(Window()->get_cycle_steps()->row_data(0)->fill, 1.0F / 3.0F, 0.01F);
 
   // A new interval starts over, and shows that at once.
   config.short_break.interval = Duration(120);

@@ -1,84 +1,172 @@
 // SPDX-FileCopyrightText: 2026 nurgalive
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Timer tab's progress ring, with the time until the next break in the middle.
+// The Timer tab's timeline: the breaks from the last long break to the next one, and where in
+// between the user is now.
 //
-// The ring is a circle filled with a conic gradient and a smaller circle in the window's background
-// color on top. The software renderer draws both; it does not draw a Path without an extra
-// Slint feature.
+// It is made of rectangles. The software renderer does not draw a Path without an extra Slint
+// feature.
 
 import { Palette } from "std-widgets.slint";
 
 import { AppColors } from "colors.slint";
 import { Fonts } from "typography.slint";
 
-// Fills clockwise from the top as progress goes from 0 to 1.
-export component TimerRing inherits Rectangle {
-    in property <string> time: "00:00";
-    // What the time counts down to, such as "until the short break".
-    in property <string> caption: "";
-    in property <float> progress: 0.0;
-    // Grey while the timers are not running.
+// One break with the stretch that leads to it, set from C++ (see core/break_timeline.hpp).
+export struct CycleStep {
+    // The clock time of the break; empty while the timers stand still.
+    time: string,
+    // Where the stretch begins and ends, and how much of it has passed, all from 0 to 1.
+    start: float,
+    end: float,
+    fill: float,
+    is-long: bool,
+    next: bool,
+    past: bool,
+    // For a past break: false if it was skipped.
+    taken: bool,
+}
+
+export component CycleTimeline inherits Rectangle {
+    in property <[CycleStep]> steps;
+    // The time now.
+    in property <string> clock;
+    // Gray while the timers are not running.
     in property <bool> running: true;
-    in property <length> thickness: 10px;
-    // The filled part of the ring.
-    out property <angle> sweep: max(0, min(1, root.progress)) * 360deg;
-    out property <color> fill-color: root.running ? Palette.accent-background : AppColors.disabled-text;
+    // Short breaks before the last step that there was no room for.
+    in property <int> hidden-breaks: 0;
+    out property <color> highlight: root.running ? Palette.accent-background : AppColors.disabled-text;
 
-    private property <color> track-color: AppColors.card-border;
+    private property <length> gap: 6px;
+    private property <length> track-row: 28px;
+    private property <length> track-height: 10px;
+    private property <length> time-y: 39px;
+    private property <length> label-y: 59px;
 
-    width: 216px;
-    height: self.width;
-    accessible-role: progress-indicator;
-    accessible-label: root.caption;
-    accessible-value: root.time;
+    height: 76px;
+    accessible-role: groupbox;
+    accessible-label: "Breaks";
 
-    Rectangle {
-        border-radius: self.width / 2;
-        background: @conic-gradient(root.fill-color 0deg, root.fill-color root.sweep, root.track-color root.sweep, root.track-color 360deg);
-    }
+    for step in root.steps: stretch := Rectangle {
+        private property <length> marker-size: step.is-long ? 28px : 16px;
+        private property <length> track-x: step.start > 0 ? root.gap : 0px;
+        private property <length> track-width: max(0px, self.width - self.marker-size - root.gap - self.track-x);
 
-    Rectangle {
-        x: root.thickness;
-        y: root.thickness;
-        width: root.width - 2 * root.thickness;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: Palette.background;
-    }
+        x: step.start * root.width;
+        y: 0;
+        width: (step.end - step.start) * root.width;
+        height: root.height;
 
-    VerticalLayout {
-        alignment: center;
-        spacing: 2px;
+        Rectangle {
+            x: parent.track-x;
+            y: (root.track-row - self.height) / 2;
+            width: parent.track-width;
+            height: root.track-height;
+            border-radius: self.height / 2;
+            background: AppColors.card-border;
+        }
 
-        Text {
-            text: root.time;
-            font-size: Fonts.hero;
-            font-weight: Fonts.header-weight;
-            horizontal-alignment: center;
-            color: Palette.foreground;
+        if step.fill > 0: Rectangle {
+            private property <length> right-radius: step.next ? 0px : root.track-height / 2;
+
+            x: parent.track-x;
+            y: (root.track-row - self.height) / 2;
+            width: parent.track-width * step.fill;
+            height: root.track-height;
+            border-top-left-radius: min(root.track-height, self.width) / 2;
+            border-bottom-left-radius: self.border-top-left-radius;
+            border-top-right-radius: self.right-radius;
+            border-bottom-right-radius: self.right-radius;
+            background: root.highlight;
+        }
+
+        // A disc for the long break and the breaks taken, a ring for the others.
+        Rectangle {
+            private property <bool> is-disc: step.is-long || (step.past && step.taken);
+            private property <brush> marker-color: step.next || (step.past && step.taken) ? root.highlight : step.is-long ? AppColors.secondary-text : AppColors.chart-skipped;
+
+            x: parent.width - self.width;
+            y: (root.track-row - self.height) / 2;
+            width: parent.marker-size;
+            height: self.width;
+            border-radius: self.width / 2;
+            // Not on a disc: the colors are translucent, and the border would show on it.
+            border-width: self.is-disc ? 0px : 3px;
+            border-color: self.marker-color;
+            background: self.is-disc ? self.marker-color : transparent;
         }
 
         Text {
-            text: root.caption;
+            x: parent.width - self.width;
+            y: root.time-y;
+            text: step.time;
+            font-size: Fonts.emphasis;
+            font-weight: Fonts.header-weight;
+            color: step.next ? root.highlight : step.past ? AppColors.secondary-text : Palette.foreground;
+        }
+
+        Text {
+            x: parent.width - self.width;
+            y: root.label-y;
+            text: step.is-long ? "Long" : !step.past ? "Short" : step.taken ? "Taken" : "Skipped";
             font-size: Fonts.body;
-            horizontal-alignment: center;
             color: AppColors.secondary-text;
+        }
+
+        if step.is-long && root.hidden-breaks > 0: Text {
+            x: parent.track-x + (parent.track-width - self.width) / 2;
+            y: root.time-y;
+            text: "+" + root.hidden-breaks + " short";
+            font-size: Fonts.body;
+            color: AppColors.secondary-text;
+        }
+
+        // Now, with its time under it as long as there is room next to the time of the break.
+        if step.next: Rectangle {
+            private property <length> now-x: parent.track-x + parent.track-width * step.fill;
+            private property <length> room: self.width - 2 * now-time.preferred-width - 8px - parent.track-x;
+
+            Rectangle {
+                x: parent.now-x - self.width / 2;
+                y: (root.track-row - self.height) / 2;
+                width: 3px;
+                height: 22px;
+                border-radius: 1.5px;
+                background: Palette.foreground;
+            }
+
+            now-time := Text {
+                visible: parent.room >= 0;
+                x: stretch.track-x + max(0px, min(parent.room, parent.now-x - stretch.track-x - self.width / 2));
+                y: root.time-y;
+                text: root.clock;
+                font-size: Fonts.emphasis;
+                font-weight: Fonts.header-weight;
+                color: Palette.foreground;
+            }
+
+            Text {
+                visible: parent.room >= 0;
+                x: now-time.x;
+                y: root.label-y;
+                text: "Now";
+                font-size: Fonts.body;
+                color: AppColors.secondary-text;
+            }
         }
     }
 }
 
-// Lets the UI tests create the ring on its own.
+// Lets the UI tests create the timeline on its own.
 export component TimerDisplayWindow inherits Window {
-    in property <string> time <=> ring.time;
-    in property <string> caption <=> ring.caption;
-    in property <float> progress <=> ring.progress;
-    in property <bool> running <=> ring.running;
-    out property <angle> sweep: ring.sweep;
-    out property <color> fill-color: ring.fill-color;
+    in property <[CycleStep]> steps <=> timeline.steps;
+    in property <string> clock <=> timeline.clock;
+    in property <bool> running <=> timeline.running;
+    in property <int> hidden-breaks <=> timeline.hidden-breaks;
+    out property <color> highlight: timeline.highlight;
 
-    width: 240px;
-    height: 240px;
+    width: 666px;
+    height: 76px;
 
-    ring := TimerRing { }
+    timeline := CycleTimeline { }
 }

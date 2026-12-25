@@ -237,9 +237,11 @@ The hook rejects a commit message unless it is a [special commit](#special-commi
 - is at most 72 characters and does not end with a period or whitespace
 - is followed by a blank line (or nothing) before the body
 
-The hook does not check that a scope is in the table, that the description is imperative or that the body is wrapped. Reviewers and coding agents check those by hand.
+A second hook, `no-coauthor-trailer`, rejects a message with a `Co-Authored-By:` trailer.
 
-Do not bypass the hook with `git commit --no-verify`.
+The hooks do not check that a scope is in the table, that the description is imperative or that the body is wrapped. Reviewers and coding agents check those by hand.
+
+Do not bypass the hooks with `git commit --no-verify`.
 
 ## Changing This Convention
 

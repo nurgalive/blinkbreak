@@ -17,12 +17,28 @@ repos:
         args: [--multiline, --negate]
         stages: [commit-msg]
 
+    -   id: no-coauthor-trailer
+        name: No Co-Authored-By trailers (docs/COMMIT_CONVENTIONS.md)
+        language: pygrep
+        entry: '^co-authored-by:'
+        args: [--ignore-case]
+        stages: [commit-msg]
+
+    # A local hook, so that pre-commit-update leaves the version alone: a new clang-format can
+    # format the whole tree differently. Keep it the same as the clang-format on the PATH.
+    -   id: clang-format
+        name: clang-format
+        language: python
+        additional_dependencies: [clang-format==22.1.8]
+        entry: clang-format -i
+        files: '\.(cpp|hpp)$'
+
     -   id: spdx-header
         name: SPDX license header (AGENTS.md, Rules for Coding Agents)
         language: pygrep
         entry: 'SPDX-License-Identifier: GPL-3\.0-only'
         args: [--negate]
-        files: '(\.(cpp|hpp|h|slint|rc|cmake|ps1|py)|CMakeLists\.txt)$'
+        files: '(\.(cpp|hpp|h|slint|rc|cmake|ps1|py)|CMakeLists\.txt|^\.github/workflows/.*\.yml)$'
 
 # Pre-commit update: automatically update pre-commit hooks
 -   repo: https://gitlab.com/vojko.pribudic.foss/pre-commit-update
@@ -39,7 +55,7 @@ repos:
     -   id: check-yaml
     -   id: check-added-large-files
 
-# cspell: spell checking for comments and docstring
+# codespell: spell checking; cspell_words.txt holds the words to ignore, one per line
 -   repo: https://github.com/codespell-project/codespell
     rev: v2.4.3
     hooks:

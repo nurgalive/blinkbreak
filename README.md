@@ -18,6 +18,7 @@
     - [Clang-Format](#clang-format)
     - [Static Analysis](#static-analysis)
     - [Coverage](#coverage)
+    - [Pre-commit Hooks](#pre-commit-hooks)
     - [Running](#running)
   - [Project Structure](#project-structure)
   - [License](#license)
@@ -212,6 +213,15 @@ It reads the `ninja-debug` compilation database and the checks in `.clang-tidy`,
 ```
 
 It needs LLVM (`clang-cl`, `llvm-profdata`, `llvm-cov`) and uses the `coverage` preset, which turns on `BLINKBREAK_ENABLE_COVERAGE` and has its own build folder. Only the unit tests are counted.
+
+### Pre-commit Hooks
+
+```powershell
+pre-commit install          # once per clone: file checks and commit message checks
+pre-commit run --all-files  # check everything, not only what is staged
+```
+
+The hooks format C++ code, check the license headers, spelling, Markdown and YAML, and look for secrets and stray whitespace. Some of them fix the file and stop the commit; stage the file again and repeat it. The clang-format version in `.pre-commit-config.yaml` should be the one you have installed. Add words that codespell should ignore to `cspell_words.txt`, one per line.
 
 ### Running
 

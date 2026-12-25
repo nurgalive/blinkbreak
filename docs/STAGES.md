@@ -44,6 +44,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 25: Locked PC Counts as Away](#stage-25-locked-pc-counts-as-away)
   - [Stage 26: Breaks Wait During Calls](#stage-26-breaks-wait-during-calls)
   - [Stage 27: Cycle Timeline](#stage-27-cycle-timeline)
+  - [Stage 28: Continuous Integration](#stage-28-continuous-integration)
 
 ## How to Add an Entry
 
@@ -422,3 +423,8 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Header:** two tabs and an icon for the settings instead of Slint's `TabWidget`. About is now the last section of the settings. A click on the header takes the focus from a settings field, which saves it.
 - **During a break** the window counts down to the end of the break instead of showing 00:00.
 - **Validation:** `ctest --preset=debug`: 819 tests, 817 passed and the 2 system tests skipped. clang-tidy has 0 findings in the changed files. Off-screen renders of 12 states in both themes and in the smallest window: a full cycle, past breaks, a pause, one break type off, 12 and 36 breaks. The Release build ran with a scratch profile: +5 min moved every time on the timeline, and pause, start and the three pages worked by mouse. A break was not run in the real app, only in the tests.
+
+## Stage 28: Continuous Integration
+
+- **Goal:** GitHub checks every push and pull request, and a release needs no build by hand.
+- **Hooks:** new ones run clang-format and reject `Co-Authored-By:` trailers; until now both were only rules. The words in `cspell_words.txt` ended in commas, so codespell never matched one. Three files that failed the whitespace hooks are fixed. The clang-format hook is a local one, so that `pre-commit-update` does not raise its version.

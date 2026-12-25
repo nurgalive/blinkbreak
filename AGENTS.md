@@ -73,7 +73,7 @@ tests/support/     blinkbreak_app_test_support: TestHarness, mock_platform.hpp, 
 tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, sounds/, blinkbreak.rc, sounds.rc, config/default_config.json
-cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakPackaging.cmake (install rules and CPack)
+cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakSanitizers.cmake (ASan and UBSan), BlinkBreakPackaging.cmake (install rules and CPack)
 scripts/           icon conversion, end sounds, Dr. Memory runner, clang-tidy, coverage, package check, third-party notices, version bump
 .github/workflows/ ci.yml (hooks, tests, package, clang-tidy, coverage), release.yml (draft release from a tag)
 docs/              commit conventions, stage history
@@ -99,6 +99,9 @@ ctest --test-dir build/ninja-debug --output-on-failure               # no ninja-
 cmake --preset=release; cmake --build --preset=release               # no tests, no Slint interpreter
 cpack --preset=release                                               # portable ZIP in build/release/package
 
+cmake --preset=asan; cmake --build --preset=asan                     # ASan and UBSan (clang-cl)
+ctest --preset=asan                                                  # all tests except perf_
+
 .\scripts\run_analysis.ps1                                           # clang-tidy, 0 findings expected
 pre-commit run cppcheck --all-files                                  # cppcheck over src/ and include/
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
@@ -117,7 +120,7 @@ The last full run had 820 tests: 818 passed and the 2 system tests skipped (see 
 - A scratch `APPDATA` does not cover the registry: the **Start with Windows** switch writes the real `BlinkBreak` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, pointing at the build you run. Turn it off again after a manual test.
 - Exit through the tray menu's **Quit**. Closing the main window only hides it, and a `WM_QUIT` posted to the UI thread does not end the app.
 - Environment switches for diagnosis: `BLINKBREAK_LOG_LEVEL`, `BLINKBREAK_DISABLE_TRAY` and `BLINKBREAK_DISABLE_DND` (any non-empty value except `0`), and `SLINT_BACKEND` to override the default `winit-software` renderer.
-- Memory checks: `scripts/run_drmemory.ps1` (portable Dr. Memory). The known remaining findings are inside Slint's `MainWindow::create`. On Windows 11 24H2 (seen on 26100.9911), Dr. Memory 2.6.20434 crashes at startup for every program ("internal crash", "failed to start the target application"): system DLLs have a `fothk` section whose CFG thunks Windows patches with relative jumps that are only valid at the DLL's boot address, and DynamoRIO maps its private copies elsewhere. Workaround: copy KERNELBASE, kernel32, ucrtbase, msvcp_win, OLEAUT32, RPCRT4 and combase from `System32` into Dr. Memory's `bin64\debug` and `bin64\release` (its private loader looks there first), and refresh the copies after Windows updates. Then `-light` and `-leaks_only` run; the full mode still crashes in DynamoRIO's encoder, and under Dr. Memory the app can end with heap corruption (`0xc0000374`) after a toast or at exit, which normal runs do not show.
+- Memory checks: run the `asan` build, `build/asan/src/blinkbreak.exe`, with `ASAN_OPTIONS=log_path=<file>`, because the app has no console. No such file afterwards means no error. Dr. Memory (`scripts/run_drmemory.ps1`) is of no use on Windows 11 24H2 (seen on 26100.10191 with 2.6.20434 and 2.6.20799): it crashes at startup, and with copies of the system DLLs in its `bin64\release` folder, the workaround until then, `blinkbreak.exe --version` ends with `0xc0000374`, and even a program that only prints a line gets an "invalid heap argument" error.
 
 ## Rules for Coding Agents
 
@@ -189,6 +192,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **New executables** need `blinkbreak_copy_runtime_dlls(<target>)`, or they fail to start with `0xC0000135`. (12E)
 - **`BUILD_SHARED_LIBS` is a normal variable**, set `OFF` around the GoogleTest, glaze, spdlog and WinToast fetches and unset before Slint, so only Slint is a DLL. Never write it to the cache: Slint's `option(BUILD_SHARED_LIBS ... ON)` already puts `ON` there, and a cache `ON` turns every later dependency into a DLL. A dependency that stops being a DLL leaves its old copy next to the executables; delete it by hand. (13)
 - **Do not define `GTEST_LINKED_AS_SHARED_LIBRARY`.** GoogleTest is a static library; the define causes hundreds of `LNK4217` / `LNK4286` warnings. (12E)
+- **Sanitizer flags have to reach every C++ target**, dependencies included, so `BlinkBreakSanitizers.cmake` is included before the first `FetchContent`. The MSVC library checks `std::string` and `std::vector` differently with ASan, and the linker refuses to mix the two. clang's ASan also needs the release runtime (`/MD`), so the `asan` preset is a `RelWithDebInfo` build without `NDEBUG`. (29)
 - **Stale dependency checkouts:** a build directory with `FETCHCONTENT_SOURCE_DIR_<NAME>` in its `CMakeCache.txt` ignores `GIT_TAG` bumps. Clear it with `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`. (12C)
 - **CI runs on `windows-2022`**, because the presets need Visual Studio 2022 and `windows-latest` has a newer one. The `ninja-debug` and `coverage` presets name the paths of one PC; CI uses `ci-ninja` and `ci-coverage`, which need a developer shell and build into the same folders. (28)
 - **A cache of `_deps` needs `CMakeFiles/fc-stamp` too.** Without it CMake downloads every dependency again, and the new time stamps make Cargo build Slint again. (28)

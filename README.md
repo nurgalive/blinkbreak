@@ -17,6 +17,7 @@
     - [Clangd support](#clangd-support)
     - [Clang-Format](#clang-format)
     - [Static Analysis](#static-analysis)
+    - [Sanitizers](#sanitizers)
     - [Coverage](#coverage)
     - [Pre-commit Hooks](#pre-commit-hooks)
     - [Continuous Integration](#continuous-integration)
@@ -207,6 +208,16 @@ Get-ChildItem -Recurse -Include *.cpp,*.hpp src,tests,include | ForEach-Object {
 It reads the `ninja-debug` compilation database and the checks in `.clang-tidy`, where every enabled check is an error and every disabled one has a reason. A full run takes about three minutes, nearly all of it in the static analyzer on `app_controller.cpp`.
 
 cppcheck runs as a [pre-commit hook](#pre-commit-hooks) over the same folders and takes a few seconds: `pre-commit run cppcheck --all-files`. The checks it leaves out are in `.cppcheck-suppressions`, with the reasons.
+
+### Sanitizers
+
+```powershell
+cmake --preset=asan
+cmake --build --preset=asan  # its own build folder, so the first build compiles Slint
+ctest --preset=asan          # all tests except perf_
+```
+
+The `asan` preset builds BlinkBreak, its C++ dependencies and the tests with AddressSanitizer and UndefinedBehaviorSanitizer. A test fails at the first error, with a stack trace in its output. It needs LLVM (`clang-cl`). Slint's DLL is not instrumented. Memory leaks are not found, because LeakSanitizer does not exist for Windows.
 
 ### Coverage
 

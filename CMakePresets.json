@@ -53,6 +53,21 @@
       }
     },
     {
+      "name": "asan",
+      "displayName": "AddressSanitizer and UBSan (clang-cl)",
+      "inherits": "ninja-debug",
+      "binaryDir": "${sourceDir}/build/asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "/Zi /O1 /Ob1",
+        "CMAKE_C_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "CMAKE_CXX_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "BLINKBREAK_ENABLE_SANITIZERS": "ON",
+        "SLINT_FEATURE_INTERPRETER": "OFF",
+        "SLINT_FEATURE_LIVE_PREVIEW": "OFF"
+      }
+    },
+    {
       "name": "ci-ninja",
       "displayName": "Clang-tidy database on CI (Ninja, needs a Visual Studio developer shell)",
       "generator": "Ninja",
@@ -123,6 +138,10 @@
       "targets": "blinkbreak_tests"
     },
     {
+      "name": "asan",
+      "configurePreset": "asan"
+    },
+    {
       "name": "ci-ninja",
       "configurePreset": "ci-ninja"
     },
@@ -149,6 +168,21 @@
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "name": "^perf_"
+        }
+      },
+      "execution": {
+        "jobs": 8
       }
     },
     {

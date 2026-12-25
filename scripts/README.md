@@ -66,6 +66,8 @@ Each `.ico` holds the sizes `[256, 64, 48, 32, 24, 16]`. The output is determini
 
 ## Memory Analysis
 
+Use the `asan` preset for memory checks ([README.md](../README.md#sanitizers)). Dr. Memory crashes or reports false errors on Windows 11 24H2; the script is still here for other Windows versions.
+
 Use `run_drmemory.ps1` to run a portable Dr. Memory scan against the BlinkBreak executable without installing anything system-wide.
 
 ### Usage

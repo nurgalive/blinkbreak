@@ -25,4 +25,10 @@ function(blinkbreak_copy_runtime_dlls target)
             $<TARGET_RUNTIME_DLLS:${target}> $<TARGET_FILE_DIR:${target}>
         COMMAND_EXPAND_LISTS
     )
+    if(BLINKBREAK_ENABLE_SANITIZERS)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${BLINKBREAK_ASAN_DLL} $<TARGET_FILE_DIR:${target}>
+        )
+    endif()
 endfunction()

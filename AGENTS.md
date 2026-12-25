@@ -207,6 +207,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 
 - **Tests that write files use `test::MakeTestDir()`** (`tests/support/temp_dir.hpp`), which gives each test a folder of its own. Three suites had fixed names in `%TEMP%`, and two test processes running at once (`ctest -j`, GoogleTest shards) deleted each other's files. (21)
 - **Find out what a slow start is made of before raising a limit.** The first use of a Windows facility in a process, such as `std::random_device` (3 to 6 ms), can take longer than all of BlinkBreak's own code. (24)
+- **A fake that counts calls counts one that is still running.** `WaitForPoll()` of the idle detector tests went on while the poll had yet to read the clock, and failed now and then on a busy PC. Wait for the end of the call, for example with a call that takes the same lock. (28)
 - **`perf_` tests are timing-based** and can fail on a busy machine. Rerun the failing test on its own before you investigate.
 - **Every test program that uses Slint installs the testing backend**, the UI tests in `tests/ui/ui_test_backend.cpp`. Without it Slint takes the backend of the system, which opens hidden windows and loads the graphics driver, and Intel's driver now and then crashed the process with `0xc000041d` while it exited, after the test had passed. (14)
 - **The testing backend does not run Slint's timers by itself.** Slint puts off work for each new window until they run, and keeps memory for it, which looks like a leak. `PumpSlintEvents()` runs them. (24)

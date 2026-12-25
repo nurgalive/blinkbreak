@@ -428,3 +428,4 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 - **Goal:** GitHub checks every push and pull request, and a release needs no build by hand.
 - **Hooks:** new ones run clang-format and reject `Co-Authored-By:` trailers; until now both were only rules. The words in `cspell_words.txt` ended in commas, so codespell never matched one. Three files that failed the whitespace hooks are fixed. The clang-format hook is a local one, so that `pre-commit-update` does not raise its version.
+- **Flaky test:** `LockedTimeCountsTheSleepThatStartedWithTheLock` failed once under load. `WaitForPoll()` went on while the poll had yet to read the clock. With a pause at that point the old test failed and the new one passed.

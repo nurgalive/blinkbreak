@@ -223,7 +223,11 @@ protected:
   {
     // The first of the two can have started before the fakes changed.
     const int seen = polls_;
-    return WaitFor([&] { return polls_ >= seen + 2; });
+    const bool polled = WaitFor([&] { return polls_ >= seen + 2; });
+    // The fake counts a poll that still has to read the ticks. It holds the detector's lock until
+    // then, so any call that takes the lock waits for it.
+    static_cast<void>(detector_->GetIdleThreshold());
+    return polled;
   }
 
   /// Waits until the monitor thread, which polls every 500 ms, has done what @p done checks.

@@ -126,6 +126,7 @@ Test changes normally use the scope of the component under test, for example `sc
 | `build`     | `CMakeLists.txt` files, `CMakePresets.json`, compiler and linker flags, FetchContent wiring                                                                                                                                 |
 | `deps`      | Third-party version bumps: Slint, Glaze, spdlog, GoogleTest, WinToast                                                                                                                                                       |
 | `resources` | `resources/` icons and logos, `resources/blinkbreak.rc`, `resources/resource.h`                                                                                                                                             |
+| `ci`        | `.github/`: the workflows, and the `ci-*` presets and `scripts/check_package.ps1` that only they need                                                                                                                       |
 | `scripts`   | `scripts/`: icon conversion, Dr. Memory runner                                                                                                                                                                              |
 | `tooling`   | `.clang-format`, `.gitattributes`, `.clang-tidy`, `.clangd`, `.pre-commit-config.yaml`, `.markdownlint.json`, `cspell_words.txt`, `.gitignore`, `.vscode/`, `.zed/`, `.opencode/`                                           |
 | `docs`      | `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/`, `scripts/README.md`                                                                                                                                                         |
@@ -237,7 +238,7 @@ The hook rejects a commit message unless it is a [special commit](#special-commi
 - is at most 72 characters and does not end with a period or whitespace
 - is followed by a blank line (or nothing) before the body
 
-A second hook, `no-coauthor-trailer`, rejects a message with a `Co-Authored-By:` trailer.
+A second hook, `no-coauthor-trailer`, rejects a message with a `Co-Authored-By:` trailer. CI runs both hooks on every pushed commit.
 
 The hooks do not check that a scope is in the table, that the description is imperative or that the body is wrapped. Reviewers and coding agents check those by hand.
 

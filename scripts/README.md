@@ -52,6 +52,10 @@ Each `.ico` holds the sizes `[256, 64, 48, 32, 24, 16]`. The output is determini
 
 `run_coverage.ps1` reports the line coverage of `src/core` by the unit tests, built with `clang-cl`. It fails below `-Threshold` (80); `-Html` adds a report with the source lines. Needs PowerShell 7.
 
+## Release Package
+
+`check_package.ps1` checks the ZIP from `cpack --preset=release`: its checksum, that it holds the five expected files and nothing else, and that the app in it prints the right version. CI runs it.
+
 ## Version
 
 `bump_version.ps1` sets the version in `CMakeLists.txt` and `include/blinkbreak/version.hpp`; `-Check` only compares them.

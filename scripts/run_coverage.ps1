@@ -10,6 +10,9 @@ param(
     [double]$Threshold = 80,
     # Test processes and compile jobs at the same time.
     [int]$Jobs = 6,
+    # CI uses ci-coverage, which takes the Visual Studio paths from the developer shell.
+    [ValidateSet("coverage", "ci-coverage")]
+    [string]$Preset = "coverage",
     # Also write an HTML report with the source lines.
     [switch]$Html
 )
@@ -24,9 +27,9 @@ $testExe = Join-Path $buildDir "tests/blinkbreak_tests.exe"
 
 Push-Location $repoRoot
 try {
-    cmake --preset coverage | Out-Host
+    cmake --preset $Preset | Out-Host
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    cmake --build --preset coverage --parallel $Jobs | Select-Object -Last 3 | Out-Host
+    cmake --build --preset $Preset --parallel $Jobs | Select-Object -Last 3 | Out-Host
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
     Pop-Location

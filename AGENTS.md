@@ -74,7 +74,8 @@ tests/performance/ blinkbreak_performance_tests
 tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, sounds/, blinkbreak.rc, sounds.rc, config/default_config.json
 cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakPackaging.cmake (install rules and CPack)
-scripts/           icon conversion, end sounds, Dr. Memory runner, clang-tidy, coverage, third-party notices, version bump
+scripts/           icon conversion, end sounds, Dr. Memory runner, clang-tidy, coverage, package check, third-party notices, version bump
+.github/workflows/ ci.yml (hooks, tests, package, clang-tidy, coverage), release.yml (draft release from a tag)
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -188,6 +189,8 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **`BUILD_SHARED_LIBS` is a normal variable**, set `OFF` around the GoogleTest, glaze, spdlog and WinToast fetches and unset before Slint, so only Slint is a DLL. Never write it to the cache: Slint's `option(BUILD_SHARED_LIBS ... ON)` already puts `ON` there, and a cache `ON` turns every later dependency into a DLL. A dependency that stops being a DLL leaves its old copy next to the executables; delete it by hand. (13)
 - **Do not define `GTEST_LINKED_AS_SHARED_LIBRARY`.** GoogleTest is a static library; the define causes hundreds of `LNK4217` / `LNK4286` warnings. (12E)
 - **Stale dependency checkouts:** a build directory with `FETCHCONTENT_SOURCE_DIR_<NAME>` in its `CMakeCache.txt` ignores `GIT_TAG` bumps. Clear it with `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`. (12C)
+- **CI runs on `windows-2022`**, because the presets need Visual Studio 2022 and `windows-latest` has a newer one. The `ninja-debug` and `coverage` presets name the paths of one PC; CI uses `ci-ninja` and `ci-coverage`, which need a developer shell and build into the same folders. (28)
+- **A cache of `_deps` needs `CMakeFiles/fc-stamp` too.** Without it CMake downloads every dependency again, and the new time stamps make Cargo build Slint again. (28)
 - **`IncludeBlocks: Regroup` sorts `<shellapi.h>` above `<windows.h>`**, and shellapi.h then fails to compile without the Windows types. Keep such a pair between `// clang-format off` and `// clang-format on`, as `monitor_manager_win.cpp` and `url_opener_win.cpp` do. (18)
 - **Line endings:** `.gitattributes` checks out text files with CRLF and `.clang-format` sets `LineEnding: CRLF`. A tool that writes LF lines into a source file makes the clang-format check fail although the code is formatted; `clang-format -i` fixes it, and git shows no diff because the stored text is unchanged. (12E)
 - **Dependencies bring install rules of their own**, so BlinkBreak's are in the component `app` and CPack packages only that. An `install()` without `COMPONENT app` is missing from the ZIP. (21)

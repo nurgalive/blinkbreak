@@ -1,0 +1,228 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Checks every push to main and every pull request. The "package" job keeps the portable ZIP, which
+# release.yml publishes when the commit is tagged.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its run. Every commit on main keeps its own, because a
+# release needs the package of the tagged commit.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+env:
+  # The version the code is checked with locally. The runner image has an older one.
+  LLVM_VERSION: 22.1.8
+  # Files for incremental builds of Slint would only make the caches bigger.
+  CARGO_INCREMENTAL: 0
+  VCVARS: C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat
+
+jobs:
+  lint:
+    name: Hooks and commit messages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: pip install pre-commit==4.2.0
+      - name: File hooks
+        env:
+          # It looks for newer hook versions, which must not fail an unrelated change.
+          SKIP: pre-commit-update
+        run: pre-commit run --all-files --show-diff-on-failure
+      - name: Commit messages
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
+          else
+            range="$GITHUB_SHA^!"
+          fi
+          failed=0
+          for commit in $(git rev-list --no-merges "$range"); do
+            git log -1 --format='%h %s' "$commit"
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            pre-commit run --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/message" || failed=1
+          done
+          exit $failed
+      - name: Version in both files
+        shell: pwsh
+        run: ./scripts/bump_version.ps1 -Check
+
+  test:
+    name: Tests
+    # The presets need Visual Studio 2022; windows-latest has a newer one.
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: rust
+        run: '"version=$((rustc --version).Split()[1])" >> $env:GITHUB_OUTPUT'
+      # The downloaded dependencies and the built Slint. Without fc-stamp, CMake would download them
+      # again, and Cargo would then build Slint again.
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/debug/_deps
+            build/debug/CMakeFiles/fc-stamp
+            build/debug/corrosion
+            build/debug/x64/Debug/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: deps-debug-${{ steps.rust.outputs.version }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json') }}
+      - run: cmake --preset=debug
+      - run: cmake --build --preset=debug --parallel
+      # Saved before the tests, so that a failing test does not cost the next run the Slint build.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/debug/_deps
+            build/debug/CMakeFiles/fc-stamp
+            build/debug/corrosion
+            build/debug/x64/Debug/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Tests
+        run: ctest --preset=debug --parallel 4 -E "^perf_"
+      # They measure time and memory, so they run alone, and a busy runner gets another try.
+      - name: Performance tests
+        if: ${{ !cancelled() }}
+        run: ctest --preset=debug -R "^perf_" --repeat until-pass:3
+
+  package:
+    name: Release package
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: rust
+        run: '"version=$((rustc --version).Split()[1])" >> $env:GITHUB_OUTPUT'
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/release/_deps
+            build/release/CMakeFiles/fc-stamp
+            build/release/corrosion
+            build/release/x64/Release/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: deps-release-${{ steps.rust.outputs.version }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json') }}
+      - run: cmake --preset=release
+      - run: cmake --build --preset=release --parallel
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/release/_deps
+            build/release/CMakeFiles/fc-stamp
+            build/release/corrosion
+            build/release/x64/Release/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: cpack --preset=release
+      - run: ./scripts/check_package.ps1
+      - name: Third-party notices are up to date
+        run: |
+          python scripts/third_party_notices.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code --stat -- THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BlinkBreak-win64
+          path: |
+            build/release/package/*.zip
+            build/release/package/*.zip.sha256
+          if-no-files-found: error
+
+  clang-tidy:
+    name: clang-tidy
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: choco upgrade llvm --version=$env:LLVM_VERSION --yes --no-progress
+      - id: rust
+        run: '"version=$((rustc --version).Split()[1])" >> $env:GITHUB_OUTPUT'
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/ninja-debug/_deps
+            build/ninja-debug/CMakeFiles/fc-stamp
+            build/ninja-debug/corrosion
+            build/ninja-debug/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: deps-tidy-${{ steps.rust.outputs.version }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json') }}
+      # The build generates the Slint headers that the sources include.
+      - name: Build
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake --preset=ci-ninja || exit /b 1
+          cmake --build --preset=ci-ninja || exit /b 1
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/ninja-debug/_deps
+            build/ninja-debug/CMakeFiles/fc-stamp
+            build/ninja-debug/corrosion
+            build/ninja-debug/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: clang-tidy
+        run: ./scripts/run_analysis.ps1 -Jobs 4 -ClangTidy "C:/Program Files/LLVM/bin/clang-tidy.exe"
+
+  coverage:
+    name: Coverage of src/core
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: choco upgrade llvm --version=$env:LLVM_VERSION --yes --no-progress
+      - name: Coverage
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          pwsh -NoProfile -File scripts\run_coverage.ps1 -Preset ci-coverage -Jobs 4

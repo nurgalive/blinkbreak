@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Makes a draft release for a pushed tag vX.Y.Z. It builds nothing: it takes the package that CI
+# built from the same commit on main, so the released ZIP is the one that was tested.
+# See RELEASE_CHECKLIST.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Get the package of this commit from CI
+        run: |
+          commit=$(git rev-parse HEAD)
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$commit" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run" ]; then
+            echo "::error::CI has not passed on main for $commit. Wait for it, then run this job again."
+            exit 1
+          fi
+          gh run download "$run" --name BlinkBreak-win64 --dir package
+      - name: Check the package
+        working-directory: package
+        run: |
+          zip="BlinkBreak-${TAG#v}-win64.zip"
+          if [ ! -f "$zip" ]; then
+            echo "::error::The tag $TAG does not match the version of the package: $(ls)"
+            exit 1
+          fi
+          # CPack writes the file with Windows line endings.
+          tr -d '\r' < "$zip.sha256" | sha256sum --check -
+      - name: Create the draft
+        run: |
+          cat > notes.md <<'NOTES'
+          (Write the release notes for users here.)
+
+          Unpack the ZIP and start `blinkbreak.exe`. It needs 64-bit Windows 10 or 11 and the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+          NOTES
+          gh release create "$TAG" package/*.zip package/*.zip.sha256 \
+            --draft --verify-tag --title "BlinkBreak ${TAG#v}" --notes-file notes.md

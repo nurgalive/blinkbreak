@@ -53,6 +53,32 @@
       }
     },
     {
+      "name": "ci-ninja",
+      "displayName": "Clang-tidy database on CI (Ninja, needs a Visual Studio developer shell)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/ninja-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "BLINKBREAK_BUILD_TESTS": "OFF",
+        "SLINT_FEATURE_INTERPRETER": "OFF"
+      }
+    },
+    {
+      "name": "ci-coverage",
+      "displayName": "Coverage on CI (clang-cl, needs a Visual Studio developer shell)",
+      "inherits": "ci-ninja",
+      "binaryDir": "${sourceDir}/build/coverage",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "CMAKE_CXX_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "BLINKBREAK_BUILD_TESTS": "ON",
+        "BLINKBREAK_ENABLE_COVERAGE": "ON"
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Debug",
       "inherits": "base",
@@ -94,6 +120,15 @@
     {
       "name": "coverage",
       "configurePreset": "coverage",
+      "targets": "blinkbreak_tests"
+    },
+    {
+      "name": "ci-ninja",
+      "configurePreset": "ci-ninja"
+    },
+    {
+      "name": "ci-coverage",
+      "configurePreset": "ci-coverage",
       "targets": "blinkbreak_tests"
     },
     {

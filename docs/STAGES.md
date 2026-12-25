@@ -58,7 +58,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 27 are done. The latest full run (`ctest --preset=debug` on 2026-12-25) had 820 tests: 818 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 28 are done. The latest full run (`ctest --preset=debug` on 2026-12-25) had 820 tests: 818 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -75,7 +75,8 @@ Left over from Stage 24:
 Before a public release:
 
 - A start of the packaged app on a computer without Visual Studio, with only the Visual C++ Redistributable.
-- An installer, and a CI build. Neither exists yet.
+- An installer. It does not exist yet.
+- The first run of the CI and Release workflows on GitHub (Stage 28).
 
 Planned in Stage 12 but not done:
 
@@ -427,5 +428,8 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 ## Stage 28: Continuous Integration
 
 - **Goal:** GitHub checks every push and pull request, and a release needs no build by hand.
+- **CI** (`ci.yml`) has five jobs: hooks and commit messages, tests, release package, clang-tidy, and coverage. They run on `windows-2022`, because `windows-latest` no longer has Visual Studio 2022. LLVM is set to 22.1.8, the version used locally. Slint is built once per dependency version and kept in a cache.
+- **Release** (`release.yml`) builds nothing. A pushed tag makes a draft release with the ZIP that CI built from the same commit, so the ZIP that was tried by hand is the one that users get.
 - **Hooks:** new ones run clang-format and reject `Co-Authored-By:` trailers; until now both were only rules. The words in `cspell_words.txt` ended in commas, so codespell never matched one. Three files that failed the whitespace hooks are fixed. The clang-format hook is a local one, so that `pre-commit-update` does not raise its version.
 - **Flaky test:** `LockedTimeCountsTheSleepThatStartedWithTheLock` failed once under load. `WaitForPoll()` went on while the poll had yet to read the clock. With a pause at that point the old test failed and the new one passed.
+- **Validation:** the build and check steps of the package, clang-tidy and coverage jobs ran in fresh clones with an empty Cargo home: the right files in the ZIP, unchanged notices, 0 clang-tidy findings, 90.5 % coverage. A second release build with only the cached folders cloned nothing and compiled no crate. The scripts of the lint and release jobs ran on Ubuntu, the latter with a stand-in for `gh`; a bad commit message, a missing CI run, a wrong tag and a damaged ZIP were all refused. `ctest --preset=debug`: 820 tests, 818 passed and the 2 system tests skipped. The workflows have not run on GitHub yet.

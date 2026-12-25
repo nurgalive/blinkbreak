@@ -313,6 +313,55 @@ TEST(MainWindowUiTest, StatisticsPointerShowsTheColumnUnderBothCharts)
   EXPECT_EQ(breaks_detail(), "Yesterday: 3 breaks taken, 0 skipped");
 }
 
+/// @test The dates under a week's columns take room of their own, not some of the plot's.
+TEST(MainWindowUiTest, StatisticsDatesDoNotShrinkTheChart)
+{
+  ui_test_main_window::StatisticsSummary summary{};
+  summary.current_column = 1;
+  auto columns = TwoStatisticsDays();
+  auto window = StatisticsWindow(columns, summary);
+  // Pointed at, the left of the two columns shows its numbers instead of today's.
+  const auto scan_until = [&](float from, bool on_column)
+  {
+    return ScanDown(from,
+                    [&](float y)
+                    {
+                      MovePointer(window, 150, y);
+                      return (ToStdString(window->get_statistics_breaks_detail()) !=
+                              "Today: 1 break taken, 0 skipped") == on_column;
+                    });
+  };
+  struct Edges
+  {
+    float top;
+    float bottom;
+    float next_top;
+  };
+  const auto find_edges = [&]
+  {
+    const float top = scan_until(kBelowTheTabs, true);
+    const float bottom = scan_until(top, false);
+    return Edges{.top = top, .bottom = bottom, .next_top = scan_until(bottom, true)};
+  };
+
+  const Edges without_dates = find_edges();
+  ASSERT_GE(without_dates.top, 0);
+  ASSERT_GE(without_dates.next_top, 0);
+
+  for (int i = 0; i < 2; ++i)
+  {
+    auto column = *columns->row_data(i);
+    column.label = i == 0 ? "Mon" : "Tue";
+    column.date = i == 0 ? "14 Dec" : "15 Dec";
+    columns->set_row_data(i, column);
+  }
+  const Edges with_dates = find_edges();
+
+  EXPECT_EQ(with_dates.top, without_dates.top);
+  EXPECT_EQ(with_dates.bottom, without_dates.bottom);
+  EXPECT_GT(with_dates.next_top, without_dates.next_top);
+}
+
 /// @test A click on a column of a month or a year opens it; a week's columns open nothing.
 TEST(MainWindowUiTest, StatisticsColumnClickOpensIt)
 {

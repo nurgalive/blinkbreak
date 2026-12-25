@@ -136,6 +136,7 @@ StatisticsColumn ToStatisticsColumn(const ChartColumn& column)
 {
   StatisticsColumn row{};
   row.label = slint::SharedString(column.label);
+  row.date = slint::SharedString(column.date);
   row.taken = column.taken;
   row.skipped = column.skipped;
   row.minutes = WholeMinutes(column.tracked_seconds);

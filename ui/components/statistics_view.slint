@@ -16,6 +16,8 @@ import { Fonts } from "typography.slint";
 export struct StatisticsColumn {
     // The text under the column; empty for none.
     label: string,
+    // A second line under the label: the date, in a week.
+    date: string,
     taken: int,
     skipped: int,
     // Time tracked, in whole minutes.
@@ -150,7 +152,8 @@ component ColumnChart inherits Rectangle {
     callback clicked(int);
 
     private property <length> axis-width: 44px;
-    private property <length> label-height: 20px;
+    private property <length> date-height: root.columns[0].date != "" ? 15px : 0px;
+    private property <length> label-height: 20px + root.date-height;
     private property <length> plot-width: root.width - root.axis-width;
     private property <length> plot-height: root.height - root.label-height;
     private property <length> slot: root.plot-width / max(1, root.columns.length);
@@ -160,6 +163,9 @@ component ColumnChart inherits Rectangle {
     private property <length> label-width: root.columns.length > 12 ? 48px : root.slot;
     private property <float> scale: 1 / max(1, root.axis-max);
     private property <int> gridlines: floor(root.axis-max / max(1, root.axis-step));
+
+    // The dates get room of their own, so the columns are as tall as without them.
+    height: 120px + root.label-height;
 
     pure function column-at(x: length) -> int {
         max(0, min(root.columns.length - 1, floor(x / root.slot)))
@@ -248,6 +254,16 @@ component ColumnChart inherits Rectangle {
             horizontal-alignment: center;
             color: AppColors.secondary-text;
         }
+
+        if column.date != "": Text {
+            x: parent.label-x - parent.x;
+            y: parent.height + 4px + root.date-height;
+            width: root.label-width;
+            text: column.date;
+            font-size: Fonts.hint;
+            horizontal-alignment: center;
+            color: AppColors.secondary-text;
+        }
     }
 
     // Drawn over the columns, with a ring in the card color so it stays visible on them.
@@ -267,6 +283,7 @@ component ColumnChart inherits Rectangle {
 
     if root.empty: Text {
         x: root.axis-width;
+        y: 0;
         width: root.plot-width;
         height: root.plot-height;
         text: root.empty-text;
@@ -278,6 +295,7 @@ component ColumnChart inherits Rectangle {
 
     touch := TouchArea {
         x: root.axis-width;
+        y: 0;
         width: root.plot-width;
         height: root.plot-height;
         mouse-cursor: root.clickable && root.hovered-index >= 0 && !root.columns[root.hovered-index].future ? MouseCursor.pointer : MouseCursor.default;
@@ -575,7 +593,6 @@ export component StatisticsView inherits Rectangle {
                         clickable: root.summary.period != 0;
                         empty: root.summary.taken + root.summary.skipped == 0;
                         empty-text: "No breaks in this " + root.unit;
-                        height: 140px;
                         clicked(index) => {
                             root.open-column(index);
                         }
@@ -616,7 +633,6 @@ export component StatisticsView inherits Rectangle {
                         clickable: root.summary.period != 0;
                         empty: root.summary.tracked-minutes == 0;
                         empty-text: "Nothing tracked in this " + root.unit;
-                        height: 140px;
                         clicked(index) => {
                             root.open-column(index);
                         }

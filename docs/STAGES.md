@@ -57,7 +57,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 27 are done. The latest full run (`ctest --preset=debug` on 2026-12-25) had 819 tests: 817 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 27 are done. The latest full run (`ctest --preset=debug` on 2026-12-25) had 820 tests: 818 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -334,6 +334,7 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
   - **Clear history** asks first: it turns into **Cancel** in the same place, with a **Delete history** button beside it, so a double click lands on Cancel. Deleting empties the history and the Timer tab's totals, and the next tick saves the empty file.
   - The tab scrolls, so a short window shows all of it. A `ScrollView` whose content can wrap text gets a binding loop from the content's minimum width, so the content layout is placed and sized explicitly (see the Slint pitfalls in [AGENTS.md](../AGENTS.md#slint)).
 - **Validation:** `ctest --preset=debug` on the finished stage: 598 tests, 596 passed and the 2 system tests skipped (35 new). The UI tests send pointer events to a window of fixed size, so the shared highlight and the clicks on columns and calendar days are checked without a screen. The debug app was run with a scratch `APPDATA` and a made-up history from 2 March 2026, in the light and dark themes, and driven with UI Automation: week, month, the previous month and the year with its calendar, then **Clear history** and **Delete history**, after which `statistics.json` held no days and the tab showed its empty state. Hovering could not be checked on the screen: the session's screen showed a lock image, so the pointer never reached the window.
+- **Follow-up (2026-12-25): dates in the week.** The charts of a week have the date under each weekday ("Mon", "21 Dec"), so nobody has to work it out from the title, which may be scrolled away. The charts are higher by that line, and the columns stay as tall as before. The pointer area of both charts was 10 px too low and now covers exactly the columns. 1 new test, in the full run under [Status](#status); clang-tidy has 0 findings in the changed files. The Release build showed the dates with a scratch profile, also in the narrowest window, and the month and the year as before.
 
 ## Stage 21: Release Tooling
 

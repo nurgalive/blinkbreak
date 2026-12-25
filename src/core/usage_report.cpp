@@ -136,6 +136,7 @@ void AddDayColumns(PeriodReport& report, const std::vector<DailyUsage>& usage, y
     if (report.period == UsagePeriod::kWeek)
     {
       column.label = WeekdayName(date);
+      column.date = ShortDate(date);
     }
     else if (std::chrono::weekday{sys_days{date}} == std::chrono::Monday)
     {

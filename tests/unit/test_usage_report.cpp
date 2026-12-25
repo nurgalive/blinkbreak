@@ -150,7 +150,7 @@ TEST(UsageReportTest, PeriodTitles)
 
 // --- Columns ---
 
-TEST(UsageReportTest, WeekLabelsEveryDayWithItsWeekday)
+TEST(UsageReportTest, WeekLabelsEveryDayWithItsWeekdayAndDate)
 {
   const PeriodReport report = BuildPeriodReport(UsageHistory{}, UsagePeriod::kWeek, kToday, kToday);
 
@@ -158,7 +158,9 @@ TEST(UsageReportTest, WeekLabelsEveryDayWithItsWeekday)
   EXPECT_EQ(report.last, Date(2026, 12, 20));
   ASSERT_EQ(report.columns.size(), 7U);
   EXPECT_EQ(report.columns.front().label, "Mon");
+  EXPECT_EQ(report.columns.front().date, "14 Dec");
   EXPECT_EQ(report.columns.back().label, "Sun");
+  EXPECT_EQ(report.columns.back().date, "20 Dec");
   EXPECT_EQ(report.current_column, 1);
 }
 
@@ -190,6 +192,7 @@ TEST(UsageReportTest, MonthLabelsItsMondays)
   ASSERT_EQ(report.columns.size(), 31U);
   EXPECT_EQ(report.columns[0].label, "");
   EXPECT_EQ(report.columns[6].label, "7 Dec");
+  EXPECT_EQ(report.columns[6].date, "") << "the label is the date already";
   EXPECT_EQ(report.columns[13].label, "14 Dec");
   EXPECT_EQ(report.columns[27].label, "28 Dec");
   EXPECT_EQ(report.columns[14].label, "");

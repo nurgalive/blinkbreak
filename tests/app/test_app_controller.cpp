@@ -1320,6 +1320,7 @@ TEST_F(AppControllerTest, StatisticsTabShowsTheCurrentWeek)
   const auto columns = Window()->get_statistics_columns();
   ASSERT_EQ(columns->row_count(), 7U);
   EXPECT_EQ(ToStdString(columns->row_data(0)->label), "Mon");
+  EXPECT_EQ(ToStdString(columns->row_data(0)->date), "14 Dec");
   EXPECT_EQ(columns->row_data(0)->taken, 4);
   EXPECT_EQ(columns->row_data(0)->minutes, 90);
   EXPECT_EQ(columns->row_data(1)->taken, 2);

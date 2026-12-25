@@ -29,6 +29,7 @@ enum class UsagePeriod
 struct ChartColumn
 {
   std::string label;                 ///< The text under the column; empty for none.
+  std::string date;                  ///< A second line under the label: the date, in a week.
   int taken = 0;                     ///< Breaks taken.
   int skipped = 0;                   ///< Breaks skipped.
   std::int64_t tracked_seconds = 0;  ///< Time tracked.

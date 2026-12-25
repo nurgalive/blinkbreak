@@ -79,15 +79,19 @@ enum class NotificationAction;
 /// to TrayManager's choice). Tests fill them with test doubles.
 struct PlatformFactories
 {
-  std::function<std::unique_ptr<platform::IMonitorManager>()> monitor_manager;
-  std::function<std::unique_ptr<platform::IIdleDetector>()> idle_detector;
-  std::function<std::unique_ptr<platform::INotificationManager>()> notification_manager;
-  std::function<std::unique_ptr<platform::IDndDetector>()> dnd_detector;
-  std::function<std::unique_ptr<platform::ICallDetector>()> call_detector;
-  std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;
-  std::function<std::unique_ptr<platform::ILaunchAtLogin>()> launch_at_login;
-  std::function<std::unique_ptr<platform::IUrlOpener>()> url_opener;
-  std::function<std::unique_ptr<platform::ISoundPlayer>()> sound_player;
+  std::function<std::unique_ptr<platform::IMonitorManager>()>
+      monitor_manager;                                                      ///< Lists the monitors.
+  std::function<std::unique_ptr<platform::IIdleDetector>()> idle_detector;  ///< Notices idle time.
+  std::function<std::unique_ptr<platform::INotificationManager>()>
+      notification_manager;  ///< Shows toasts.
+  std::function<std::unique_ptr<platform::IDndDetector>()>
+      dnd_detector;  ///< Notices Do Not Disturb.
+  std::function<std::unique_ptr<platform::ICallDetector>()> call_detector;  ///< Notices calls.
+  std::function<std::unique_ptr<platform::ITrayIcon>()> tray_icon;  ///< Shows the tray icon.
+  std::function<std::unique_ptr<platform::ILaunchAtLogin>()>
+      launch_at_login;  ///< Starts the app with Windows.
+  std::function<std::unique_ptr<platform::IUrlOpener>()> url_opener;      ///< Opens links.
+  std::function<std::unique_ptr<platform::ISoundPlayer>()> sound_player;  ///< Plays the end sound.
 };
 
 /// @brief Construction options for AppController.
@@ -235,6 +239,7 @@ public:
   /// @brief Connects the message lists of the settings tab.
   void WireMessageEditors();
 
+  /// @brief The message editor of a break type.
   [[nodiscard]] MessageEditor& EditorOf(BreakType type);
 
   /// @brief The messages of a break type in the config.
@@ -597,7 +602,7 @@ private:
     std::optional<BreakType> held_break;
     bool in_call = false;
 
-    bool operator==(const ShownTimes&) const = default;
+    bool operator==(const ShownTimes&) const = default;  ///< Compares every member.
   };
   /// As of the last UpdateUI() that Tick() asked for, and the time since then. Used by Tick() only.
   ShownTimes shown_times_;

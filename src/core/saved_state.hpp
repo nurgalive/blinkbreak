@@ -27,7 +27,7 @@ struct SavedState
   /// ticks of the system clock.
   std::optional<std::chrono::sys_seconds> pause_until;
 
-  bool operator==(const SavedState&) const = default;
+  bool operator==(const SavedState&) const = default;  ///< Compares every member.
 
   /// @brief The state as the JSON text of state.json.
   [[nodiscard]] std::string ToJson() const;

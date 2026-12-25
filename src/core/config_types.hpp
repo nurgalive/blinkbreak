@@ -24,7 +24,7 @@ struct BreakConfig
   std::vector<std::string> messages;     ///< Messages to display during break.
   bool rotate_messages = true;           ///< Whether to rotate through messages.
 
-  bool operator==(const BreakConfig&) const = default;
+  bool operator==(const BreakConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for idle detection.
@@ -47,7 +47,7 @@ struct IdleConfig
   bool reset_long_on_idle = true;                  ///< Enable long-break reset after idle.
   Duration reset_long_threshold = Duration(1200);  ///< 20 minutes default.
 
-  bool operator==(const IdleConfig&) const = default;
+  bool operator==(const IdleConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for notifications.
@@ -61,7 +61,7 @@ struct NotificationConfig
   /// Apps that can use the microphone and camera without being a call; see app_id.hpp.
   std::vector<std::string> calls_ignored_apps;
 
-  bool operator==(const NotificationConfig&) const = default;
+  bool operator==(const NotificationConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for the break overlay.
@@ -73,7 +73,7 @@ struct OverlayConfig
   bool allow_snooze = true;                  ///< Allow snoozing breaks.
   Duration snooze_duration = Duration(300);  ///< Default snooze duration.
 
-  bool operator==(const OverlayConfig&) const = default;
+  bool operator==(const OverlayConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for application theming.
@@ -82,7 +82,7 @@ struct ThemeConfig
   bool follow_system = true;  ///< Follow the operating system theme.
   bool dark_mode = false;     ///< Use dark mode when not following the system.
 
-  bool operator==(const ThemeConfig&) const = default;
+  bool operator==(const ThemeConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for the sound at the end of a break.
@@ -91,7 +91,7 @@ struct SoundConfig
   bool enabled = false;             ///< Play a sound when a break ends.
   std::string break_end = "chime";  ///< The sound's id; see break_sounds.hpp.
 
-  bool operator==(const SoundConfig&) const = default;
+  bool operator==(const SoundConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for pauses that end on their own.
@@ -99,7 +99,7 @@ struct PauseConfig
 {
   std::string tomorrow_starts_at = "06:00";  ///< When "Pause until tomorrow" ends, local time.
 
-  bool operator==(const PauseConfig&) const = default;
+  bool operator==(const PauseConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Configuration for the usage history.
@@ -107,7 +107,7 @@ struct StatisticsConfig
 {
   bool enabled = true;  ///< Record breaks and screen time in statistics.json.
 
-  bool operator==(const StatisticsConfig&) const = default;
+  bool operator==(const StatisticsConfig&) const = default;  ///< Compares every member.
 };
 
 /// @brief Complete application configuration.
@@ -125,10 +125,12 @@ struct AppConfig
   bool start_minimized = false;     ///< Start in system tray.
   bool auto_start = true;           ///< Auto-start timer on launch.
 
-  bool operator==(const AppConfig&) const = default;
+  bool operator==(const AppConfig&) const = default;  ///< Compares every member.
 };
 
 }  // namespace blinkbreak
+
+/// @cond GLAZE_METADATA (the names of the settings in config.json)
 
 template <>
 struct glz::meta<blinkbreak::BreakConfig>
@@ -210,3 +212,5 @@ struct glz::meta<blinkbreak::AppConfig>
                   "sound", &T::sound, "pause", &T::pause, "statistics", &T::statistics,
                   "start_minimized", &T::start_minimized, "auto_start", &T::auto_start);
 };
+
+/// @endcond

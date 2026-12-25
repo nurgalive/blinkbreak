@@ -47,8 +47,10 @@ public:
   Timer(const Timer&) = delete;
   Timer& operator=(const Timer&) = delete;
 
-  // Movable
+  /// @brief Move constructor.
   Timer(Timer&&) noexcept;
+
+  /// @brief Move assignment.
   Timer& operator=(Timer&&) noexcept;
 
   /// @brief Starts or resumes the timer countdown.

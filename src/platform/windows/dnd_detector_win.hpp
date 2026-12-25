@@ -44,8 +44,8 @@ namespace blinkbreak::platform
 class QuietHoursProbeSchedule
 {
 public:
-  using Clock = std::chrono::steady_clock;
-  using Blob = std::vector<std::uint8_t>;
+  using Clock = std::chrono::steady_clock;  ///< The clock of the intervals.
+  using Blob = std::vector<std::uint8_t>;   ///< The registry values, joined.
 
   /// @brief Probe interval while the registry values cannot be read.
   static constexpr std::chrono::seconds kUnreadableInterval{10};

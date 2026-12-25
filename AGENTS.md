@@ -104,6 +104,7 @@ ctest --preset=asan                                                  # all tests
 
 .\scripts\run_analysis.ps1                                           # clang-tidy, 0 findings expected
 pre-commit run cppcheck --all-files                                  # cppcheck over src/ and include/
+doxygen                                                              # fails on a public item without a comment
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 

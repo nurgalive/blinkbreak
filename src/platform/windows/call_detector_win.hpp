@@ -33,6 +33,7 @@ struct DeviceUseTimes
 
 /// @brief Reads the apps from the record that Windows keeps of each use of a device.
 /// @param stores The records of the devices, keys under HKEY_CURRENT_USER.
+/// @param times Which uses count.
 /// @return Each app once, even if it is in several records or was started from several folders.
 [[nodiscard]] std::vector<DeviceApp> ReadDeviceApps(const std::vector<std::wstring>& stores,
                                                     const DeviceUseTimes& times);

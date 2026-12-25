@@ -37,16 +37,16 @@ struct ChartColumn
   std::string time_detail;    ///< The time tracked in a sentence, likewise.
   bool future = false;        ///< The column starts after today, so it has no data yet.
 
-  bool operator==(const ChartColumn&) const = default;
+  bool operator==(const ChartColumn&) const = default;  ///< Compares every member.
 };
 
 /// @brief The value scale of a chart: gridlines at 0, step, 2 * step, ... up to max.
 struct ChartAxis
 {
-  int max = 4;
-  int step = 1;
+  int max = 4;   ///< The top of the scale.
+  int step = 1;  ///< The distance between gridlines.
 
-  bool operator==(const ChartAxis&) const = default;
+  bool operator==(const ChartAxis&) const = default;  ///< Compares every member.
 };
 
 /// @brief One day of the year calendar.
@@ -57,7 +57,7 @@ struct CalendarDay
   bool future = false;   ///< After today.
   std::string detail;    ///< The day's numbers in a sentence; empty outside the year.
 
-  bool operator==(const CalendarDay&) const = default;
+  bool operator==(const CalendarDay&) const = default;  ///< Compares every member.
 };
 
 /// @brief Where a month's name goes above the year calendar.
@@ -66,7 +66,7 @@ struct CalendarMonth
   std::string label;  ///< "Jan".
   int week = 0;       ///< The calendar column that holds the month's first day.
 
-  bool operator==(const CalendarMonth&) const = default;
+  bool operator==(const CalendarMonth&) const = default;  ///< Compares every member.
 };
 
 /// @brief The days of a year in columns of weeks, Monday at the top, as on a contribution
@@ -78,32 +78,32 @@ struct YearCalendar
   std::vector<CalendarMonth> months;  ///< The twelve month names.
   std::optional<int> today;           ///< Today's index in days, when today is in the year.
 
-  bool operator==(const YearCalendar&) const = default;
+  bool operator==(const YearCalendar&) const = default;  ///< Compares every member.
 };
 
 /// @brief What the Statistics tab shows for one week, month or year.
 struct PeriodReport
 {
-  UsagePeriod period = UsagePeriod::kWeek;
-  std::chrono::year_month_day first{};  ///< The period's first day.
-  std::chrono::year_month_day last{};   ///< The period's last day.
-  std::string title;                    ///< From PeriodTitle().
-  std::vector<ChartColumn> columns;     ///< The days, or the months of a year, in order.
-  std::optional<int> current_column;    ///< Today's column, or this month's in a year.
-  ChartAxis breaks_axis;                ///< Breaks taken and skipped per column.
-  ChartAxis time_axis;                  ///< Minutes tracked per column.
-  int breaks_taken = 0;
-  int breaks_skipped = 0;
-  std::int64_t tracked_seconds = 0;
-  int active_days = 0;       ///< Days with at least a minute tracked.
-  std::string tracked_time;  ///< From FormatTrackedTime().
+  UsagePeriod period = UsagePeriod::kWeek;  ///< Week, month or year.
+  std::chrono::year_month_day first{};      ///< The period's first day.
+  std::chrono::year_month_day last{};       ///< The period's last day.
+  std::string title;                        ///< From PeriodTitle().
+  std::vector<ChartColumn> columns;         ///< The days, or the months of a year, in order.
+  std::optional<int> current_column;        ///< Today's column, or this month's in a year.
+  ChartAxis breaks_axis;                    ///< Breaks taken and skipped per column.
+  ChartAxis time_axis;                      ///< Minutes tracked per column.
+  int breaks_taken = 0;                     ///< Breaks taken in the period.
+  int breaks_skipped = 0;                   ///< Breaks skipped in the period.
+  std::int64_t tracked_seconds = 0;         ///< Time tracked in the period.
+  int active_days = 0;                      ///< Days with at least a minute tracked.
+  std::string tracked_time;                 ///< From FormatTrackedTime().
   /// The time tracked per active day, or nullopt without one. A day the computer was not used
   /// does not lower it.
   std::optional<std::int64_t> average_seconds;
   std::string daily_average;  ///< average_seconds from FormatTrackedTime(), or a dash.
   YearCalendar calendar;      ///< Only for a year.
 
-  bool operator==(const PeriodReport&) const = default;
+  bool operator==(const PeriodReport&) const = default;  ///< Compares every member.
 };
 
 /// @brief Formats screen time in hours and minutes: "0 min", "45 min", "5 h", "5 h 32 min".

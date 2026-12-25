@@ -40,6 +40,9 @@ public:
   virtual bool Initialize() = 0;
 
   /// @brief Shows a toast with the Skip and Snooze buttons that @p actions asks for.
+  /// @param title The first line.
+  /// @param message The text under it.
+  /// @param actions Which buttons to show.
   /// @param on_action Called with the user's action, on a thread the backend chooses.
   /// @return The toast ID, or -1 on failure.
   virtual int64_t Show(const std::string& title, const std::string& message,

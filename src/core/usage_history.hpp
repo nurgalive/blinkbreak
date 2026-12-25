@@ -32,20 +32,23 @@ struct DailyUsage
   int idle_breaks = 0;               ///< Breaks counted as taken because the user was away.
   std::int64_t tracked_seconds = 0;  ///< Time the break timers ran.
 
+  /// @brief Breaks of both types taken.
   [[nodiscard]] int BreaksTaken() const { return short_breaks + long_breaks; }
+
+  /// @brief Breaks of both types skipped.
   [[nodiscard]] int BreaksSkipped() const { return short_skipped + long_skipped; }
 
-  bool operator==(const DailyUsage&) const = default;
+  bool operator==(const DailyUsage&) const = default;  ///< Compares every member.
 };
 
 /// @brief Sums over several days.
 struct UsageTotals
 {
-  int breaks_taken = 0;
-  int breaks_skipped = 0;
-  std::int64_t tracked_seconds = 0;
+  int breaks_taken = 0;              ///< Breaks taken, idle ones included.
+  int breaks_skipped = 0;            ///< Breaks skipped.
+  std::int64_t tracked_seconds = 0;  ///< Time the break timers ran.
 
-  bool operator==(const UsageTotals&) const = default;
+  bool operator==(const UsageTotals&) const = default;  ///< Compares every member.
 };
 
 /// @brief Formats a date as "YYYY-MM-DD", the form statistics.json stores.

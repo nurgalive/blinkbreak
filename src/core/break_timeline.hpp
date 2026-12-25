@@ -26,11 +26,11 @@ struct PastBreak
 /// @brief What the timeline is made from.
 struct TimelineInput
 {
-  std::chrono::system_clock::time_point now;
+  std::chrono::system_clock::time_point now;  ///< The time now.
   std::optional<Duration> short_left;  ///< Until the next short break; nullopt if they are off.
   std::optional<Duration> long_left;   ///< Until the next long break; nullopt if they are off.
-  Duration short_interval{};
-  Duration short_duration{};
+  Duration short_interval{};           ///< Time between short breaks.
+  Duration short_duration{};           ///< Length of a short break.
   /// What has passed of the long interval, or of the short one if long breaks are off.
   Duration elapsed{};
   std::vector<PastBreak> past;  ///< Oldest first. Not shown if long breaks are off.
@@ -39,28 +39,28 @@ struct TimelineInput
 /// @brief What a break on the timeline is to the user.
 enum class TimelineStepState
 {
-  kTaken,
-  kSkipped,
-  kNext,
-  kLater
+  kTaken,    ///< Over, and taken.
+  kSkipped,  ///< Over, but skipped or not shown.
+  kNext,     ///< The next one.
+  kLater     ///< After the next one.
 };
 
 /// @brief One break, with the stretch of the timeline that leads to it.
 struct TimelineStep
 {
-  BreakType type = BreakType::kShort;
-  TimelineStepState state = TimelineStepState::kLater;
+  BreakType type = BreakType::kShort;                   ///< Short or long.
+  TimelineStepState state = TimelineStepState::kLater;  ///< Over, next or later.
   /// When it started, or will start if nothing comes in between. Breaks before it take their time.
   std::chrono::system_clock::time_point at;
-  double start = 0;  ///< Where the stretch begins and ends, from 0 to 1.
-  double end = 0;
-  double fill = 0;  ///< How much of the stretch has passed, from 0 to 1.
+  double start = 0;  ///< Where the stretch begins, from 0 to 1.
+  double end = 0;    ///< Where the stretch ends, from 0 to 1.
+  double fill = 0;   ///< How much of the stretch has passed, from 0 to 1.
 };
 
 /// @brief The timeline, from the last long break to the next one.
 struct BreakTimeline
 {
-  std::vector<TimelineStep> steps;
+  std::vector<TimelineStep> steps;  ///< The breaks, oldest first.
   /// Short breaks between the last two steps that there was no room for.
   int hidden_breaks = 0;
 };

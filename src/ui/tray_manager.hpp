@@ -24,18 +24,18 @@ namespace blinkbreak
 /// @brief The pauses the tray menu offers that end on their own.
 enum class TimedPause
 {
-  kThirtyMinutes,
-  kOneHour,
-  kUntilTomorrow,
+  kThirtyMinutes,  ///< Half an hour.
+  kOneHour,        ///< An hour.
+  kUntilTomorrow,  ///< Until PauseConfig::tomorrow_starts_at.
 };
 
 /// @brief What the tray icon, its tooltip and its menu show.
 struct TrayStatus
 {
-  State state = State::kIdle;
+  State state = State::kIdle;  ///< The state of the timers.
   /// The time until the next break, while the timers run.
   std::optional<Duration> time_until_break;
-  BreakType next_break = BreakType::kShort;
+  BreakType next_break = BreakType::kShort;  ///< The type of the next break.
   /// What the tooltip and the menu say while there is no next break to count down to. ASCII only.
   std::string text = "Not started";
   /// Whether there is a next break, which can also be started now or skipped.
@@ -56,13 +56,13 @@ public:
   /// @brief Callbacks for tray actions.
   struct Callbacks
   {
-    std::function<void()> on_show_window;
-    std::function<void()> on_break_now;
-    std::function<void()> on_skip_next_break;
-    std::function<void()> on_start_pause;
-    std::function<void(TimedPause)> on_timed_pause;
-    std::function<void()> on_settings;
-    std::function<void()> on_quit;
+    std::function<void()> on_show_window;      ///< Show BlinkBreak, or a double-click on the icon.
+    std::function<void()> on_break_now;        ///< Break now.
+    std::function<void()> on_skip_next_break;  ///< Skip next break.
+    std::function<void()> on_start_pause;      ///< Start or Pause.
+    std::function<void(TimedPause)> on_timed_pause;  ///< A pause that ends by itself.
+    std::function<void()> on_settings;               ///< Settings.
+    std::function<void()> on_quit;                   ///< Quit.
   };
 
   /// @brief Constructs a tray manager.
@@ -109,7 +109,7 @@ private:
     bool can_pause_timed = false;  ///< The timers run or are paused.
     std::string tomorrow_starts_at;
 
-    bool operator==(const MenuState&) const = default;
+    bool operator==(const MenuState&) const = default;  ///< Compares every member.
   };
 
   /// @brief The menu state that belongs to @p status.

@@ -19,6 +19,7 @@
     - [Static Analysis](#static-analysis)
     - [Sanitizers](#sanitizers)
     - [Coverage](#coverage)
+    - [API Documentation](#api-documentation)
     - [Pre-commit Hooks](#pre-commit-hooks)
     - [Continuous Integration](#continuous-integration)
     - [Running](#running)
@@ -227,6 +228,15 @@ The `asan` preset builds BlinkBreak, its C++ dependencies and the tests with Add
 ```
 
 It needs LLVM (`clang-cl`, `llvm-profdata`, `llvm-cov`) and uses the `coverage` preset, which turns on `BLINKBREAK_ENABLE_COVERAGE` and has its own build folder. Only the unit tests are counted.
+
+### API Documentation
+
+```powershell
+winget install DimitriVanHeesch.Doxygen
+doxygen  # in the repository root; writes build/doxygen/html/index.html
+```
+
+It fails when a public class, function or member has no comment.
 
 ### Pre-commit Hooks
 

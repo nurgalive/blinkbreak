@@ -116,8 +116,8 @@ struct MonitorInfo
   int width = 0;            ///< Width in pixels.
   int height = 0;           ///< Height in pixels.
   bool is_primary = false;  ///< Whether this is the primary monitor.
-  MonitorOrientation orientation = MonitorOrientation::kLandscape;
-  unsigned int dpi = 96;  ///< Effective DPI.
+  MonitorOrientation orientation = MonitorOrientation::kLandscape;  ///< Landscape or portrait.
+  unsigned int dpi = 96;                                            ///< Effective DPI.
 };
 
 /// @brief Interface for monitor management.
@@ -388,7 +388,7 @@ struct DeviceApp
   std::string id;       ///< "zoom.exe", or the package family name of an app from the Store.
   bool in_use = false;  ///< Whether it uses one of them now.
 
-  bool operator==(const DeviceApp&) const = default;
+  bool operator==(const DeviceApp&) const = default;  ///< Compares every member.
 };
 
 /// @brief Finds out whether the user is in a call: whether an app uses the microphone or camera.

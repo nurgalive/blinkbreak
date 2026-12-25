@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 nurgalive
+# SPDX-License-Identifier: GPL-3.0-only
+
+# API documentation: run `doxygen` in the repository root, then open build/doxygen/html/index.html.
+# Settings that are not listed keep Doxygen's defaults. A public item without a comment is an error.
+
+PROJECT_NAME           = BlinkBreak
+PROJECT_BRIEF          = "Reminds people to take breaks from the screen"
+OUTPUT_DIRECTORY       = build/doxygen
+CREATE_SUBDIRS         = NO
+
+INPUT                  = include src
+FILE_PATTERNS          = *.hpp
+RECURSIVE              = YES
+STRIP_FROM_PATH        = .
+STRIP_FROM_INC_PATH    = include src
+BUILTIN_STL_SUPPORT    = YES
+
+# A run without problems prints nothing.
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+HAVE_DOT               = NO

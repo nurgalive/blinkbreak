@@ -36,7 +36,7 @@ public:
   struct InputTicks
   {
     std::uint32_t last_input = 0;  ///< When the user last pressed a key or used the mouse.
-    std::uint32_t now = 0;
+    std::uint32_t now = 0;         ///< The tick count now.
   };
 
   /// @brief Reads the ticks, or returns std::nullopt if Windows does not give them. Runs on the

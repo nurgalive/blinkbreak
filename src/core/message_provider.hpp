@@ -43,8 +43,10 @@ public:
   MessageProvider(const MessageProvider&) = delete;
   MessageProvider& operator=(const MessageProvider&) = delete;
 
-  // Movable
+  /// @brief Move constructor.
   MessageProvider(MessageProvider&&) noexcept;
+
+  /// @brief Move assignment.
   MessageProvider& operator=(MessageProvider&&) noexcept;
 
   /// @brief Gets the next message.

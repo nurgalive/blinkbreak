@@ -26,38 +26,38 @@ namespace blinkbreak
 /// functions in message_list.hpp.
 struct SettingsForm
 {
-  bool short_enabled = true;
-  std::string short_interval_minutes;
-  std::string short_duration_seconds;
-  bool long_enabled = true;
-  std::string long_interval_minutes;
-  std::string long_duration_minutes;
-  std::string snooze_duration_minutes;
-  bool overlay_all_monitors = true;
-  int overlay_dimming_percent = 70;
-  bool overlay_allow_skip = true;
-  bool overlay_allow_snooze = true;
-  bool sound_enabled = false;
-  int sound_index = 0;  ///< The position in kBreakSounds.
-  bool theme_follow_system = true;
-  bool theme_dark_mode = false;
-  bool notification_enabled = true;
-  std::string notification_warning_seconds;
-  bool notification_respect_dnd = true;
-  bool notification_respect_fullscreen = false;
-  bool notification_hold_during_calls = true;
-  bool idle_enabled = true;
-  std::string idle_threshold_minutes;
-  bool idle_pause_on_idle = true;
-  bool idle_show_timer = false;
-  bool idle_reset_short_on_idle = true;
-  std::string idle_reset_short_threshold_minutes;
-  bool idle_reset_long_on_idle = true;
-  std::string idle_reset_long_threshold_minutes;
-  bool start_minimized = false;
-  bool auto_start = true;
-  std::string tomorrow_starts_at;
-  bool statistics_enabled = true;
+  bool short_enabled = true;                       ///< Whether short breaks are on.
+  std::string short_interval_minutes;              ///< Time between short breaks.
+  std::string short_duration_seconds;              ///< Length of a short break.
+  bool long_enabled = true;                        ///< Whether long breaks are on.
+  std::string long_interval_minutes;               ///< Time between long breaks.
+  std::string long_duration_minutes;               ///< Length of a long break.
+  std::string snooze_duration_minutes;             ///< How long Snooze puts a break off.
+  bool overlay_all_monitors = true;                ///< Show the break screen on every monitor.
+  int overlay_dimming_percent = 70;                ///< How dark the break screen is.
+  bool overlay_allow_skip = true;                  ///< Offer Skip.
+  bool overlay_allow_snooze = true;                ///< Offer Snooze.
+  bool sound_enabled = false;                      ///< Play a sound when a break ends.
+  int sound_index = 0;                             ///< The position in kBreakSounds.
+  bool theme_follow_system = true;                 ///< Use the light or dark mode of Windows.
+  bool theme_dark_mode = false;                    ///< Dark mode, if Windows does not decide.
+  bool notification_enabled = true;                ///< Show a toast before a break.
+  std::string notification_warning_seconds;        ///< How long before the break.
+  bool notification_respect_dnd = true;            ///< No breaks during Do Not Disturb.
+  bool notification_respect_fullscreen = false;    ///< No breaks during full-screen apps.
+  bool notification_hold_during_calls = true;      ///< Hold breaks back during a call.
+  bool idle_enabled = true;                        ///< Detect idle time.
+  std::string idle_threshold_minutes;              ///< Time without input that counts as idle.
+  bool idle_pause_on_idle = true;                  ///< Pause the timers while idle.
+  bool idle_show_timer = false;                    ///< Show the idle time.
+  bool idle_reset_short_on_idle = true;            ///< Count idle time as a short break.
+  std::string idle_reset_short_threshold_minutes;  ///< How much idle time.
+  bool idle_reset_long_on_idle = true;             ///< Count idle time as a long break.
+  std::string idle_reset_long_threshold_minutes;   ///< How much idle time.
+  bool start_minimized = false;                    ///< Start in the tray, without the window.
+  bool auto_start = true;                          ///< Start the timers with the app.
+  std::string tomorrow_starts_at;                  ///< When a pause until tomorrow ends, "HH:MM".
+  bool statistics_enabled = true;                  ///< Record breaks and screen time.
 };
 
 /// @brief Builds the settings form that shows @p config.

@@ -100,6 +100,7 @@ cmake --preset=release; cmake --build --preset=release               # no tests,
 cpack --preset=release                                               # portable ZIP in build/release/package
 
 .\scripts\run_analysis.ps1                                           # clang-tidy, 0 findings expected
+pre-commit run cppcheck --all-files                                  # cppcheck over src/ and include/
 .\scripts\run_coverage.ps1                                           # src/core line coverage, at least 80 %
 ```
 

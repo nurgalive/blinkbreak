@@ -15,7 +15,15 @@ namespace blinkbreak
 
 BreakScheduler::BreakScheduler(const BreakConfig& short_break, const BreakConfig& long_break,
                                const OverlayConfig& overlay)
-    : short_config_(short_break),
+    : short_timer_(std::make_unique<Timer>(short_break.interval)),
+      long_timer_(std::make_unique<Timer>(long_break.interval)),
+      break_timer_(std::make_unique<Timer>(Duration::zero())),
+      snooze_timer_(std::make_unique<Timer>(overlay.snooze_duration)),
+      short_messages_(
+          std::make_unique<MessageProvider>(short_break.messages, short_break.rotate_messages)),
+      long_messages_(
+          std::make_unique<MessageProvider>(long_break.messages, long_break.rotate_messages)),
+      short_config_(short_break),
       long_config_(long_break),
       overlay_config_(overlay),
       short_interval_total_(short_break.interval),
@@ -26,17 +34,6 @@ BreakScheduler::BreakScheduler(const BreakConfig& short_break, const BreakConfig
       warning_time_(Duration::zero()),
       warning_sent_(false)
 {
-  short_timer_ = std::make_unique<Timer>(short_break.interval);
-  long_timer_ = std::make_unique<Timer>(long_break.interval);
-  break_timer_ = std::make_unique<Timer>(Duration::zero());
-  snooze_timer_ = std::make_unique<Timer>(overlay.snooze_duration);
-
-  short_messages_ =
-      std::make_unique<MessageProvider>(short_break.messages, short_break.rotate_messages);
-
-  long_messages_ =
-      std::make_unique<MessageProvider>(long_break.messages, long_break.rotate_messages);
-
   spdlog::info(
       "BreakScheduler config: short[enabled={}, interval={}s, duration={}s, messages={}, "
       "rotate={}] "

@@ -45,6 +45,7 @@ The `Stage: <id>` commit trailer (see [COMMIT_CONVENTIONS.md](COMMIT_CONVENTIONS
   - [Stage 26: Breaks Wait During Calls](#stage-26-breaks-wait-during-calls)
   - [Stage 27: Cycle Timeline](#stage-27-cycle-timeline)
   - [Stage 28: Continuous Integration](#stage-28-continuous-integration)
+  - [Stage 29: Sanitizers, cppcheck, API Documentation](#stage-29-sanitizers-cppcheck-api-documentation)
 
 ## How to Add an Entry
 
@@ -58,7 +59,7 @@ Do not paste source code, test lists or checklists. Update [Status](#status) and
 
 ## Status
 
-Stages 1 to 28 are done. The latest full run (`ctest --preset=debug` on 2026-12-25) had 820 tests: 818 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
+Stages 1 to 29 are done. The latest full run (`ctest --preset=debug` on 2026-12-26) had 820 tests: 818 passed and the 2 opt-in system tests were skipped. Suites: unit, `app_`, `integration_`, `perf_` and `ui_`.
 
 ## Open Work
 
@@ -86,7 +87,7 @@ Planned in Stage 12 but not done:
 
 Known problems:
 
-- clang-tidy covers `src/` and `include/`, not the tests.
+- clang-tidy and cppcheck cover `src/` and `include/`, not the tests.
 
 ## Stages 1–4: Core Logic
 
@@ -433,3 +434,9 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 - **Hooks:** new ones run clang-format and reject `Co-Authored-By:` trailers; until now both were only rules. The words in `cspell_words.txt` ended in commas, so codespell never matched one. Three files that failed the whitespace hooks are fixed. The clang-format hook is a local one, so that `pre-commit-update` does not raise its version.
 - **Flaky test:** `LockedTimeCountsTheSleepThatStartedWithTheLock` failed once under load. `WaitForPoll()` went on while the poll had yet to read the clock. With a pause at that point the old test failed and the new one passed.
 - **Validation:** the build and check steps of the package, clang-tidy and coverage jobs ran in fresh clones with an empty Cargo home: the right files in the ZIP, unchanged notices, 0 clang-tidy findings, 90.5 % coverage. A second release build with only the cached folders cloned nothing and compiled no crate. The scripts of the lint and release jobs ran on Ubuntu, the latter with a stand-in for `gh`; a bad commit message, a missing CI run, a wrong tag and a damaged ZIP were all refused. `ctest --preset=debug`: 820 tests, 818 passed and the 2 system tests skipped. The workflows have not run on GitHub yet.
+
+## Stage 29: Sanitizers, cppcheck, API Documentation
+
+- **Goal:** the three items left over from Stage 12: a clean memory check, API documentation and a meaning for the size limit. cppcheck was added to the hooks.
+- **cppcheck** runs as a pre-commit hook over `src/` and `include/`, and so in CI too. It takes about four seconds. It comes from the PyPI package `cppcheck`, which is not made by the Cppcheck project, but works the same on Windows and Ubuntu, which CI uses for the hooks. In the tests it reported vectors as empty that callbacks fill, so they are left out. Of its findings, `BreakInfo` had members without an initial value; the others were matters of style.
+- **Validation:** `ctest --preset=debug`: 820 tests, 818 passed and the 2 system tests skipped. clang-tidy has 0 findings. The hook's command gave the same result on Ubuntu, and stopped a planted `delete` for `new[]`.

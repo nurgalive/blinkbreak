@@ -24,12 +24,12 @@ namespace blinkbreak
 /// @brief Information about an upcoming or active break.
 struct BreakInfo
 {
-  BreakType type;            ///< Type of break.
-  Duration duration;         ///< Duration of the break.
-  std::string message;       ///< Message to display.
-  bool can_skip;             ///< Whether the break can be skipped.
-  bool can_snooze;           ///< Whether the break can be snoozed.
-  Duration snooze_duration;  ///< Duration of snooze if allowed.
+  BreakType type = BreakType::kShort;  ///< Type of break.
+  Duration duration{};                 ///< Duration of the break.
+  std::string message;                 ///< Message to display.
+  bool can_skip = false;               ///< Whether the break can be skipped.
+  bool can_snooze = false;             ///< Whether the break can be snoozed.
+  Duration snooze_duration{};          ///< Duration of snooze if allowed.
 };
 
 /// @brief Callback type for break events.

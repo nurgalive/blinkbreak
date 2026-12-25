@@ -94,7 +94,7 @@ glz::error_ctx ReadConfig(AppConfig& config, const std::string& json)
   {
     LogUnknownSettings(file, known);
   }
-  return error;
+  return {};
 }
 
 void ResetTiming(BreakConfig& config, const BreakConfig& defaults)

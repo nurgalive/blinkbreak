@@ -206,6 +206,8 @@ Get-ChildItem -Recurse -Include *.cpp,*.hpp src,tests,include | ForEach-Object {
 
 It reads the `ninja-debug` compilation database and the checks in `.clang-tidy`, where every enabled check is an error and every disabled one has a reason. A full run takes about three minutes, nearly all of it in the static analyzer on `app_controller.cpp`.
 
+cppcheck runs as a [pre-commit hook](#pre-commit-hooks) over the same folders and takes a few seconds: `pre-commit run cppcheck --all-files`. The checks it leaves out are in `.cppcheck-suppressions`, with the reasons.
+
 ### Coverage
 
 ```powershell
@@ -222,7 +224,7 @@ pre-commit install          # once per clone: file checks and commit message che
 pre-commit run --all-files  # check everything, not only what is staged
 ```
 
-The hooks format C++ code, check the license headers, spelling, Markdown and YAML, and look for secrets and stray whitespace. Some of them fix the file and stop the commit; stage the file again and repeat it. The clang-format version in `.pre-commit-config.yaml` should be the one you have installed. Add words that codespell should ignore to `cspell_words.txt`, one per line.
+The hooks format C++ code, run cppcheck, check the license headers, spelling, Markdown and YAML, and look for secrets and stray whitespace. Some of them fix the file and stop the commit; stage the file again and repeat it. The clang-format version in `.pre-commit-config.yaml` should be the one you have installed. Add words that codespell should ignore to `cspell_words.txt`, one per line.
 
 ### Continuous Integration
 

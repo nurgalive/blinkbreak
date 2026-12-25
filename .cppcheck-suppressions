@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: 2026 nurgalive
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Checks that the cppcheck hook leaves out, because they conflict with the style used here.
+// For a single false positive, use a comment instead: // cppcheck-suppress <id>
+
+// .clang-tidy has the same check off (readability-convert-member-functions-to-static).
+functionStatic
+// A loop is often easier to read than the algorithm.
+useStlAlgorithm
+// Variables get a value where they are declared, also when a locked block sets them next.
+redundantInitialization

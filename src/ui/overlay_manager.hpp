@@ -133,7 +133,7 @@ private:
   void CreateOverlays();
 
   /// @brief Applies pending properties to an overlay.
-  void ApplyProperties(OverlayInstance& instance);
+  void ApplyProperties(const OverlayInstance& instance);
 
   /// @brief Wires callbacks to an overlay handle.
   /// @param handle The overlay window.
@@ -145,7 +145,7 @@ private:
   void Invoke(std::function<void()> OverlayManager::* callback);
 
   /// @brief Positions and sizes an overlay to cover its monitor.
-  void PositionOverlay(OverlayInstance& instance);
+  void PositionOverlay(const OverlayInstance& instance);
 
   std::vector<OverlayInstance> overlays_;
   std::shared_ptr<platform::IMonitorManager> monitor_manager_;

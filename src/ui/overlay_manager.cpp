@@ -47,7 +47,7 @@ OverlayManager::~OverlayManager()
   // Not Hide(): a task posted to the event loop would run after this object is gone, if the
   // loop runs again at all.
   std::lock_guard lock(overlay_mutex_);
-  for (auto& instance : overlays_)
+  for (const auto& instance : overlays_)
   {
     (*instance.handle)->hide();
   }
@@ -111,7 +111,7 @@ void OverlayManager::ShowOverlays(const BreakInfo& info, bool preview)
         CreateOverlays();
 
         std::lock_guard lock(overlay_mutex_);
-        for (auto& instance : overlays_)
+        for (const auto& instance : overlays_)
         {
           ApplyProperties(instance);
           PositionOverlay(instance);
@@ -134,7 +134,7 @@ void OverlayManager::Hide()
       {
         {
           std::lock_guard lock(overlay_mutex_);
-          for (auto& instance : overlays_)
+          for (const auto& instance : overlays_)
           {
             (*instance.handle)->hide();
           }
@@ -159,7 +159,7 @@ void OverlayManager::UpdateTimeRemaining(const std::string& time_remaining)
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
-        for (auto& instance : overlays_)
+        for (const auto& instance : overlays_)
         {
           auto handle = *instance.handle;
           handle->set_time_remaining(ToSharedString(pending_time_remaining_));
@@ -182,7 +182,7 @@ void OverlayManager::UpdateMessage(const std::string& message)
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
-        for (auto& instance : overlays_)
+        for (const auto& instance : overlays_)
         {
           auto handle = *instance.handle;
           handle->set_message(ToSharedString(pending_message_));
@@ -206,7 +206,7 @@ void OverlayManager::UpdateActions(bool can_skip, bool can_snooze)
       [this]()
       {
         std::lock_guard lock(overlay_mutex_);
-        for (auto& instance : overlays_)
+        for (const auto& instance : overlays_)
         {
           auto handle = *instance.handle;
           handle->set_can_skip(pending_can_skip_);
@@ -235,7 +235,7 @@ void OverlayManager::UpdateOpacity(float opacity)
           return;
         }
         const float opa = std::clamp(*pending_opacity_, 0.0f, 1.0f);
-        for (auto& instance : overlays_)
+        for (const auto& instance : overlays_)
         {
           auto handle = *instance.handle;
           handle->set_overlay_opacity(opa);
@@ -263,7 +263,7 @@ void OverlayManager::UpdateSnoozeLabel(const std::string& label)
         {
           return;
         }
-        for (auto& instance : overlays_)
+        for (const auto& instance : overlays_)
         {
           auto handle = *instance.handle;
           handle->set_snooze_label(ToSharedString(pending_snooze_label_));
@@ -310,7 +310,7 @@ std::vector<slint::ComponentHandle<BreakOverlay>> OverlayManager::GetWindows() c
 void OverlayManager::CreateOverlays()
 {
   // Clear existing overlays.
-  for (auto& instance : overlays_)
+  for (const auto& instance : overlays_)
   {
     (*instance.handle)->hide();
   }
@@ -362,7 +362,7 @@ void OverlayManager::CreateOverlays()
   }
 }
 
-void OverlayManager::ApplyProperties(OverlayInstance& instance)
+void OverlayManager::ApplyProperties(const OverlayInstance& instance)
 {
   auto handle = *instance.handle;
   handle->set_message(ToSharedString(pending_message_));
@@ -420,7 +420,7 @@ void OverlayManager::Invoke(std::function<void()> OverlayManager::* callback)
   }
 }
 
-void OverlayManager::PositionOverlay(OverlayInstance& instance)
+void OverlayManager::PositionOverlay(const OverlayInstance& instance)
 {
   const auto& mon = instance.monitor;
   auto handle = *instance.handle;

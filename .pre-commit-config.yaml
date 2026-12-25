@@ -33,6 +33,31 @@ repos:
         entry: clang-format -i
         files: '\.(cpp|hpp)$'
 
+    # Checks all of src/ and include/, which takes a few seconds. The wheel is built by
+    # msclock/cppcheck-wheel, not by Cppcheck itself; 1.5.3 holds Cppcheck 2.22.0.
+    -   id: cppcheck
+        name: cppcheck
+        language: python
+        additional_dependencies: [cppcheck==1.5.3]
+        entry: cppcheck
+        args:
+        -   -j4
+        -   --quiet
+        -   --error-exitcode=1
+        -   --std=c++23
+        -   --language=c++
+        -   --platform=win64
+        -   --library=windows
+        -   --enable=warning,style,performance,portability
+        -   --inline-suppr
+        -   --suppressions-list=.cppcheck-suppressions
+        -   -Iinclude
+        -   -Isrc
+        -   src
+        -   include
+        pass_filenames: false
+        files: '^(src|include)/.*\.(cpp|hpp)$|^\.cppcheck-suppressions$'
+
     -   id: spdx-header
         name: SPDX license header (AGENTS.md, Rules for Coding Agents)
         language: pygrep

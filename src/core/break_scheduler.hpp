@@ -93,6 +93,13 @@ public:
   /// @return The type of the skipped break, or nullopt if there is no next break to skip.
   std::optional<BreakType> SkipNextBreak();
 
+  /// @brief Puts the next break off, and everything after it.
+  /// @details Both intervals get longer, as after a snooze, so the order of the breaks stays. The
+  /// warning for the break comes again.
+  /// @param duration By how much; nothing happens unless it is positive.
+  /// @return The type of the postponed break, or nullopt if there is no next break to postpone.
+  std::optional<BreakType> PostponeNextBreak(Duration duration);
+
   /// @brief Ends the active break without triggering the OnBreakEnd callback.
   ///
   /// Used for DND suppression, when the break was never shown. Restarts the
@@ -218,6 +225,9 @@ private:
 
   /// @brief Checks and triggers warnings if needed.
   void CheckWarnings();
+
+  /// @brief Makes both intervals longer, and starts their timers again while the scheduler runs.
+  void ExtendIntervals(Duration duration);
 
   /// @brief Restarts the interval timers after a break ends.
   /// Resets the short timer, and the long timer only after a long break.

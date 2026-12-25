@@ -209,6 +209,22 @@ std::optional<BreakType> BreakScheduler::SkipNextBreak()
   return type;
 }
 
+std::optional<BreakType> BreakScheduler::PostponeNextBreak(Duration duration)
+{
+  if (duration <= Duration::zero() || !GetTimeUntilNextBreak())
+  {
+    spdlog::debug("No next break to postpone");
+    return std::nullopt;
+  }
+
+  const BreakType type = GetNextBreakType();
+  ExtendIntervals(duration);
+  warning_sent_ = false;
+
+  spdlog::info("{} break postponed by {}s", BreakTypeToString(type), duration.count());
+  return type;
+}
+
 void BreakScheduler::SuppressBreak()
 {
   if (!break_active_)
@@ -314,27 +330,30 @@ void BreakScheduler::SnoozeBreak(std::optional<Duration> duration)
   }
 
   snooze_timer_->Reset();
+  ExtendIntervals(snooze_dur);
 
-  if (short_config_.enabled)
+  spdlog::info("Break snoozed for {}s; timers extended", snooze_dur.count());
+}
+
+void BreakScheduler::ExtendIntervals(Duration duration)
+{
+  const auto extend = [this, duration](Timer& timer, Duration& total)
   {
-    short_timer_->Extend(snooze_dur);
-    short_interval_total_ += snooze_dur;
+    timer.Extend(duration);
+    total += duration;
     if (is_running_)
     {
-      short_timer_->Start();
+      timer.Start();
     }
+  };
+  if (short_config_.enabled)
+  {
+    extend(*short_timer_, short_interval_total_);
   }
   if (long_config_.enabled)
   {
-    long_timer_->Extend(snooze_dur);
-    long_interval_total_ += snooze_dur;
-    if (is_running_)
-    {
-      long_timer_->Start();
-    }
+    extend(*long_timer_, long_interval_total_);
   }
-
-  spdlog::info("Break snoozed for {}s; timers extended", snooze_dur.count());
 }
 
 bool BreakScheduler::StartBreakNow(BreakType type)

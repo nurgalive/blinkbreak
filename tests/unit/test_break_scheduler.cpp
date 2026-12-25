@@ -901,6 +901,75 @@ TEST_F(BreakSchedulerTest, SkipNextBreakNeedsRunningTimers)
 }
 
 // ============================================================================
+// Postpone Next Break Tests
+// ============================================================================
+
+/// @test Both breaks move back by the same time, so their order stays.
+TEST_F(BreakSchedulerTest, PostponeNextBreakMovesBothBreaks)
+{
+  int starts = 0;
+  scheduler_->SetOnBreakStart([&starts](const BreakInfo&) { ++starts; });
+  scheduler_->Start();
+  scheduler_->Update(4s);
+
+  EXPECT_EQ(scheduler_->PostponeNextBreak(5s), std::optional<BreakType>(BreakType::kShort));
+
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(11s));
+  EXPECT_EQ(scheduler_->GetTimeUntilLongBreak(), std::optional<Duration>(61s));
+  EXPECT_EQ(scheduler_->GetShortIntervalTotal(), 15s);
+  EXPECT_EQ(scheduler_->GetLongIntervalTotal(), 65s);
+
+  scheduler_->Update(10s);
+  EXPECT_EQ(starts, 0);
+  scheduler_->Update(1s);
+  EXPECT_EQ(starts, 1);
+}
+
+/// @test The warning that was already sent comes again before the new time.
+TEST_F(BreakSchedulerTest, PostponeNextBreakAllowsANewWarning)
+{
+  int warnings = 0;
+  scheduler_->SetOnWarning([&warnings](BreakType, Duration) { ++warnings; }, 3s);
+  scheduler_->Start();
+  scheduler_->Update(8s);
+  ASSERT_EQ(warnings, 1);
+
+  scheduler_->PostponeNextBreak(5s);
+  scheduler_->Update(1s);
+  EXPECT_EQ(warnings, 1);
+  scheduler_->Update(3s);
+  EXPECT_EQ(warnings, 2);
+}
+
+/// @test A break that waits for the end of a call can be postponed too.
+TEST_F(BreakSchedulerTest, PostponeNextBreakStartsTheTimerOfAHeldBreakAgain)
+{
+  scheduler_->Start();
+  scheduler_->HoldBreaks();
+  scheduler_->Update(10s);
+  ASSERT_EQ(scheduler_->GetHeldBreak(), std::optional<BreakType>(BreakType::kShort));
+
+  scheduler_->PostponeNextBreak(5s);
+  EXPECT_FALSE(scheduler_->GetHeldBreak().has_value());
+  scheduler_->Update(2s);
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(3s));
+}
+
+/// @test There is nothing to postpone during a break, while the timers stand still, or by no time.
+TEST_F(BreakSchedulerTest, PostponeNextBreakNeedsRunningTimersAndATime)
+{
+  EXPECT_FALSE(scheduler_->PostponeNextBreak(5s).has_value());
+
+  scheduler_->Start();
+  EXPECT_FALSE(scheduler_->PostponeNextBreak(0s).has_value());
+  EXPECT_EQ(scheduler_->GetTimeUntilShortBreak(), std::optional<Duration>(10s));
+
+  scheduler_->Update(10s);
+  ASSERT_TRUE(scheduler_->IsBreakActive());
+  EXPECT_FALSE(scheduler_->PostponeNextBreak(5s).has_value());
+}
+
+// ============================================================================
 // Holding Breaks Back
 // ============================================================================
 

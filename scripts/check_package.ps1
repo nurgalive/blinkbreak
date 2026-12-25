@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # check_package.ps1
-# Checks the ZIP that cpack --preset=release wrote: its name, its checksum, the files in it, and
-# that the app in it starts and prints the version. Exit code 1: a check failed.
+# Checks the ZIP that cpack --preset=release wrote: its name, its checksum, its size, the files in
+# it, and that the app in it starts and prints the version. Exit code 1: a check failed.
 
 param(
     # The folder with the ZIP and its .sha256 file.
-    [string]$PackageDir = (Join-Path (Split-Path $PSScriptRoot -Parent) "build/release/package")
+    [string]$PackageDir = (Join-Path (Split-Path $PSScriptRoot -Parent) "build/release/package"),
+    # The largest accepted ZIP, which is what users download, in MB (1,000,000 bytes).
+    [double]$MaxSizeMB = 15
 )
 
 #Requires -Version 7.0
@@ -22,6 +24,11 @@ if (-not (Test-Path $zip)) { throw "There is no $zip." }
 $expectedHash = (Get-Content "$zip.sha256" -Raw).Split()[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expectedHash) {
     throw "The checksum in $zip.sha256 does not match."
+}
+
+$sizeMB = (Get-Item $zip).Length / 1e6
+if ($sizeMB -gt $MaxSizeMB) {
+    throw ("The ZIP has {0:n1} MB, more than {1} MB." -f $sizeMB, $MaxSizeMB)
 }
 
 $folder = Join-Path ([IO.Path]::GetTempPath()) "blinkbreak-package-$([guid]::NewGuid())"
@@ -46,4 +53,4 @@ try {
 } finally {
     if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
 }
-Write-Host "$(Split-Path $zip -Leaf): checksum, files and version are right."
+Write-Host ("{0}: checksum, files and version are right, {1:n1} MB." -f (Split-Path $zip -Leaf), $sizeMB)

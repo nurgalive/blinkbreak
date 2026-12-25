@@ -251,13 +251,13 @@ The hooks format C++ code, run cppcheck, check the license headers, spelling, Ma
 
 `.github/workflows/ci.yml` runs for every push to `main` and every pull request:
 
-| Job                       | Checks                                                                                         |
-| ------------------------- | ---------------------------------------------------------------------------------------------- |
-| Hooks and commit messages | All pre-commit hooks on all files, the message of every new commit, the version in both files  |
-| Tests                     | The debug build and all tests; the performance tests run alone and get three tries             |
-| Release package           | The release build, the content of the ZIP, a start of the app in it, the third-party notices   |
-| clang-tidy                | `scripts/run_analysis.ps1`                                                                     |
-| Coverage of src/core      | `scripts/run_coverage.ps1`                                                                     |
+| Job                       | Checks                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Hooks and commit messages | All pre-commit hooks on all files, the message of every new commit, the version in both files         |
+| Tests                     | The debug build and all tests; the performance tests run alone and get three tries                    |
+| Release package           | The release build, the content and size of the ZIP, a start of the app in it, the third-party notices |
+| clang-tidy                | `scripts/run_analysis.ps1`                                                                            |
+| Coverage of src/core      | `scripts/run_coverage.ps1`                                                                            |
 
 The Release package job keeps the ZIP as the artifact `BlinkBreak-win64`. `.github/workflows/release.yml` runs when a tag `vX.Y.Z` is pushed: it takes that ZIP from the CI run of the tagged commit and makes a draft release, which you publish by hand.
 

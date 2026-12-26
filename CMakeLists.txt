@@ -24,6 +24,7 @@ option(BLINKBREAK_BUILD_TESTS "Build unit tests" ON)
 option(BLINKBREAK_BUILD_DOCS "Build documentation" OFF)
 option(BLINKBREAK_ENABLE_COVERAGE "Instrument blinkbreak_core for a coverage report (clang-cl)" OFF)
 option(BLINKBREAK_ENABLE_SANITIZERS "Build with ASan and UBSan (clang-cl, see the asan preset)" OFF)
+option(BLINKBREAK_CORE_ONLY "Build only blinkbreak_core and its tests, which also run on Linux" OFF)
 
 include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakSanitizers.cmake)
 
@@ -75,6 +76,9 @@ endif()
 FetchContent_MakeAvailable(spdlog)
 target_compile_definitions(spdlog PRIVATE _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING)
 
+# Everything but the core needs Windows and Slint.
+if(NOT BLINKBREAK_CORE_ONLY)
+
 # Fetch WinToast
 FetchContent_Declare(
     wintoast
@@ -110,13 +114,15 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(slint)
 
+endif()
+
 include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakRuntimeDlls.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakCoverage.cmake)
 
 # Add subdirectories
 add_subdirectory(src)
 
-if(WIN32)
+if(WIN32 AND NOT BLINKBREAK_CORE_ONLY)
     include(${PROJECT_SOURCE_DIR}/cmake/BlinkBreakPackaging.cmake)
 endif()
 

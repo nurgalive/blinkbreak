@@ -100,6 +100,9 @@ TEST_F(AtomicFileTest, WaitsForAProgramThatHoldsTheFileForAMoment)
 // The old file stays whole, and the error arrives instead of an endless wait.
 TEST_F(AtomicFileTest, GivesUpOnAFileThatStaysHeld)
 {
+#ifndef _WIN32
+  GTEST_SKIP() << "Only Windows refuses to replace an open file.";
+#endif
   const auto path = dir_ / "held.json";
   std::ofstream(path) << "old";
   std::ifstream reader(path);

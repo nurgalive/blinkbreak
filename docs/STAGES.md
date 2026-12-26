@@ -77,12 +77,12 @@ Before a public release:
 
 - A start of the packaged app on a computer without Visual Studio, with only the Visual C++ Redistributable.
 - An installer. It does not exist yet.
-- The first run of the CI and Release workflows on GitHub (Stage 28).
+- The first run of the Release workflow on GitHub (Stage 28). CI has run there without problems.
 
 Known problems:
 
 - clang-tidy and cppcheck cover `src/` and `include/`, not the tests.
-- Nothing looks for memory leaks regularly. LeakSanitizer does not exist for Windows, and the Linux run in Stage 29 was done once, by hand, for `src/core` only.
+- Only `src/core` is checked for memory leaks, on Linux in CI. LeakSanitizer does not exist for Windows.
 
 ## Stages 1–4: Core Logic
 
@@ -434,8 +434,9 @@ Headless GoogleTest tests in `tests/ui` drive the generated Slint components thr
 
 - **Goal:** the three items left over from Stage 12: a clean memory check, API documentation and a meaning for the size limit. cppcheck was added to the hooks.
 - **Memory check:** the `asan` preset builds BlinkBreak, its C++ dependencies and the tests with AddressSanitizer and UndefinedBehaviorSanitizer. It replaces Dr. Memory, which no longer gives a usable result on this Windows, not even for a program that only prints a line (see [Running the App](../AGENTS.md#running-the-app)). `slint_cpp.dll` is not instrumented, and reads of uninitialized memory are not found.
-- **Leaks:** clang has no LeakSanitizer for Windows. `src/core` also builds on Linux, so it was checked there once.
+- **Leaks:** clang has no LeakSanitizer for Windows. `src/core` also builds on Linux, so the `linux-core` preset builds only that and its tests there.
 - **cppcheck** runs as a pre-commit hook over `src/` and `include/`, and so in CI too. It takes about four seconds. It comes from the PyPI package `cppcheck`, which is not made by the Cppcheck project, but works the same on Windows and Ubuntu, which CI uses for the hooks. In the tests it reported vectors as empty that callbacks fill, so they are left out. Of its findings, `BreakInfo` had members without an initial value; the others were matters of style.
 - **API documentation:** `doxygen` writes it to `build/doxygen` and fails when a public item has no comment. Nearly all had one; about 80 members were missing.
 - **Size limit:** the 15 MB apply to the ZIP, because that is what users download, and `check_package.ps1` checks them. The ZIP has 8.8 MB. Stage 12 meant the exe, which has 3.1 MB and would never get near the limit. Unpacked it is 18.7 MB, of which `slint_cpp.dll` is 15.4 MB.
-- **Validation:** `ctest --preset=debug`: 820 tests, 818 passed and the 2 system tests skipped. clang-tidy has 0 findings. The same tests without `perf_` passed with ASan and UBSan, with no report. The ASan build of the app ran for 38 seconds with short intervals: four breaks on 4 monitors with a toast each, and Quit in the tray during the last one, with no report. On Linux, with GCC and LeakSanitizer, 300 of the 301 core tests passed without a leak; the other one needs Windows file locks. The hook's command gave the same result on Ubuntu, and stopped a planted `delete` for `new[]`.
+- **Validation:** `ctest --preset=debug`: 820 tests, 818 passed and the 2 system tests skipped. clang-tidy has 0 findings. The same tests without `perf_` passed with ASan and UBSan, with no report. The ASan build of the app ran for 38 seconds with short intervals: four breaks on 4 monitors with a toast each, and Quit in the tray during the last one, with no report. The hook's command gave the same result on Ubuntu, and stopped a planted `delete` for `new[]`.
+- **Follow-up (2026-12-26): both checks in CI.** One job runs the tests with ASan and UBSan, with a cache for Slint like the others. A second one builds `src/core` on Ubuntu and looks for leaks. `BLINKBREAK_CORE_ONLY` leaves out everything that needs Windows or Slint, so both systems share the lists of sources and tests. The commands of both jobs ran in fresh clones. On Windows, all 792 tests but the 2 system tests passed in 100 seconds, after a build of 6 minutes. On Linux, there are 302 core tests: 301 passed without a leak, and the one that needs Windows file locks is skipped; a planted leak failed its test. The jobs have not run on GitHub yet.

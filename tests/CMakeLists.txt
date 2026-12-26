@@ -11,16 +11,7 @@ add_executable(blinkbreak_tests
     unit/test_message_provider.cpp
     unit/test_break_scheduler.cpp
     unit/test_break_timeline.cpp
-    unit/test_monitor_manager.cpp
-    unit/test_idle_detector.cpp
-    unit/test_notification.cpp
-    unit/test_dnd_detector.cpp
-    unit/test_call_detector.cpp
     unit/test_app_id.cpp
-    unit/test_tray_icon.cpp
-    unit/test_single_instance.cpp
-    unit/test_launch_at_login.cpp
-    unit/test_url_opener.cpp
     unit/test_command_line.cpp
     unit/test_logging.cpp
     unit/test_build_info.cpp
@@ -29,19 +20,34 @@ add_executable(blinkbreak_tests
     unit/test_usage_report.cpp
     unit/test_local_time.cpp
     unit/test_saved_state.cpp
-    unit/test_sound_player.cpp
-    # The tray icons and the sounds are resources of the executable that uses them.
-    $<$<BOOL:${WIN32}>:${PROJECT_SOURCE_DIR}/resources/blinkbreak.rc>
 )
 
 target_link_libraries(blinkbreak_tests
     PRIVATE
         blinkbreak_core
-        blinkbreak_platform
         GTest::gtest
         GTest::gtest_main
         GTest::gmock
 )
+
+if(NOT BLINKBREAK_CORE_ONLY)
+    target_sources(blinkbreak_tests
+        PRIVATE
+            unit/test_monitor_manager.cpp
+            unit/test_idle_detector.cpp
+            unit/test_notification.cpp
+            unit/test_dnd_detector.cpp
+            unit/test_call_detector.cpp
+            unit/test_tray_icon.cpp
+            unit/test_single_instance.cpp
+            unit/test_launch_at_login.cpp
+            unit/test_url_opener.cpp
+            unit/test_sound_player.cpp
+            # The tray icons and the sounds are resources of the executable that uses them.
+            $<$<BOOL:${WIN32}>:${PROJECT_SOURCE_DIR}/resources/blinkbreak.rc>
+    )
+    target_link_libraries(blinkbreak_tests PRIVATE blinkbreak_platform)
+endif()
 
 target_include_directories(blinkbreak_tests
     PRIVATE
@@ -64,6 +70,10 @@ blinkbreak_copy_runtime_dlls(blinkbreak_tests)
 
 # Register tests with CTest
 gtest_discover_tests(blinkbreak_tests DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST)
+
+if(BLINKBREAK_CORE_ONLY)
+    return()
+endif()
 
 # Support library for the tests that run AppController, OverlayManager and
 # TrayManager. It compiles the blinkbreak_ui sources again instead of linking

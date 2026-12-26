@@ -75,7 +75,7 @@ tests/ui/          blinkbreak_ui_tests: headless Slint component tests
 resources/         icons, sounds/, blinkbreak.rc, sounds.rc, config/default_config.json
 cmake/             BlinkBreakRuntimeDlls.cmake, BlinkBreakBuildInfo.cmake (build date and commit), BlinkBreakCoverage.cmake, BlinkBreakSanitizers.cmake (ASan and UBSan), BlinkBreakPackaging.cmake (install rules and CPack)
 scripts/           icon conversion, end sounds, Dr. Memory runner, clang-tidy, coverage, package check, third-party notices, version bump
-.github/workflows/ ci.yml (hooks, tests, package, clang-tidy, coverage), release.yml (draft release from a tag)
+.github/workflows/ ci.yml (hooks, tests, package, clang-tidy, coverage, sanitizers, leak check), release.yml (draft release from a tag)
 docs/              commit conventions, stage history
 tmp/               ignored scratch space for logs and manual runs
 ```
@@ -101,6 +101,7 @@ cpack --preset=release                                               # portable 
 
 cmake --preset=asan; cmake --build --preset=asan                     # ASan and UBSan (clang-cl)
 ctest --preset=asan                                                  # all tests except perf_
+# On Linux or WSL: cmake, build and ctest with the linux-core preset, for leaks in src/core
 
 .\scripts\run_analysis.ps1                                           # clang-tidy, 0 findings expected
 pre-commit run cppcheck --all-files                                  # cppcheck over src/ and include/
@@ -194,6 +195,7 @@ Each of these cost a debugging session. [docs/STAGES.md](docs/STAGES.md) has the
 - **`BUILD_SHARED_LIBS` is a normal variable**, set `OFF` around the GoogleTest, glaze, spdlog and WinToast fetches and unset before Slint, so only Slint is a DLL. Never write it to the cache: Slint's `option(BUILD_SHARED_LIBS ... ON)` already puts `ON` there, and a cache `ON` turns every later dependency into a DLL. A dependency that stops being a DLL leaves its old copy next to the executables; delete it by hand. (13)
 - **Do not define `GTEST_LINKED_AS_SHARED_LIBRARY`.** GoogleTest is a static library; the define causes hundreds of `LNK4217` / `LNK4286` warnings. (12E)
 - **Sanitizer flags have to reach every C++ target**, dependencies included, so `BlinkBreakSanitizers.cmake` is included before the first `FetchContent`. The MSVC library checks `std::string` and `std::vector` differently with ASan, and the linker refuses to mix the two. clang's ASan also needs the release runtime (`/MD`), so the `asan` preset is a `RelWithDebInfo` build without `NDEBUG`. (29)
+- **`src/core` also builds on Linux**, where CI looks for memory leaks (`BLINKBREAK_CORE_ONLY`). Keep Win32 calls in it behind `#ifdef _WIN32`, and add a new test file to the first list in `tests/CMakeLists.txt` only if it needs nothing from `src/platform`. (29)
 - **Stale dependency checkouts:** a build directory with `FETCHCONTENT_SOURCE_DIR_<NAME>` in its `CMakeCache.txt` ignores `GIT_TAG` bumps. Clear it with `cmake --preset=<name> -U FETCHCONTENT_SOURCE_DIR_<NAME>`. (12C)
 - **CI runs on `windows-2022`**, because the presets need Visual Studio 2022 and `windows-latest` has a newer one. The `ninja-debug` and `coverage` presets name the paths of one PC; CI uses `ci-ninja` and `ci-coverage`, which need a developer shell and build into the same folders. (28)
 - **A cache of `_deps` needs `CMakeFiles/fc-stamp` too.** Without it CMake downloads every dependency again, and the new time stamps make Cargo build Slint again. (28)

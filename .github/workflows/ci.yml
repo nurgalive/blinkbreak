@@ -226,3 +226,58 @@ jobs:
         run: |
           call "%VCVARS%" || exit /b 1
           pwsh -NoProfile -File scripts\run_coverage.ps1 -Preset ci-coverage -Jobs 4
+
+  sanitizers:
+    name: Tests with sanitizers
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: choco upgrade llvm --version=$env:LLVM_VERSION --yes --no-progress
+      - id: rust
+        run: '"version=$((rustc --version).Split()[1])" >> $env:GITHUB_OUTPUT'
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/asan/_deps
+            build/asan/CMakeFiles/fc-stamp
+            build/asan/corrosion
+            build/asan/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: deps-asan-${{ steps.rust.outputs.version }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json') }}
+      - name: Build
+        shell: cmd
+        run: |
+          call "%VCVARS%" || exit /b 1
+          cmake --preset=ci-asan || exit /b 1
+          cmake --build --preset=ci-asan || exit /b 1
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/asan/_deps
+            build/asan/CMakeFiles/fc-stamp
+            build/asan/corrosion
+            build/asan/cargo
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Tests
+        run: ctest --preset=ci-asan
+
+  # Clang and GCC find memory leaks only on Linux, where nothing but the core builds.
+  leaks:
+    name: Leak check of src/core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cmake --preset=linux-core
+      - run: cmake --build --preset=linux-core --parallel
+      - run: ctest --preset=linux-core

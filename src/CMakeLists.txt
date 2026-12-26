@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Platform library
-add_subdirectory(platform)
+if(NOT BLINKBREAK_CORE_ONLY)
+    add_subdirectory(platform)
+endif()
 
 # Build date and commit for the About section. The script runs on every build and rewrites the header
 # only when its text changes (see cmake/BlinkBreakBuildInfo.cmake).
@@ -77,6 +79,10 @@ if(NOT TARGET blinkbreak_core)
             _SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING
     )
     blinkbreak_enable_coverage(blinkbreak_core)
+endif()
+
+if(BLINKBREAK_CORE_ONLY)
+    return()
 endif()
 
 # UI library

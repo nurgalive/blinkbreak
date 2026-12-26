@@ -220,6 +220,14 @@ ctest --preset=asan          # all tests except perf_
 
 The `asan` preset builds BlinkBreak, its C++ dependencies and the tests with AddressSanitizer and UndefinedBehaviorSanitizer. A test fails at the first error, with a stack trace in its output. It needs LLVM (`clang-cl`). Slint's DLL is not instrumented. Memory leaks are not found, because LeakSanitizer does not exist for Windows.
 
+On Linux, for example in WSL, the `linux-core` preset builds `src/core` and its tests with LeakSanitizer as well. The rest of the app needs Windows. It takes GCC 13 and CMake 3.31:
+
+```bash
+cmake --preset=linux-core
+cmake --build --preset=linux-core --parallel
+ctest --preset=linux-core
+```
+
 ### Coverage
 
 ```powershell
@@ -258,6 +266,8 @@ The hooks format C++ code, run cppcheck, check the license headers, spelling, Ma
 | Release package           | The release build, the content and size of the ZIP, a start of the app in it, the third-party notices |
 | clang-tidy                | `scripts/run_analysis.ps1`                                                                            |
 | Coverage of src/core      | `scripts/run_coverage.ps1`                                                                            |
+| Tests with sanitizers     | The `asan` build and all tests but the performance tests                                              |
+| Leak check of src/core    | The `linux-core` build and its tests, on Ubuntu                                                       |
 
 The Release package job keeps the ZIP as the artifact `BlinkBreak-win64`. `.github/workflows/release.yml` runs when a tag `vX.Y.Z` is pushed: it takes that ZIP from the CI run of the tagged commit and makes a draft release, which you publish by hand.
 

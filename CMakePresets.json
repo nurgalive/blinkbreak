@@ -94,6 +94,36 @@
       }
     },
     {
+      "name": "ci-asan",
+      "displayName": "AddressSanitizer and UBSan on CI (clang-cl, needs a Visual Studio developer shell)",
+      "inherits": "ci-ninja",
+      "binaryDir": "${sourceDir}/build/asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "/Zi /O1 /Ob1",
+        "CMAKE_C_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "CMAKE_CXX_COMPILER": "C:/Program Files/LLVM/bin/clang-cl.exe",
+        "BLINKBREAK_BUILD_TESTS": "ON",
+        "BLINKBREAK_ENABLE_SANITIZERS": "ON"
+      }
+    },
+    {
+      "name": "linux-core",
+      "displayName": "blinkbreak_core on Linux with ASan, UBSan and LeakSanitizer",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/linux-core",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BLINKBREAK_CORE_ONLY": "ON",
+        "BLINKBREAK_ENABLE_SANITIZERS": "ON"
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Debug",
       "inherits": "base",
@@ -151,6 +181,14 @@
       "targets": "blinkbreak_tests"
     },
     {
+      "name": "ci-asan",
+      "configurePreset": "ci-asan"
+    },
+    {
+      "name": "linux-core",
+      "configurePreset": "linux-core"
+    },
+    {
       "name": "release",
       "configurePreset": "release",
       "configuration": "Release"
@@ -183,6 +221,24 @@
       },
       "execution": {
         "jobs": 8
+      }
+    },
+    {
+      "name": "ci-asan",
+      "inherits": "asan",
+      "configurePreset": "ci-asan",
+      "execution": {
+        "jobs": 4
+      }
+    },
+    {
+      "name": "linux-core",
+      "configurePreset": "linux-core",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4
       }
     },
     {
